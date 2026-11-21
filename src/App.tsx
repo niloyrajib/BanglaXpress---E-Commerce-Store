@@ -1,0 +1,1983 @@
+import React, { useState, useMemo } from 'react';
+import { TopBar } from './components/Header/TopBar';
+import { MainNavbar } from './components/Header/MainNavbar';
+import { CategoryBar } from './components/Header/CategoryBar';
+import { HeroBanner } from './components/Hero/HeroBanner';
+import { TrustBadges } from './components/TrustBadges';
+import { FlashDeals } from './components/FlashDeals';
+import { CategoryNavGrid } from './components/CategoryNavGrid';
+import { ProductCard } from './components/ProductCard';
+import { ProductDetailPage } from './components/ProductDetailPage';
+import { CollectionPage } from './components/CollectionPage';
+import { ProductQuickViewModal } from './components/ProductQuickViewModal';
+import { ProductCompareModal } from './components/ProductCompareModal';
+import { CompareFloatingBar } from './components/CompareFloatingBar';
+import { CartDrawer } from './components/CartDrawer';
+import { WishlistDrawer } from './components/WishlistDrawer';
+import { FastCheckoutModal } from './components/FastCheckoutModal';
+import { OrderConfirmationModal } from './components/OrderConfirmationModal';
+import { OrderTrackingModal } from './components/OrderTrackingModal';
+import { AdminPanelModal } from './components/AdminPanelModal';
+import { CustomerReviews } from './components/CustomerReviews';
+import { Footer } from './components/Footer';
+import { FloatingHotline } from './components/FloatingHotline';
+import { MobileDrawer } from './components/MobileDrawer';
+import { CmsPublicPageView } from './components/CmsPublicPageView';
+import type { CmsPublicStorefrontPayload } from './types/cms';
+import { PRODUCTS, CATEGORIES, INITIAL_ORDERS, STORE_SETTINGS, VALID_COUPONS, INITIAL_COLLECTIONS } from './data/mockData';
+import { Product, CartItem, Order, Coupon, OrderStatus, ThemeConfig, DynamicSectionItem, Category } from './types';
+import { DEFAULT_THEME_CONFIG, DEFAULT_DYNAMIC_SECTIONS } from './data/defaultThemeConfig';
+import { applySEOMetaTags } from './utils/seoHelper';
+import { FeatureGridSection } from './components/DynamicSections/FeatureGridSection';
+import { FaqAccordionSection } from './components/DynamicSections/FaqAccordionSection';
+import { VideoBannerSection } from './components/DynamicSections/VideoBannerSection';
+import { NewsletterSection } from './components/DynamicSections/NewsletterSection';
+import { CustomPromoSection } from './components/DynamicSections/CustomPromoSection';
+import { Sparkles, SlidersHorizontal, ArrowUpDown, Truck, ShieldCheck, Zap, Heart, X, Share2 } from 'lucide-react';
+import { TRANSLATIONS } from './utils/translations';
+import {
+  parseProductPath,
+  parseCategoryPath,
+  getCategorySlug,
+  getProductSlug,
+  getProductPath,
+  getCategoryPath,
+  hydrateDomainConfigFromServer
+} from './utils/productUrl';
+import { matchesCategory, resolveCategoryBySlug } from './utils/categoryMatcher';
+import {
+  ORDERS_STORAGE_KEY,
+  initializeSeenOrderIds,
+  recordNewOrderNotification
+} from './utils/orderNotificationManager';
+import {
+  BX_CART_LAST_ACTIVITY_KEY,
+  syncLiveStorefrontCart
+} from './utils/abandonedCartManager';
+import {
+  getTrackingConsentStatus,
+  hydratePublicSeoAndPixelConfig,
+  injectAeoStructuredData,
+  setTrackingConsentStatus,
+  trackMetaEcommerceEvent,
+  type PublicSeoPixelConfig
+} from './utils/metaPixelTracker';
+
+function deduplicateCategories(items: Category[]): Category[] {
+  const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
+  const seenSlugs = new Set<string>();
+  const result: Category[] = [];
+
+  for (const item of items) {
+    if (!item || !item.name) continue;
+    const rawId = String(item.id || '').trim();
+    const canonicalId = rawId
+      ? rawId.startsWith('cat-')
+        ? rawId
+        : `cat-${rawId}`
+      : `cat-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    const nameKey = item.name.trim().toLowerCase();
+    const slugKey = (
+      item.slug ||
+      item.name
+        .toLowerCase()
+        .replace(/[^\w\s-]/g, '')
+        .replace(/[\s_-]+/g, '-')
+    )
+      .trim()
+      .toLowerCase();
+
+    if (seenIds.has(canonicalId) || seenNames.has(nameKey) || (slugKey && seenSlugs.has(slugKey))) {
+      continue;
+    }
+
+    seenIds.add(canonicalId);
+    seenNames.add(nameKey);
+    if (slugKey) seenSlugs.add(slugKey);
+
+    result.push({
+      ...item,
+      id: canonicalId
+    });
+  }
+
+  return result;
+}
+
+function sortCategoriesAlphabetically(items: Category[]): Category[] {
+  return [...items].sort((a, b) => {
+    const nameA = (a.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const nameB = (b.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    return nameA.localeCompare(nameB, 'en', { sensitivity: 'base', numeric: true });
+  });
+}
+
+export default function App() {
+  // Theme state (Visual Theme Editor)
+  const [theme, setTheme] = useState<ThemeConfig>(() => {
+    try {
+      const saved = localStorage.getItem('bx_theme_config');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          if (Array.isArray(parsed.categoriesSection?.items)) {
+            parsed.categoriesSection = {
+              ...parsed.categoriesSection,
+              items: deduplicateCategories(parsed.categoriesSection.items)
+            };
+          }
+          const alreadyMigratedH1 = localStorage.getItem('bx_h1_banner_migrated_v1') === '1';
+
+          if (!alreadyMigratedH1 && parsed.hero) {
+            const migrated = {
+              ...parsed,
+              hero: {
+                ...parsed.hero,
+                slides: DEFAULT_THEME_CONFIG.hero.slides
+              }
+            };
+            localStorage.setItem('bx_fb_cover_hero_migrated_v1', '1');
+            localStorage.setItem('bx_h2_hero_migrated_v1', '1');
+            localStorage.setItem('bx_h3_hero_3slides_migrated_v1', '1');
+            localStorage.setItem('bx_h1_banner_migrated_v1', '1');
+            localStorage.setItem('bx_theme_config', JSON.stringify(migrated));
+            return migrated;
+          }
+
+          if (
+            !localStorage.getItem('bx_footer_terms_removed_v1') &&
+            Array.isArray(parsed.footer?.legalLinks)
+          ) {
+            parsed.footer = {
+              ...parsed.footer,
+              legalLinks: parsed.footer.legalLinks.filter(
+                (lnk: { label?: string }) => {
+                  const lbl = (lnk?.label || '').trim().toLowerCase();
+                  return lbl !== 'ব্যবহারের শর্তাবলী' && lbl !== 'terms of service';
+                }
+              )
+            };
+            localStorage.setItem('bx_footer_terms_removed_v1', '1');
+            localStorage.setItem('bx_theme_config', JSON.stringify(parsed));
+          }
+
+          if (
+            typeof parsed.footer?.address === 'string' &&
+            parsed.footer.address.includes('Level 4, House 12, Road 7, Dhanmondi')
+          ) {
+            parsed.footer = {
+              ...parsed.footer,
+              address: DEFAULT_THEME_CONFIG.footer.address
+            };
+            localStorage.setItem('bx_theme_config', JSON.stringify(parsed));
+          }
+
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load theme config:', e);
+    }
+    return DEFAULT_THEME_CONFIG;
+  });
+
+  const handleSaveTheme = (rawUpdatedTheme: ThemeConfig) => {
+    const updatedTheme: ThemeConfig = rawUpdatedTheme.categoriesSection?.items
+      ? {
+          ...rawUpdatedTheme,
+          categoriesSection: {
+            ...rawUpdatedTheme.categoriesSection,
+            items: deduplicateCategories(rawUpdatedTheme.categoriesSection.items)
+          }
+        }
+      : rawUpdatedTheme;
+    setTheme(updatedTheme);
+    try {
+      localStorage.setItem('bx_theme_config', JSON.stringify(updatedTheme));
+    } catch {
+      try {
+        const compactTheme: ThemeConfig = {
+          ...updatedTheme,
+          categoriesSection: {
+            ...updatedTheme.categoriesSection,
+            items: (updatedTheme.categoriesSection?.items || []).map((it) => ({
+              ...it,
+              image:
+                it.image && it.image.length > 180000
+                  ? 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=600&auto=format&fit=crop&q=80'
+                  : it.image
+            }))
+          }
+        };
+        localStorage.setItem('bx_theme_config', JSON.stringify(compactTheme));
+      } catch {
+        // ignore quota overflow
+      }
+    }
+  };
+
+  // Sync Dynamic SEO, OpenGraph and Meta tags to DOM
+  React.useEffect(() => {
+    applySEOMetaTags(theme.seo, theme.footer?.brandName || 'BanglaXpress');
+  }, [theme.seo, theme.footer?.brandName]);
+
+  // Hydrate active primary domain, public SEO/AEO/Meta Pixel config, and CMS Public Payload from backend
+  const [publicSeoConfig, setPublicSeoConfig] = useState<PublicSeoPixelConfig | null>(null);
+  const [cmsPublic, setCmsPublic] = useState<CmsPublicStorefrontPayload | null>(null);
+  const [trackingConsent, setTrackingConsent] = useState<'granted' | 'denied' | 'unset'>(() =>
+    getTrackingConsentStatus()
+  );
+
+  const fetchCmsPublic = React.useCallback(() => {
+    fetch('/api/cms/public')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (payload?.ok && payload?.data) {
+          setCmsPublic(payload.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  React.useEffect(() => {
+    hydrateDomainConfigFromServer();
+    hydratePublicSeoAndPixelConfig().then((cfg) => {
+      if (cfg) {
+        setPublicSeoConfig(cfg);
+        trackMetaEcommerceEvent('PageView');
+      }
+    });
+    fetchCmsPublic();
+    window.addEventListener('bx_cms_updated', fetchCmsPublic);
+    return () => {
+      window.removeEventListener('bx_cms_updated', fetchCmsPublic);
+    };
+  }, [fetchCmsPublic]);
+
+  // Master state
+  const [products, setProducts] = useState<Product[]>(() => {
+    try {
+      const saved = localStorage.getItem('bx_custom_products');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return PRODUCTS;
+  });
+
+  // Save products to localStorage on changes
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('bx_custom_products', JSON.stringify(products));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [products]);
+
+  // Hydrate persisted products (including saved image order & cover image) from backend database
+  React.useEffect(() => {
+    let isCancelled = false;
+    fetch('/api/products')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (isCancelled || !data) return;
+        if (Array.isArray(data.products) && data.products.length > 0) {
+          setProducts(data.products);
+          try {
+            localStorage.setItem('bx_custom_products', JSON.stringify(data.products));
+          } catch {
+            // ignore quota errors; backend DB holds full catalog
+          }
+        } else {
+          // Initialize backend catalog with current storefront catalog once
+          const seedList = (() => {
+            try {
+              const saved = localStorage.getItem('bx_custom_products');
+              if (saved) {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+              }
+            } catch {
+              // ignore
+            }
+            return PRODUCTS;
+          })();
+          fetch('/api/products/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ products: seedList })
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  const [orders, setOrders] = useState<Order[]>(() => {
+    initializeSeenOrderIds(INITIAL_ORDERS);
+    try {
+      const saved = localStorage.getItem(ORDERS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {
+      console.error('Failed to load orders from storage:', e);
+    }
+    return INITIAL_ORDERS;
+  });
+
+  // Persist orders changes to localStorage & listen for cross-tab order updates
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+    } catch (e) {
+      console.error('Failed to persist orders:', e);
+    }
+  }, [orders]);
+
+  React.useEffect(() => {
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === ORDERS_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setOrders(parsed);
+          }
+        } catch {
+          // ignore malformed storage payload
+        }
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => window.removeEventListener('storage', handleStorageSync);
+  }, []);
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('bx_cart');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((it: CartItem) => it.id !== 'initial-item-1');
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return [];
+  });
+
+  // Save cart changes to localStorage & sync with abandoned cart tracker without resetting existing idle age on page load
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('bx_cart', JSON.stringify(cart));
+      if (cart.length === 0) {
+        localStorage.removeItem(BX_CART_LAST_ACTIVITY_KEY);
+        syncLiveStorefrontCart([]);
+      } else {
+        let lastActivity = localStorage.getItem(BX_CART_LAST_ACTIVITY_KEY);
+        if (!lastActivity) {
+          const itemTs = cart[cart.length - 1]?.updatedAt || cart[cart.length - 1]?.addedAt;
+          lastActivity = itemTs || new Date().toISOString();
+          localStorage.setItem(BX_CART_LAST_ACTIVITY_KEY, lastActivity);
+        }
+        syncLiveStorefrontCart(cart, lastActivity);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, [cart]);
+  const [wishlist, setWishlist] = useState<Product[]>(() => {
+    try {
+      const saved = localStorage.getItem('bx_wishlist');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return [];
+  });
+
+  // Save wishlist changes to localStorage
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('bx_wishlist', JSON.stringify(wishlist));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [wishlist]);
+
+  // Shared Wishlist detection from URL
+  const [sharedWishlistNotification, setSharedWishlistNotification] = useState<{
+    count: number;
+  } | null>(null);
+
+  React.useEffect(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const sharedParam = urlParams.get('shared_wishlist') || urlParams.get('wishlist');
+      if (sharedParam) {
+        const ids = sharedParam.split(',').map((id) => decodeURIComponent(id.trim())).filter(Boolean);
+        if (ids.length > 0) {
+          const matched = products.filter((p) => ids.includes(p.id) || ids.includes(p.slug));
+          if (matched.length > 0) {
+            setWishlist((prev) => {
+              const existingIds = new Set(prev.map((p) => p.id));
+              const newItems = matched.filter((p) => !existingIds.has(p.id));
+              const combined = [...prev, ...newItems];
+              try {
+                localStorage.setItem('bx_wishlist', JSON.stringify(combined));
+              } catch (e) {
+                console.error(e);
+              }
+              return combined;
+            });
+            setSharedWishlistNotification({ count: matched.length });
+            setIsWishlistOpen(true);
+          }
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, [products]);
+  const [coupons, setCoupons] = useState<Coupon[]>(() => {
+    try {
+      const saved = localStorage.getItem('bx_active_coupons');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return VALID_COUPONS;
+  });
+
+  const handleAddCoupon = (newCoupon: Coupon) => {
+    setCoupons((prev) => {
+      const updated = [newCoupon, ...prev.filter((c) => c.code !== newCoupon.code)];
+      try {
+        localStorage.setItem('bx_active_coupons', JSON.stringify(updated));
+      } catch (e) {
+        console.error(e);
+      }
+      return updated;
+    });
+  };
+
+  const handleUpdateCoupon = (updatedCoupon: Coupon) => {
+    setCoupons((prev) => {
+      const updated = prev.map((c) => (c.code === updatedCoupon.code ? updatedCoupon : c));
+      try {
+        localStorage.setItem('bx_active_coupons', JSON.stringify(updated));
+      } catch (e) {
+        console.error(e);
+      }
+      return updated;
+    });
+  };
+
+  const handleDeleteCoupon = (code: string) => {
+    setCoupons((prev) => {
+      const updated = prev.filter((c) => c.code !== code);
+      try {
+        localStorage.setItem('bx_active_coupons', JSON.stringify(updated));
+      } catch (e) {
+        console.error(e);
+      }
+      return updated;
+    });
+    if (appliedCoupon?.code === code) {
+      setAppliedCoupon(null);
+    }
+  };
+
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+
+  // Filter & Search states
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<'all' | 'featured' | 'bestsellers' | 'trending'>('all');
+  const [sortBy, setSortBy] = useState<'popular' | 'price-low' | 'price-high' | 'discount'>('popular');
+  const [lang, setLang] = useState<'en' | 'bn'>(() => {
+    try {
+      const saved = localStorage.getItem('banglaxpress_lang');
+      if (saved === 'en' || saved === 'bn') return saved;
+    } catch (e) {
+      console.error(e);
+    }
+    return 'bn';
+  });
+
+  const handleSetLang = (newLang: 'en' | 'bn') => {
+    setLang(newLang);
+    try {
+      localStorage.setItem('banglaxpress_lang', newLang);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Modals, Collection Page, CMS Public Page & Product Page state
+  const [selectedProductForPage, setSelectedProductForPage] = useState<Product | null>(null);
+  const [activeCollectionCategory, setActiveCollectionCategory] = useState<string | null>(null);
+  const [activeCmsPageSlug, setActiveCmsPageSlug] = useState<string | null>(null);
+  const [collectionsVersion, setCollectionsVersion] = useState<number>(0);
+
+  // Sync collections from backend API on load & listen for collection updates
+  React.useEffect(() => {
+    const handleCollectionsUpdated = () => setCollectionsVersion((v) => v + 1);
+    window.addEventListener('bx_collections_updated', handleCollectionsUpdated);
+
+    fetch('/api/collections')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.collections) && data.collections.length > 0) {
+          try {
+            localStorage.setItem('bx_collections', JSON.stringify(data.collections));
+            setCollectionsVersion((v) => v + 1);
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {
+        // offline fallback
+      });
+
+    return () => {
+      window.removeEventListener('bx_collections_updated', handleCollectionsUpdated);
+    };
+  }, []);
+
+  const storeCategories = useMemo(() => {
+    const themeItems = theme.categoriesSection?.items || [];
+    try {
+      const savedCols = localStorage.getItem('bx_collections');
+      const collectionsSource = savedCols ? JSON.parse(savedCols) : INITIAL_COLLECTIONS;
+      if (Array.isArray(collectionsSource) && collectionsSource.length > 0) {
+        const colCategories = collectionsSource
+          .filter((col: any) => col.published !== false)
+          .map((col: any) => {
+            const isOldGadgetsImg =
+              col.id === 'col-1' &&
+              typeof col.image === 'string' &&
+              col.image.includes('photo-1505740420928-5e560c06d30e');
+            return {
+              id: col.id.startsWith('cat-') ? col.id : `cat-${col.id}`,
+              name: col.title,
+              banglaName: col.title,
+              slug:
+                col.slug ||
+                col.title
+                  .toLowerCase()
+                  .replace(/[^\w\s-]/g, '')
+                  .replace(/[\s_-]+/g, '-'),
+              iconName: 'Sparkles',
+              image: isOldGadgetsImg
+                ? '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png'
+                : col.image,
+              itemCount: col.productsCount || 0
+            };
+          });
+
+        return sortCategoriesAlphabetically(
+          deduplicateCategories([...colCategories, ...themeItems])
+        );
+      }
+    } catch {
+      // fallback
+    }
+
+    if (themeItems.length > 0) {
+      return sortCategoriesAlphabetically(deduplicateCategories(themeItems));
+    }
+    return sortCategoriesAlphabetically(deduplicateCategories(CATEGORIES));
+  }, [theme.categoriesSection?.items, collectionsVersion]);
+
+  const goHomePage = () => {
+    setSelectedProductForPage(null);
+    setActiveCollectionCategory(null);
+    setActiveCmsPageSlug(null);
+    setSelectedCategory('all');
+    setSearchQuery('');
+    setActiveTab('all');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      if (window.location.pathname !== '/' || window.location.hash) {
+        window.history.pushState(null, '', '/' + window.location.search);
+      }
+    } catch {
+      // fallback
+    }
+  };
+
+  // Canonical Collection Navigation Helper (Clean Path URL: Domain/<category> without #)
+  const openCategoryPage = (categoryName: string) => {
+    if (!categoryName || categoryName.toLowerCase().trim() === 'all') {
+      goHomePage();
+      return;
+    }
+    setSelectedProductForPage(null);
+    setActiveCmsPageSlug(null);
+    setSelectedCategory(categoryName);
+    setActiveCollectionCategory(categoryName);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      const targetPath = getCategoryPath(categoryName);
+      if (window.location.pathname !== targetPath || window.location.hash) {
+        window.history.pushState({ category: categoryName }, '', targetPath);
+      }
+    } catch {
+      // fallback
+    }
+  };
+
+  // Canonical Deep-Link Navigation Helper (Clean Path URL: Domain/category/product-title without #)
+  const openProductPage = (p: Product) => {
+    setSelectedProductForPage(p);
+    setActiveCmsPageSlug(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      const targetPath = getProductPath(p.category, p.slug || p.name);
+      if (window.location.pathname !== targetPath || window.location.hash) {
+        window.history.pushState({ productId: p.id, fromCategory: activeCollectionCategory }, '', targetPath);
+      }
+    } catch {
+      // fallback
+    }
+  };
+
+  // CMS & Internal Storefront Path Router
+  const openCmsPath = (rawPath: string) => {
+    const trimmed = (rawPath || '').trim();
+    if (!trimmed || trimmed === '/') {
+      goHomePage();
+      return;
+    }
+    if (trimmed === '/#track') {
+      setIsTrackingOpen(true);
+      return;
+    }
+    if (/^https?:\/\//i.test(trimmed)) {
+      window.location.href = trimmed;
+      return;
+    }
+    let cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+    // Follow active CMS 301 redirects
+    const redirectMatch = cmsPublic?.redirects?.find(
+      (r) => r.fromPath.toLowerCase() === cleanPath.toLowerCase()
+    );
+    if (redirectMatch) {
+      cleanPath = redirectMatch.toPath;
+    }
+
+    // Check if matches published CMS page
+    const cmsMatch = cmsPublic?.pages?.find(
+      (pg) =>
+        pg.slug.toLowerCase() === cleanPath.toLowerCase() ||
+        (pg.slugBn && pg.slugBn.toLowerCase() === cleanPath.toLowerCase())
+    );
+    if (cmsMatch) {
+      setSelectedProductForPage(null);
+      setActiveCollectionCategory(null);
+      setActiveCmsPageSlug(cmsMatch.slug);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      try {
+        window.history.pushState({ cmsSlug: cmsMatch.slug }, '', cmsMatch.slug);
+      } catch {
+        // fallback
+      }
+      return;
+    }
+
+    // Check if matches category slug
+    const singleSeg = cleanPath.replace(/^\/+|\/+$/g, '');
+    if (!singleSeg.includes('/')) {
+      const resolvedCat = resolveCategoryBySlug(singleSeg, storeCategories, products);
+      if (resolvedCat && resolvedCat.name !== 'all') {
+        openCategoryPage(resolvedCat.name);
+        return;
+      }
+    }
+
+    // Otherwise open CMS unavailable / page view cleanly
+    setSelectedProductForPage(null);
+    setActiveCollectionCategory(null);
+    setActiveCmsPageSlug(cleanPath);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      window.history.pushState({ cmsSlug: cleanPath }, '', cleanPath);
+    } catch {
+      // fallback
+    }
+  };
+
+  const closeProductPage = () => {
+    setSelectedProductForPage(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      if (activeCollectionCategory) {
+        const colPath = getCategoryPath(activeCollectionCategory);
+        if (window.location.pathname !== colPath || window.location.hash) {
+          window.history.pushState({ category: activeCollectionCategory }, '', colPath + window.location.search);
+        }
+      } else if (window.location.pathname !== '/' || window.location.hash) {
+        window.history.pushState(null, '', '/' + window.location.search);
+      }
+    } catch {
+      // fallback
+    }
+  };
+
+  // Deep-linking: Auto-open CMS page, product page (/<category>/<product>) OR collection page (/<category>)
+  React.useEffect(() => {
+    const checkDeepLink = () => {
+      const hash = window.location.hash;
+      let pathname = window.location.pathname;
+
+      // Apply active CMS 301 redirect if present
+      if (pathname !== '/' && cmsPublic?.redirects?.length) {
+        const hit = cmsPublic.redirects.find(
+          (r) => r.fromPath.toLowerCase() === pathname.toLowerCase()
+        );
+        if (hit) {
+          pathname = hit.toPath;
+          try {
+            window.history.replaceState(null, '', pathname + window.location.search);
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      // Check published CMS pages first
+      const KNOWN_CMS_PATHS = new Set([
+        '/about-us',
+        '/return-policy',
+        '/terms',
+        '/privacy-policy',
+        '/delivery-guide',
+        '/contact-us',
+        '/faq'
+      ]);
+      const matchedCmsPage = cmsPublic?.pages?.find(
+        (pg) =>
+          pg.slug.toLowerCase() === pathname.toLowerCase() ||
+          (pg.slugBn && pg.slugBn.toLowerCase() === pathname.toLowerCase())
+      );
+      if (matchedCmsPage || KNOWN_CMS_PATHS.has(pathname.toLowerCase())) {
+        setSelectedProductForPage(null);
+        setActiveCollectionCategory(null);
+        setActiveCmsPageSlug(matchedCmsPage ? matchedCmsPage.slug : pathname);
+        return;
+      }
+
+      const parsedFromPath =
+        pathname !== '/' && pathname.split('/').filter(Boolean).length >= 2
+          ? parseProductPath(pathname)
+          : null;
+      const parsedFromHash = !parsedFromPath && hash ? parseProductPath(hash) : null;
+      const parsedProduct = parsedFromPath || parsedFromHash;
+
+      if (parsedProduct) {
+        const found = products.find((prod) => {
+          const catMatch =
+            getCategorySlug(prod.category) === parsedProduct.categorySlug ||
+            parsedProduct.categorySlug === 'products' ||
+            parsedProduct.categorySlug === 'product' ||
+            parsedProduct.categorySlug === 'all';
+          const prodSlug = getProductSlug(prod.slug || prod.name);
+          return (
+            (catMatch && prodSlug === parsedProduct.productSlug) ||
+            prodSlug === parsedProduct.productSlug ||
+            prod.id === parsedProduct.productSlug
+          );
+        });
+        if (found) {
+          setActiveCmsPageSlug(null);
+          setSelectedProductForPage(found);
+          // Normalize legacy #/category/product URLs into clean path URLs without #
+          if (parsedFromHash) {
+            try {
+              const cleanPath = getProductPath(found.category, found.slug || found.name);
+              window.history.replaceState({ productId: found.id }, '', cleanPath + window.location.search);
+            } catch {
+              // fallback
+            }
+          }
+          return;
+        }
+      }
+
+      // Check single-segment category/collection URL: /<category-slug>
+      const catSlugFromPath =
+        pathname !== '/' && pathname.split('/').filter(Boolean).length === 1
+          ? parseCategoryPath(pathname)
+          : null;
+      const catSlugFromHash = !catSlugFromPath && hash ? parseCategoryPath(hash) : null;
+      const catSlug = catSlugFromPath || catSlugFromHash;
+
+      if (catSlug) {
+        const resolved = resolveCategoryBySlug(catSlug, storeCategories, products);
+        if (resolved) {
+          setActiveCmsPageSlug(null);
+          if (resolved.name === 'all') {
+            setSelectedProductForPage(null);
+            setActiveCollectionCategory(null);
+            setSelectedCategory('all');
+          } else {
+            setSelectedProductForPage(null);
+            setSelectedCategory(resolved.name);
+            setActiveCollectionCategory(resolved.name);
+          }
+          if (catSlugFromHash) {
+            try {
+              const cleanCatPath = getCategoryPath(resolved.name);
+              window.history.replaceState({ category: resolved.name }, '', cleanCatPath + window.location.search);
+            } catch {
+              // fallback
+            }
+          }
+          return;
+        }
+      }
+
+      if (pathname === '/' && !hash) {
+        setSelectedProductForPage(null);
+        setActiveCollectionCategory(null);
+        setActiveCmsPageSlug(null);
+        setSelectedCategory('all');
+      }
+    };
+
+    checkDeepLink();
+    window.addEventListener('popstate', checkDeepLink);
+    window.addEventListener('hashchange', checkDeepLink);
+    return () => {
+      window.removeEventListener('popstate', checkDeepLink);
+      window.removeEventListener('hashchange', checkDeepLink);
+    };
+  }, [products, storeCategories, cmsPublic]);
+
+  // Keep browser document title & AEO structured data synced with active view
+  React.useEffect(() => {
+    if (selectedProductForPage) {
+      trackMetaEcommerceEvent('ViewContent', {
+        valueBDT: selectedProductForPage.price,
+        currency: 'BDT',
+        contentIds: [selectedProductForPage.id],
+        contentName: selectedProductForPage.name
+      });
+    } else if (activeCollectionCategory) {
+      const storeTitle = theme.footer?.brandName || 'BanglaXpress';
+      document.title = `${activeCollectionCategory} | ${storeTitle}`;
+    } else {
+      applySEOMetaTags(theme.seo, theme.footer?.brandName || 'BanglaXpress');
+    }
+    if (publicSeoConfig) {
+      injectAeoStructuredData(
+        publicSeoConfig,
+        typeof window !== 'undefined' ? window.location.pathname : '/'
+      );
+    }
+  }, [activeCollectionCategory, selectedProductForPage, theme.seo, theme.footer?.brandName, publicSeoConfig]);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isWishlistOpen, setIsWishlistOpen] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [directCheckoutProduct, setDirectCheckoutProduct] = useState<{
+    product: Product;
+    quantity: number;
+    color?: string;
+    size?: string;
+  } | null>(null);
+  const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null);
+  const [isTrackingOpen, setIsTrackingOpen] = useState(false);
+  const [trackingOrderId, setTrackingOrderId] = useState<string>('');
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [compareProducts, setCompareProducts] = useState<Product[]>([]);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [compareToast, setCompareToast] = useState<string | null>(null);
+
+  // Compare handlers
+  const handleToggleCompare = (product: Product) => {
+    setCompareProducts((prev) => {
+      const exists = prev.some((p) => p.id === product.id);
+      if (exists) {
+        setCompareToast(
+          lang === 'en'
+            ? `"${product.name.slice(0, 28)}..." removed from comparison`
+            : `"${product.name.slice(0, 28)}..." তুলনা তালিকা থেকে সরানো হয়েছে`
+        );
+        setTimeout(() => setCompareToast(null), 3000);
+        return prev.filter((p) => p.id !== product.id);
+      }
+      if (prev.length >= 4) {
+        setCompareToast(
+          lang === 'en'
+            ? 'You can compare up to 4 products at once. Please remove one first.'
+            : 'একসাথে সর্বোচ্চ ৪টি পণ্য তুলনা করা যায়। অনুগ্রহ করে একটি বাদ দিন।'
+        );
+        setTimeout(() => setCompareToast(null), 3500);
+        return prev;
+      }
+      setCompareToast(
+        lang === 'en'
+          ? `"${product.name.slice(0, 28)}..." added to comparison`
+          : `"${product.name.slice(0, 28)}..." তুলনা তালিকায় যুক্ত হয়েছে`
+      );
+      setTimeout(() => setCompareToast(null), 3000);
+      return [...prev, product];
+    });
+  };
+
+  const handleRemoveFromCompare = (productId: string) => {
+    setCompareProducts((prev) => prev.filter((p) => p.id !== productId));
+  };
+
+  const handleClearAllCompare = () => {
+    setCompareProducts([]);
+  };
+
+  // Cart calculations
+  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const cartTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+
+  const stampCartActivity = (iso: string) => {
+    try {
+      localStorage.setItem(BX_CART_LAST_ACTIVITY_KEY, iso);
+    } catch {
+      // ignore storage failure
+    }
+  };
+
+  // Cart operations
+  const handleAddToCart = (product: Product, quantity = 1, color?: string, size?: string) => {
+    const nowIso = new Date().toISOString();
+    stampCartActivity(nowIso);
+    setCart((prev) => {
+      const existingIndex = prev.findIndex(
+        (it) => it.product.id === product.id && it.selectedColor === color && it.selectedSize === size
+      );
+      if (existingIndex > -1) {
+        const updated = [...prev];
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          quantity: updated[existingIndex].quantity + quantity,
+          updatedAt: nowIso
+        };
+        return updated;
+      } else {
+        return [
+          ...prev,
+          {
+            id: `cart-${Date.now()}-${Math.random()}`,
+            product,
+            quantity,
+            selectedColor: color || (product.colors?.[0]?.name),
+            selectedSize: size || (product.sizes?.[0]),
+            addedAt: nowIso,
+            updatedAt: nowIso
+          }
+        ];
+      }
+    });
+    trackMetaEcommerceEvent('AddToCart', {
+      valueBDT: product.price * quantity,
+      currency: 'BDT',
+      contentIds: [product.id],
+      contentName: product.name,
+      numItems: quantity
+    });
+    setIsCartOpen(true);
+  };
+
+  const handleUpdateQuantity = (id: string, qty: number) => {
+    if (qty <= 0) {
+      handleRemoveFromCart(id);
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    stampCartActivity(nowIso);
+    setCart((prev) =>
+      prev.map((it) => (it.id === id ? { ...it, quantity: qty, updatedAt: nowIso } : it))
+    );
+  };
+
+  const handleRemoveFromCart = (id: string) => {
+    const nowIso = new Date().toISOString();
+    stampCartActivity(nowIso);
+    setCart((prev) => prev.filter((it) => it.id !== id));
+  };
+
+  // Direct 1-Click Buy Now (Opens Fast Checkout with single item)
+  const handleFastBuyNow = (product: Product, quantity = 1, color?: string, size?: string) => {
+    setDirectCheckoutProduct({
+      product,
+      quantity,
+      color: color || (product.colors?.[0]?.name),
+      size: size || (product.sizes?.[0])
+    });
+    trackMetaEcommerceEvent('InitiateCheckout', {
+      valueBDT: product.price * quantity,
+      currency: 'BDT',
+      contentIds: [product.id],
+      contentName: product.name,
+      numItems: quantity
+    });
+    setIsCheckoutOpen(true);
+  };
+
+  // Open Standard Checkout with Cart items
+  const handleProceedToCartCheckout = () => {
+    setDirectCheckoutProduct(null);
+    trackMetaEcommerceEvent('InitiateCheckout', {
+      valueBDT: cartTotal,
+      currency: 'BDT',
+      contentIds: cart.map((c) => c.product.id),
+      numItems: cartCount
+    });
+    setIsCheckoutOpen(true);
+  };
+
+  // Wishlist toggle
+  const handleToggleWishlist = (product: Product) => {
+    setWishlist((prev) => {
+      const exists = prev.some((p) => p.id === product.id);
+      if (exists) {
+        return prev.filter((p) => p.id !== product.id);
+      } else {
+        return [...prev, product];
+      }
+    });
+  };
+
+  // Order placed handler (also deducts product inventory & syncs to backend ledger)
+  const handleOrderCompleted = (newOrder: Order) => {
+    setOrders((prev) => {
+      const updated = [newOrder, ...prev.filter((o) => o.id !== newOrder.id)];
+      try {
+        localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(updated));
+      } catch (e) {
+        console.error(e);
+      }
+      return updated;
+    });
+
+    // Deduct stockCount for each item in the placed order
+    setProducts((prev) => {
+      const updatedProducts = prev.map((prod) => {
+        const orderedQty = newOrder.items
+          .filter((it) => it.productId === prod.id)
+          .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+        if (orderedQty <= 0) return prod;
+        const nextStock = Math.max(0, (prod.stockCount ?? 25) - orderedQty);
+        return {
+          ...prod,
+          stockCount: nextStock,
+          inStock: nextStock > 0,
+          soldCount: (prod.soldCount || 0) + orderedQty
+        };
+      });
+      try {
+        localStorage.setItem('bx_custom_products', JSON.stringify(updatedProducts));
+      } catch {
+        // ignore
+      }
+      return updatedProducts;
+    });
+
+    fetch('/api/admin/inventory/order-sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: newOrder.id,
+        action: 'deduct',
+        items: newOrder.items.map((it) => ({
+          productId: it.productId,
+          quantity: it.quantity
+        }))
+      })
+    }).catch(() => {});
+
+    recordNewOrderNotification(newOrder);
+    trackMetaEcommerceEvent('Purchase', {
+      orderId: newOrder.id,
+      valueBDT: newOrder.total,
+      currency: 'BDT',
+      contentIds: newOrder.items.map((it) => it.productId),
+      numItems: newOrder.items.reduce((sum, it) => sum + it.quantity, 0),
+      userData: {
+        email: newOrder.customerEmail,
+        phone: newOrder.phone,
+        firstName: newOrder.customerName?.split(' ')[0],
+        city: newOrder.district,
+        country: 'bd'
+      }
+    });
+    setLastPlacedOrder(newOrder);
+    // Clear cart if ordered via cart
+    if (!directCheckoutProduct) {
+      setCart([]);
+      setAppliedCoupon(null);
+    }
+    setDirectCheckoutProduct(null);
+  };
+
+  // Admin order status update (restores stock on cancellation, re-deducts if un-cancelled)
+  const handleUpdateOrderStatus = (orderId: string, newStatus: OrderStatus) => {
+    const existingOrder = orders.find((o) => o.id === orderId);
+    const wasCancelled = existingOrder?.status === 'cancelled';
+    const isNowCancelled = newStatus === 'cancelled';
+
+    setOrders((prev) =>
+      prev.map((ord) => {
+        if (ord.id === orderId) {
+          const updatedTimeline = ord.timeline.map((step) => {
+            if (step.status === newStatus) {
+              return { ...step, completed: true, timestamp: 'Updated Just Now' };
+            }
+            return step;
+          });
+          return {
+            ...ord,
+            status: newStatus,
+            timeline: updatedTimeline
+          };
+        }
+        return ord;
+      })
+    );
+
+    if (existingOrder && !wasCancelled && isNowCancelled) {
+      // Restore stock on cancellation
+      setProducts((prev) =>
+        prev.map((prod) => {
+          const cancelledQty = existingOrder.items
+            .filter((it) => it.productId === prod.id)
+            .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+          if (cancelledQty <= 0) return prod;
+          const nextStock = (prod.stockCount ?? 0) + cancelledQty;
+          return {
+            ...prod,
+            stockCount: nextStock,
+            inStock: nextStock > 0
+          };
+        })
+      );
+      fetch('/api/admin/inventory/order-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: existingOrder.id,
+          action: 'restore',
+          items: existingOrder.items.map((it) => ({
+            productId: it.productId,
+            quantity: it.quantity
+          }))
+        })
+      }).catch(() => {});
+    } else if (existingOrder && wasCancelled && !isNowCancelled) {
+      // Re-deduct stock if restored from cancelled
+      setProducts((prev) =>
+        prev.map((prod) => {
+          const qty = existingOrder.items
+            .filter((it) => it.productId === prod.id)
+            .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+          if (qty <= 0) return prod;
+          const nextStock = Math.max(0, (prod.stockCount ?? 0) - qty);
+          return {
+            ...prod,
+            stockCount: nextStock,
+            inStock: nextStock > 0
+          };
+        })
+      );
+      fetch('/api/admin/inventory/order-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: existingOrder.id,
+          action: 'deduct',
+          items: existingOrder.items.map((it) => ({
+            productId: it.productId,
+            quantity: it.quantity
+          }))
+        })
+      }).catch(() => {});
+    }
+  };
+
+  const handleUpdateOrder = (updatedOrder: Order) => {
+    setOrders((prev) => prev.map((ord) => (ord.id === updatedOrder.id ? updatedOrder : ord)));
+  };
+
+  // Admin product operations
+  const handleAddNewProduct = (newProd: Product) => {
+    setProducts((prev) => {
+      const updatedList = [newProd, ...prev.filter((p) => p.id !== newProd.id)];
+      try {
+        localStorage.setItem('bx_custom_products', JSON.stringify(updatedList));
+      } catch (e) {
+        console.error(e);
+      }
+      fetch('/api/products/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ products: updatedList })
+      }).catch(() => {});
+      return updatedList;
+    });
+  };
+
+  const handleUpdateProduct = (updated: Product) => {
+    setProducts((prev) => {
+      const updatedList = prev.map((p) => (p.id === updated.id ? updated : p));
+      try {
+        localStorage.setItem('bx_custom_products', JSON.stringify(updatedList));
+      } catch (e) {
+        console.error(e);
+      }
+      fetch(`/api/products/${encodeURIComponent(updated.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updated)
+      }).catch(() => {});
+      return updatedList;
+    });
+    // If quickView is showing this product, update it too
+    if (quickViewProduct?.id === updated.id) {
+      setQuickViewProduct(updated);
+    }
+    // If currently viewing this product on the full-screen Product Page, update it immediately!
+    setSelectedProductForPage((prev) => (prev?.id === updated.id ? updated : prev));
+  };
+
+  const handleDeleteProduct = (productId: string) => {
+    setProducts((prev) => {
+      const updatedList = prev.filter((p) => p.id !== productId);
+      try {
+        localStorage.setItem('bx_custom_products', JSON.stringify(updatedList));
+      } catch (e) {
+        console.error(e);
+      }
+      fetch(`/api/products/${encodeURIComponent(productId)}`, {
+        method: 'DELETE'
+      }).catch(() => {});
+      return updatedList;
+    });
+    if (quickViewProduct?.id === productId) {
+      setQuickViewProduct(null);
+    }
+    if (selectedProductForPage?.id === productId) {
+      setSelectedProductForPage(null);
+    }
+  };
+
+  const handleBulkImportProducts = (newProds: Product[], replace: boolean) => {
+    if (replace) {
+      setProducts(newProds);
+      try {
+        localStorage.setItem('bx_custom_products', JSON.stringify(newProds));
+      } catch (e) {
+        console.error(e);
+      }
+      fetch('/api/products/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ products: newProds })
+      }).catch(() => {});
+    } else {
+      setProducts((prev) => {
+        const combined = [...newProds, ...prev];
+        try {
+          localStorage.setItem('bx_custom_products', JSON.stringify(combined));
+        } catch (e) {
+          console.error(e);
+        }
+        fetch('/api/products/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ products: combined })
+        }).catch(() => {});
+        return combined;
+      });
+    }
+  };
+
+  const handleResetDefaultProducts = () => {
+    setProducts(PRODUCTS);
+    try {
+      localStorage.removeItem('bx_custom_products');
+    } catch (e) {
+      console.error(e);
+    }
+    fetch('/api/products/reset', {
+      method: 'DELETE'
+    }).catch(() => {});
+  };
+
+  // Strictly hide draft, archived, or unapproved dropship products from public visitors
+  const publicProducts = useMemo(() => {
+    return products.filter(
+      (p) =>
+        p.status !== 'draft' &&
+        p.status !== 'archived' &&
+        p.dropshipApprovalStatus !== 'draft' &&
+        p.dropshipApprovalStatus !== 'pending_approval'
+    );
+  }, [products]);
+
+  // Filtered & Sorted Products
+  const filteredProducts = useMemo(() => {
+    return publicProducts
+      .filter((p) => {
+        // Search filter
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const matches =
+            p.name.toLowerCase().includes(q) ||
+            (p.banglaName && p.banglaName.toLowerCase().includes(q)) ||
+            p.category.toLowerCase().includes(q) ||
+            p.brand.toLowerCase().includes(q) ||
+            p.tags.some((t) => t.toLowerCase().includes(q));
+          if (!matches) return false;
+        }
+
+        // Category & Collection filter
+        if (selectedCategory !== 'all') {
+          if (!matchesCategory(p, selectedCategory)) return false;
+        }
+
+        // Tab filter
+        if (activeTab === 'featured' && !p.isFeatured) return false;
+        if (activeTab === 'bestsellers' && p.soldCount < 200) return false;
+        if (activeTab === 'trending' && !p.isTrending) return false;
+
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'price-low') return a.price - b.price;
+        if (sortBy === 'price-high') return b.price - a.price;
+        if (sortBy === 'discount') return b.discountPercent - a.discountPercent;
+        // Default popular: soldCount + rating
+        return b.soldCount - a.soldCount;
+      });
+  }, [publicProducts, searchQuery, selectedCategory, activeTab, sortBy]);
+
+  const scrollToFlashSale = () => {
+    const el = document.getElementById('flash-sale-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const scrollToCatalog = () => {
+    const el = document.getElementById('catalog-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  // Dynamic Catalog Section Renderer for CMS Block Builder
+  const renderCatalogSection = () => {
+    const t = TRANSLATIONS[lang];
+    return (
+      <section key="catalog-section" id="catalog-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Header & Controls Bar */}
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Title & Filter Tabs */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping" />
+              <h2 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
+                {selectedCategory === 'all'
+                  ? (lang === 'en' ? 'All Products Collection' : 'সকল পণ্যের কালেকশন')
+                  : `${selectedCategory}`}
+              </h2>
+              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
+                {filteredProducts.length} {lang === 'en' ? 'items' : 'টি'}
+              </span>
+            </div>
+
+            {/* Tabs */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { id: 'all', label: t.tabAll },
+                { id: 'featured', label: t.tabFeatured },
+                { id: 'bestsellers', label: t.tabBestsellers },
+                { id: 'trending', label: t.tabTrending }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id as any)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    activeTab === tab.id
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Sort Dropdown */}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 text-xs text-gray-500 font-semibold">
+              <ArrowUpDown className="w-3.5 h-3.5 text-gray-400" />
+              <span>{t.sortBy}</span>
+            </div>
+            <select
+              id="catalog-sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="bg-gray-50 border border-gray-300 text-xs font-bold text-gray-800 py-2 px-3 rounded-xl outline-none focus:border-rose-600 cursor-pointer shadow-xs"
+            >
+              <option value="popular">{t.sortPopular}</option>
+              <option value="discount">{t.sortDiscount}</option>
+              <option value="price-low">{t.sortPriceLow}</option>
+              <option value="price-high">{t.sortPriceHigh}</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Product Grid */}
+        {filteredProducts.length === 0 ? (
+          <div className="bg-white rounded-2xl p-12 text-center border border-gray-200">
+            <p className="text-base font-bold text-gray-800">
+              {lang === 'en' ? 'Sorry, no products found' : 'দুঃখিত, কোনো প্রোডাক্ট খুঁজে পাওয়া যায়নি'}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {lang === 'en' ? 'Try searching with another category or keyword.' : 'অন্য কোনো ক্যাটাগরি বা কি-ওয়ার্ড দিয়ে পুনরায় চেষ্টা করুন।'}
+            </p>
+            <button
+              onClick={() => {
+                setSelectedCategory('all');
+                setSearchQuery('');
+                setActiveTab('all');
+              }}
+              className="mt-4 px-4 py-2 bg-rose-600 text-white text-xs font-bold rounded-xl shadow-md cursor-pointer"
+            >
+              {lang === 'en' ? 'View All Products' : 'সকল পণ্য দেখুন'}
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {filteredProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                lang={lang}
+                onSelectProduct={(p) => openProductPage(p)}
+                onAddToCart={(p) => handleAddToCart(p)}
+                onFastBuyNow={(p) => handleFastBuyNow(p)}
+                isWishlisted={wishlist.some((w) => w.id === product.id)}
+                onToggleWishlist={(p) => handleToggleWishlist(p)}
+                isCompared={compareProducts.some((c) => c.id === product.id)}
+                onToggleCompare={(p) => handleToggleCompare(p)}
+                onSelectCategory={(cat) => openCategoryPage(cat)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  const activeSections = theme.sectionsOrder && theme.sectionsOrder.length > 0
+    ? theme.sectionsOrder
+    : DEFAULT_DYNAMIC_SECTIONS;
+
+  const activeCollectionObj = useMemo(() => {
+    if (!activeCollectionCategory) return null;
+    const targetSlug = getCategorySlug(activeCollectionCategory);
+    return (
+      storeCategories.find(
+        (c) =>
+          c.name.toLowerCase() === activeCollectionCategory.toLowerCase() ||
+          getCategorySlug(c.name) === targetSlug
+      ) || null
+    );
+  }, [activeCollectionCategory, storeCategories]);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-gray-50/70 font-sans">
+      
+      {/* Top Announcement Bar */}
+      <TopBar
+        onOpenTracking={() => setIsTrackingOpen(true)}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        lang={lang}
+        setLang={handleSetLang}
+        announcementConfig={theme.announcementBar}
+        cmsSupport={cmsPublic?.support}
+        cmsAnnouncement={
+          cmsPublic?.promotions?.find((p) => p.active && p.sectionType === 'announcement_bar') || null
+        }
+        onOpenThemeCustomizer={() => setIsAdminOpen(true)}
+      />
+
+      {/* Main Navbar */}
+      <MainNavbar
+        categories={storeCategories}
+        products={products}
+        selectedCategory={selectedCategory}
+        onSelectCategory={(cat) => openCategoryPage(cat)}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        cartCount={cartCount}
+        cartTotal={cartTotal}
+        wishlistCount={wishlist.length}
+        compareCount={compareProducts.length}
+        lang={lang}
+        onSelectLanguage={handleSetLang}
+        onOpenCart={() => setIsCartOpen(true)}
+        onOpenWishlist={() => setIsWishlistOpen(true)}
+        onOpenCompare={() => setIsCompareOpen(true)}
+        onSelectProduct={(p) => openProductPage(p)}
+        onToggleMobileMenu={() => setIsMobileDrawerOpen(true)}
+        onGoHome={goHomePage}
+      />
+
+      {/* Category Bar */}
+      <CategoryBar
+        categories={storeCategories}
+        selectedCategory={selectedCategory}
+        lang={lang}
+        cmsLinks={cmsPublic?.navigationLinks}
+        onNavigateCmsPath={openCmsPath}
+        onSelectCategory={(cat) => openCategoryPage(cat)}
+        onScrollToFlashSale={() => {
+          goHomePage();
+          setTimeout(() => scrollToFlashSale(), 80);
+        }}
+        onOpenTracking={() => setIsTrackingOpen(true)}
+      />
+
+      {/* Main Content Area - CMS Page OR Product Page OR Category Collection Page OR Home Shopfront */}
+      {activeCmsPageSlug ? (
+        <CmsPublicPageView
+          page={
+            cmsPublic?.pages?.find(
+              (pg) =>
+                pg.slug.toLowerCase() === activeCmsPageSlug.toLowerCase() ||
+                (pg.slugBn && pg.slugBn.toLowerCase() === activeCmsPageSlug.toLowerCase())
+            ) || null
+          }
+          unavailableSlug={activeCmsPageSlug}
+          cmsPublic={cmsPublic}
+          lang={lang}
+          onBackToHome={goHomePage}
+          onNavigatePath={openCmsPath}
+        />
+      ) : selectedProductForPage ? (
+        <ProductDetailPage
+          product={products.find((p) => p.id === selectedProductForPage.id) || selectedProductForPage}
+          lang={lang}
+          onBackToStore={closeProductPage}
+          onAddToCart={(p, qty, color, size) => handleAddToCart(p, qty, color, size)}
+          onFastBuyNow={(p, qty, color, size) => handleFastBuyNow(p, qty, color, size)}
+          isWishlisted={wishlist.some((w) => w.id === selectedProductForPage.id)}
+          onToggleWishlist={(p) => handleToggleWishlist(p)}
+          onSelectCategory={(cat) => openCategoryPage(cat)}
+          allProducts={publicProducts}
+          onSelectRelatedProduct={(rel) => openProductPage(rel)}
+          isCompared={compareProducts.some((c) => c.id === selectedProductForPage.id)}
+          onToggleCompare={(p) => handleToggleCompare(p)}
+          onOpenCart={() => setIsCartOpen(true)}
+        />
+      ) : activeCollectionCategory ? (
+        <CollectionPage
+          categoryName={activeCollectionCategory}
+          categoryObj={activeCollectionObj}
+          allCategories={storeCategories}
+          products={publicProducts}
+          lang={lang}
+          wishlist={wishlist}
+          compareProducts={compareProducts}
+          onBackToHome={goHomePage}
+          onSelectCategory={(cat) => openCategoryPage(cat)}
+          onSelectProduct={(p) => openProductPage(p)}
+          onAddToCart={(p) => handleAddToCart(p)}
+          onFastBuyNow={(p) => handleFastBuyNow(p)}
+          onToggleWishlist={(p) => handleToggleWishlist(p)}
+          onToggleCompare={(p) => handleToggleCompare(p)}
+        />
+      ) : (
+        <main className="flex-1">
+          {activeSections.map((sec) => {
+            if (!sec.enabled) return null;
+            switch (sec.type) {
+              case 'hero':
+                return (
+                  <HeroBanner
+                    key={sec.id}
+                    onShopNow={scrollToCatalog}
+                    onSelectCategory={(cat) => openCategoryPage(cat)}
+                    heroConfig={theme.hero}
+                    cmsBanners={cmsPublic?.heroBanners}
+                    onNavigateCmsPath={openCmsPath}
+                    categories={storeCategories}
+                    lang={lang}
+                  />
+                );
+              case 'trustBadges':
+                return <TrustBadges key={sec.id} trustConfig={theme.trustBadges} lang={lang} />;
+              case 'flashDeals':
+                return (
+                  <FlashDeals
+                    key={sec.id}
+                    products={publicProducts}
+                    lang={lang}
+                    onSelectProduct={(p) => openProductPage(p)}
+                    onAddToCart={(p) => handleAddToCart(p)}
+                    onFastBuyNow={(p) => handleFastBuyNow(p)}
+                    flashConfig={theme.flashDeals}
+                  />
+                );
+              case 'categoriesSection':
+                return (
+                  <CategoryNavGrid
+                    key={sec.id}
+                    categories={storeCategories}
+                    title={theme.categoriesSection?.title}
+                    subtitle={theme.categoriesSection?.subtitle}
+                    selectedCategory={selectedCategory}
+                    lang={lang}
+                    onSelectCategory={(cat) => openCategoryPage(cat)}
+                  />
+                );
+              case 'catalogSection':
+                return renderCatalogSection();
+              case 'promoBanner': {
+                const cmsPromo = cmsPublic?.promotions?.find(
+                  (p) => p.active && p.sectionType !== 'announcement_bar'
+                );
+                return (
+                  <CustomPromoSection
+                    key={sec.id}
+                    customData={
+                      cmsPromo
+                        ? {
+                            badge: cmsPromo.badge,
+                            subtitle:
+                              lang === 'en'
+                                ? cmsPromo.titleEn
+                                : cmsPromo.titleBn || cmsPromo.titleEn,
+                            description:
+                              lang === 'en'
+                                ? cmsPromo.subtitleEn
+                                : cmsPromo.subtitleBn || cmsPromo.subtitleEn,
+                            buttonText:
+                              lang === 'en'
+                                ? cmsPromo.ctaTextEn
+                                : cmsPromo.ctaTextBn || cmsPromo.ctaTextEn,
+                            bgGradient: cmsPromo.bgGradient
+                          }
+                        : sec.customData || {
+                            badge: theme.promoBanner.badge,
+                            subtitle: theme.promoBanner.title,
+                            description: theme.promoBanner.subtitle,
+                            buttonText: theme.promoBanner.buttonText,
+                            bgGradient: theme.promoBanner.bgGradient
+                          }
+                    }
+                    onAction={() => {
+                      if (cmsPromo?.ctaUrl && cmsPromo.ctaUrl !== '/') {
+                        openCmsPath(cmsPromo.ctaUrl);
+                      } else {
+                        scrollToCatalog();
+                      }
+                    }}
+                  />
+                );
+              }
+              case 'reviewsSection':
+                return <CustomerReviews key={sec.id} />;
+              case 'featureGrid':
+                return <FeatureGridSection key={sec.id} customData={sec.customData} />;
+              case 'faqAccordion':
+                return <FaqAccordionSection key={sec.id} customData={sec.customData} />;
+              case 'videoBanner':
+                return (
+                  <VideoBannerSection
+                    key={sec.id}
+                    customData={sec.customData}
+                    onShopNow={scrollToCatalog}
+                  />
+                );
+              case 'newsletter':
+                return <NewsletterSection key={sec.id} customData={sec.customData} />;
+              default:
+                return null;
+            }
+          })}
+        </main>
+      )}
+
+      {/* Rich Footer */}
+      <Footer
+        onOpenTracking={() => setIsTrackingOpen(true)}
+        onSelectCategory={(cat) => openCategoryPage(cat)}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        footerConfig={theme.footer}
+        cmsPublic={cmsPublic}
+        onNavigateCmsPath={openCmsPath}
+        lang={lang}
+      />
+
+      {/* Floating Call & WhatsApp Buttons */}
+      <FloatingHotline
+        cartCount={cartCount}
+        onOpenCart={() => setIsCartOpen(true)}
+        lang={lang}
+      />
+
+      {/* Quick View Modal */}
+      <ProductQuickViewModal
+        product={quickViewProduct}
+        onClose={() => setQuickViewProduct(null)}
+        onAddToCart={(p, qty, color, size) => handleAddToCart(p, qty, color, size)}
+        onFastBuyNow={(p, qty, color, size) => handleFastBuyNow(p, qty, color, size)}
+        isWishlisted={quickViewProduct ? wishlist.some((w) => w.id === quickViewProduct.id) : false}
+        onToggleWishlist={(p) => handleToggleWishlist(p)}
+        lang={lang}
+        onSelectCategory={(cat) => {
+          setQuickViewProduct(null);
+          openCategoryPage(cat);
+        }}
+      />
+
+      {/* Cart Drawer */}
+      <CartDrawer
+        isOpen={isCartOpen}
+        onClose={() => setIsCartOpen(false)}
+        cartItems={cart}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveItem={handleRemoveFromCart}
+        onProceedToCheckout={handleProceedToCartCheckout}
+        appliedCoupon={appliedCoupon}
+        onApplyCoupon={(c) => setAppliedCoupon(c)}
+        coupons={coupons}
+        lang={lang}
+      />
+
+      {/* Wishlist Drawer */}
+      <WishlistDrawer
+        isOpen={isWishlistOpen}
+        onClose={() => setIsWishlistOpen(false)}
+        wishlist={wishlist}
+        onRemoveFromWishlist={(id) => setWishlist((prev) => prev.filter((p) => p.id !== id))}
+        onAddToCart={(p) => handleAddToCart(p)}
+        onFastBuyNow={(p) => handleFastBuyNow(p)}
+        onAddAllToCart={(productsToAdd) => {
+          productsToAdd.forEach((p) => handleAddToCart(p, 1));
+          setIsWishlistOpen(false);
+          setIsCartOpen(true);
+        }}
+        lang={lang}
+      />
+
+      {/* Fast 1-Click Checkout Modal */}
+      <FastCheckoutModal
+        isOpen={isCheckoutOpen}
+        onClose={() => setIsCheckoutOpen(false)}
+        cartItems={cart}
+        directProduct={directCheckoutProduct}
+        appliedCoupon={appliedCoupon}
+        coupons={coupons}
+        lang={lang}
+        onOrderCompleted={handleOrderCompleted}
+      />
+
+      {/* Order Confirmation Receipt Modal */}
+      <OrderConfirmationModal
+        order={lastPlacedOrder}
+        onClose={() => setLastPlacedOrder(null)}
+        lang={lang}
+        onTrackOrder={(orderId) => {
+          setTrackingOrderId(orderId);
+          setIsTrackingOpen(true);
+        }}
+      />
+
+      {/* Order Tracking Modal */}
+      <OrderTrackingModal
+        isOpen={isTrackingOpen}
+        onClose={() => {
+          setIsTrackingOpen(false);
+          setTrackingOrderId('');
+        }}
+        orders={orders}
+        initialOrderId={trackingOrderId}
+        lang={lang}
+      />
+
+      {/* Shopify Merchant & Fulfillment Admin Panel Modal */}
+      <AdminPanelModal
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
+        orders={orders}
+        onUpdateOrderStatus={handleUpdateOrderStatus}
+        onUpdateOrder={handleUpdateOrder}
+        products={products}
+        onAddNewProduct={handleAddNewProduct}
+        onUpdateProduct={handleUpdateProduct}
+        onDeleteProduct={handleDeleteProduct}
+        onResetDefaultProducts={handleResetDefaultProducts}
+        onBulkImportProducts={handleBulkImportProducts}
+        themeConfig={theme}
+        onSaveTheme={handleSaveTheme}
+        coupons={coupons}
+        onAddCoupon={handleAddCoupon}
+        onUpdateCoupon={handleUpdateCoupon}
+        onDeleteCoupon={handleDeleteCoupon}
+        storefrontCart={cart}
+        onSelectCategory={(cat) => {
+          setIsAdminOpen(false);
+          openCategoryPage(cat);
+        }}
+      />
+
+      {/* Mobile Drawer */}
+      <MobileDrawer
+        isOpen={isMobileDrawerOpen}
+        onClose={() => setIsMobileDrawerOpen(false)}
+        categories={storeCategories}
+        onSelectCategory={(cat) => openCategoryPage(cat)}
+        onOpenTracking={() => setIsTrackingOpen(true)}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        onScrollToFlash={() => {
+          goHomePage();
+          setTimeout(() => scrollToFlashSale(), 80);
+        }}
+        compareCount={compareProducts.length}
+        onOpenCompare={() => setIsCompareOpen(true)}
+        lang={lang}
+        onSelectLanguage={handleSetLang}
+      />
+
+      {/* Product Compare Modal */}
+      <ProductCompareModal
+        isOpen={isCompareOpen}
+        onClose={() => setIsCompareOpen(false)}
+        compareProducts={compareProducts}
+        onRemoveProduct={handleRemoveFromCompare}
+        onClearAll={handleClearAllCompare}
+        onAddToCart={(p) => handleAddToCart(p)}
+        onFastBuyNow={(p) => handleFastBuyNow(p)}
+        lang={lang}
+        onSelectProduct={(p) => {
+          setIsCompareOpen(false);
+          openProductPage(p);
+        }}
+      />
+
+      {/* Compare Floating Dock Bar */}
+      <CompareFloatingBar
+        compareProducts={compareProducts}
+        onOpenCompareModal={() => setIsCompareOpen(true)}
+        onRemoveProduct={handleRemoveFromCompare}
+        onClearAll={handleClearAllCompare}
+        lang={lang}
+      />
+
+      {/* Compare Toast Notification */}
+      {compareToast && (
+        <div
+          id="compare-notification-toast"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-full shadow-2xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200"
+        >
+          <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+          <span>{compareToast}</span>
+        </div>
+      )}
+
+      {/* Shared Wishlist Notification Banner */}
+      {sharedWishlistNotification && (
+        <div
+          id="shared-wishlist-notification-banner"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-3 animate-in slide-in-from-bottom duration-300 max-w-md w-[92vw]"
+        >
+          <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <Heart className="w-4.5 h-4.5 fill-white" />
+          </div>
+          <div className="text-xs flex-1 min-w-0">
+            <p className="font-bold truncate text-rose-300">
+              {lang === 'en'
+                ? `Friend's Shared Wishlist (${sharedWishlistNotification.count} items)`
+                : `বন্ধুর শেয়ারকৃত উইশলিস্ট (${sharedWishlistNotification.count} টি পণ্য)`}
+            </p>
+            <p className="text-gray-300 text-[11px] truncate">
+              {lang === 'en' ? 'Loaded into your wishlist.' : 'পণ্যগুলো আপনার তালিকায় যুক্ত করা হয়েছে।'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsWishlistOpen(true)}
+            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 cursor-pointer transition-colors shadow-xs"
+          >
+            {lang === 'en' ? 'View' : 'দেখুন'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSharedWishlistNotification(null)}
+            className="p-1 text-gray-400 hover:text-white cursor-pointer"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Privacy Consent Banner (only shown when Meta Pixel is enabled and user consent is required) */}
+      {publicSeoConfig?.metaPixel?.enabled &&
+        publicSeoConfig.metaPixel.pixelId &&
+        publicSeoConfig.metaPixel.requireUserConsent &&
+        trackingConsent === 'unset' && (
+          <div className="fixed bottom-4 right-4 z-50 max-w-md w-[92vw] bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-4 flex flex-col gap-3">
+            <p className="text-xs text-slate-200 leading-relaxed">
+              {publicSeoConfig.metaPixel.consentBannerText}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackingConsentStatus('denied');
+                  setTrackingConsent('denied');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer transition-colors"
+              >
+                Decline
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackingConsentStatus('granted');
+                  setTrackingConsent('granted');
+                  trackMetaEcommerceEvent('PageView');
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-[#006B3C] hover:bg-[#005530] text-white text-xs font-bold cursor-pointer transition-colors"
+              >
+                Accept Cookies
+              </button>
+            </div>
+          </div>
+        )}
+
+    </div>
+  );
+}

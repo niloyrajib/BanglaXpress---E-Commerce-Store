@@ -1,0 +1,280 @@
+import React, { useState } from 'react';
+import {
+  ShieldAlert,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  Truck,
+  RefreshCw,
+  Phone,
+  Copy,
+  ExternalLink,
+  Info,
+  Sliders,
+  Check
+} from 'lucide-react';
+import {
+  CustomerCourierFraudHistory,
+  checkCustomerCourierFraudHistory,
+  getStoredCourierConfigs
+} from '../../../utils/courierIntegrations';
+
+interface FraudCheckCustomerWidgetProps {
+  initialPhone?: string;
+  orderId?: string;
+  customerName?: string;
+  onNavigateToConfig?: (courierId?: string) => void;
+  showToast?: (msg: string) => void;
+}
+
+export const FraudCheckCustomerWidget: React.FC<FraudCheckCustomerWidgetProps> = ({
+  initialPhone = '01684456711',
+  orderId,
+  customerName,
+  onNavigateToConfig,
+  showToast = (_msg?: string) => {}
+}) => {
+  const [phoneNumber, setPhoneNumber] = useState(initialPhone);
+  const [isChecking, setIsChecking] = useState(false);
+  const [result, setResult] = useState<CustomerCourierFraudHistory>(() =>
+    checkCustomerCourierFraudHistory(initialPhone)
+  );
+  const [copied, setCopied] = useState(false);
+
+  const configs = getStoredCourierConfigs();
+  const configuredCount = configs.filter((c) => c.configured).length;
+
+  const handleCheck = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!phoneNumber.trim()) {
+      showToast('অনুগ্রহ করে কাস্টমারের ফোন নম্বর দিন');
+      return;
+    }
+    setIsChecking(true);
+    setTimeout(() => {
+      const data = checkCustomerCourierFraudHistory(phoneNumber);
+      setResult(data);
+      setIsChecking(false);
+      showToast(`ফ্রড ডাটাবেস চেক সম্পন্ন (${data.ratio}% ডেলিভারি সফল)`);
+    }, 350);
+  };
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(phoneNumber);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+    showToast('ফোন নম্বর কপি করা হয়েছে');
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-5 sm:p-6 space-y-5">
+      {/* Widget Header: 1:1 match with user screenshot Check Customer */}
+      <div className="text-center">
+        <h3 className="text-lg sm:text-xl font-extrabold text-[#4338ca] tracking-tight">
+          Check Customer
+        </h3>
+        {customerName && (
+          <p className="text-xs text-gray-500 mt-0.5">
+            Customer: <span className="font-semibold text-gray-700">{customerName}</span>
+            {orderId && <span className="font-mono ml-1.5 text-gray-400">• Order #{orderId}</span>}
+          </p>
+        )}
+      </div>
+
+      {/* Input Form with Check button */}
+      <form onSubmit={handleCheck} className="flex flex-col sm:flex-row gap-2.5 items-stretch">
+        <div className="relative flex-1">
+          <input
+            type="text"
+            value={phoneNumber}
+            onChange={(e) => setPhoneNumber(e.target.value)}
+            placeholder="01684456711"
+            className="w-full px-4 py-2.5 rounded-xl border border-gray-300 text-sm font-mono font-medium focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/40 focus:border-[#4f46e5] text-gray-900 bg-white"
+          />
+          {phoneNumber && (
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-600 rounded-md transition-colors"
+              title="Copy Phone"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={isChecking}
+          className="px-6 py-2.5 bg-[#4f46e5] hover:bg-[#4338ca] active:scale-[0.98] text-white rounded-xl text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-60"
+        >
+          {isChecking ? (
+            <>
+              <RefreshCw className="w-4 h-4 animate-spin" />
+              <span>Checking...</span>
+            </>
+          ) : (
+            <span>Check</span>
+          )}
+        </button>
+      </form>
+
+      {/* Summary Score Header (1:1 with user screenshot) */}
+      {/* Total Parcels: 16 | Delivered: 16 | Cancelled: 0 | Ratio: 100% */}
+      <div className="pt-2 text-center text-sm font-bold flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-gray-100">
+        <span className="text-[#2563eb]">
+          Total Parcels: <span className="font-extrabold">{result.totalParcels}</span>
+        </span>
+        <span className="text-gray-300">|</span>
+        <span className="text-[#16a34a]">
+          Delivered: <span className="font-extrabold">{result.delivered}</span>
+        </span>
+        <span className="text-gray-300">|</span>
+        <span className="text-[#dc2626]">
+          Cancelled: <span className="font-extrabold">{result.cancelled}</span>
+        </span>
+        <span className="text-gray-300">|</span>
+        <span className="text-[#059669]">
+          Ratio: <span className="font-extrabold">{result.ratio}%</span>
+        </span>
+      </div>
+
+      {/* Breakdown Table: Courier | Total Parcels | Delivered | Cancelled | Ratio */}
+      <div className="overflow-x-auto border border-gray-100 rounded-xl">
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-gray-100 text-gray-500 font-semibold bg-gray-50/60">
+              <th className="py-2.5 px-4 font-semibold text-gray-600">Courier</th>
+              <th className="py-2.5 px-3 text-center font-semibold text-gray-600">Total Parcels</th>
+              <th className="py-2.5 px-3 text-center font-semibold text-gray-600">Delivered</th>
+              <th className="py-2.5 px-3 text-center font-semibold text-gray-600">Cancelled</th>
+              <th className="py-2.5 px-4 text-right font-semibold text-gray-600">Ratio</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100 font-medium">
+            {result.breakdown.map((row) => {
+              // Courier Logo / Badge presentation
+              const renderCourierBrand = () => {
+                if (row.courierId === 'steadfast') {
+                  return (
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-black italic text-[#008060] tracking-tight">
+                        <span className="text-emerald-600">V</span> SteadFast
+                      </span>
+                      <span className="text-[10px] text-gray-400">Courier</span>
+                    </div>
+                  );
+                }
+                if (row.courierId === 'redx') {
+                  return (
+                    <div className="flex items-center gap-1 font-black text-[#e31b23] tracking-wider text-xs">
+                      <span>RED</span>
+                      <span className="text-black">X</span>
+                    </div>
+                  );
+                }
+                if (row.courierId === 'pathao') {
+                  return (
+                    <div className="flex items-center gap-1">
+                      <span className="font-black text-[#e31b23] italic">pathao</span>
+                      <span className="text-[10px] text-gray-500 font-bold">courier</span>
+                    </div>
+                  );
+                }
+                if (row.courierId === 'paperfly') {
+                  return (
+                    <div className="flex items-center gap-1 font-black text-[#0284c7] tracking-tight text-xs">
+                      <span>PAPERFLY</span>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="flex items-center gap-1 font-bold text-amber-600">
+                    <span>CarryBee</span>
+                  </div>
+                );
+              };
+
+              return (
+                <tr key={row.courierId} className="hover:bg-gray-50/50 transition-colors">
+                  <td className="py-3 px-4">{renderCourierBrand()}</td>
+                  <td className="py-3 px-3 text-center text-gray-800 font-mono">{row.totalParcels}</td>
+                  <td className="py-3 px-3 text-center text-gray-800 font-mono">{row.delivered}</td>
+                  <td className="py-3 px-3 text-center text-gray-800 font-mono">{row.cancelled}</td>
+                  <td className="py-3 px-4 text-right font-mono font-bold text-gray-900">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[11px] ${
+                        row.ratio >= 80
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : row.ratio > 0
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'text-gray-500'
+                      }`}
+                    >
+                      {row.ratio}%
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Risk Assessment Insight Banner */}
+      <div
+        className={`p-3.5 rounded-xl border flex items-start gap-2.5 text-xs ${
+          result.status === 'SAFE'
+            ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+            : result.status === 'MODERATE'
+            ? 'bg-amber-50/80 border-amber-200 text-amber-900'
+            : 'bg-rose-50 border-rose-200 text-rose-900'
+        }`}
+      >
+        {result.status === 'SAFE' ? (
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+        ) : result.status === 'MODERATE' ? (
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+        ) : (
+          <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+        )}
+        <div className="flex-1">
+          <div className="flex items-center justify-between">
+            <span className="font-bold">
+              {result.status === 'SAFE'
+                ? '✅ নিরাপদ ক্রেতা (Low Risk / Safe for COD)'
+                : result.status === 'MODERATE'
+                ? '⚠️ সতর্কবার্তা (Moderate Risk - Verify via Call)'
+                : '⛔ উচ্চ ঝুঁকিপূর্ণ ক্রেতা (High Fake/Return Risk)'}
+            </span>
+            <span className="font-mono text-[10.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/70">
+              {result.status}
+            </span>
+          </div>
+          <p className="mt-0.5 text-[11px] opacity-90 leading-relaxed">{result.note}</p>
+        </div>
+      </div>
+
+      {/* Integration Status Footer */}
+      <div className="pt-1 flex flex-wrap items-center justify-between text-[11px] text-gray-500 gap-2">
+        <div className="flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>
+            Connected to <strong>{configuredCount}</strong> of 5 Courier APIs (SteadFast, Pathao, Redx, CarryBee, Paperfly)
+          </span>
+        </div>
+        {onNavigateToConfig && (
+          <button
+            type="button"
+            onClick={() => onNavigateToConfig('steadfast')}
+            className="text-[#4f46e5] hover:underline font-semibold flex items-center gap-1"
+          >
+            <Sliders className="w-3 h-3" />
+            <span>Configure Courier APIs & Webhooks</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
