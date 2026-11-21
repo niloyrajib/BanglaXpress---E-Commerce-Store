@@ -138,6 +138,7 @@ export const CustomerMessagesPanel: React.FC<CustomerMessagesPanelProps> = ({
     let newCount = 0;
     let inProgressCount = 0;
     let resolvedCount = 0;
+    let archivedCount = 0;
     let deliveredCount = 0;
     let failedOrPendingCount = 0;
 
@@ -146,6 +147,7 @@ export const CustomerMessagesPanel: React.FC<CustomerMessagesPanelProps> = ({
       if (st === 'new') newCount++;
       else if (st === 'in_progress') inProgressCount++;
       else if (st === 'resolved') resolvedCount++;
+      else if (st === 'archived') archivedCount++;
 
       const es = item.emailDeliveryStatus || 'failed';
       if (es === 'sent') deliveredCount++;
@@ -157,6 +159,7 @@ export const CustomerMessagesPanel: React.FC<CustomerMessagesPanelProps> = ({
       newCount,
       inProgressCount,
       resolvedCount,
+      archivedCount,
       deliveredCount,
       failedOrPendingCount
     };
@@ -245,13 +248,6 @@ export const CustomerMessagesPanel: React.FC<CustomerMessagesPanelProps> = ({
     } finally {
       setRetryingId(null);
     }
-  };
-
-  const openReplyComposer = (msg: CmsContactSubmission) => {
-    setSelectedId(msg.id);
-    setReplySubject(`Re: ${msg.subject || 'Your BanglaXpress Inquiry'} [${msg.id}]`);
-    setReplyBody('');
-    setReplyOpen(true);
   };
 
   const handleSendBackendReply = async () => {
@@ -358,6 +354,46 @@ export const CustomerMessagesPanel: React.FC<CustomerMessagesPanelProps> = ({
 
       {/* Search & Multi-Filter Bar */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3">
+        {/* Quick Status Filter Tabs (All, New, In Progress, Resolved, Archived) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter inquiries by status">
+            {(
+              [
+                { id: 'all', label: 'All', count: stats.total },
+                { id: 'new', label: 'New', count: stats.newCount },
+                { id: 'in_progress', label: 'In Progress', count: stats.inProgressCount },
+                { id: 'resolved', label: 'Resolved', count: stats.resolvedCount },
+                { id: 'archived', label: 'Archived', count: stats.archivedCount }
+              ] as const
+            ).map((tab) => {
+              const isActive = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    isActive
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                      isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
           <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -371,19 +407,6 @@ export const CustomerMessagesPanel: React.FC<CustomerMessagesPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              aria-label="Filter by Inquiry Status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
-            >
-              <option value="all">All Inquiry Statuses</option>
-              <option value="new">New</option>
-              <option value="in_progress">In Progress</option>
-              <option value="resolved">Resolved</option>
-              <option value="archived">Archived</option>
-            </select>
-
             <select
               aria-label="Filter by Email Delivery Status"
               value={emailStatusFilter}
@@ -450,7 +473,7 @@ export const CustomerMessagesPanel: React.FC<CustomerMessagesPanelProps> = ({
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
             <Inbox className="w-4 h-4 text-rose-600" />
             <span>
-              Customer Messages / Contact Inquiries ({filteredSubmissions.length}
+              Contact Inquiries ({filteredSubmissions.length}
               {filteredSubmissions.length !== submissions.length ? ` of ${submissions.length}` : ''})
             </span>
           </h3>
@@ -594,26 +617,28 @@ export const CustomerMessagesPanel: React.FC<CustomerMessagesPanelProps> = ({
                               setReplyOpen(false);
                             }}
                             className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            title="View full message details"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>View</span>
+                            <span>View Details</span>
                           </button>
 
                           {msg.email ? (
-                            <button
-                              type="button"
-                              onClick={() => openReplyComposer(msg)}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            <a
+                              href={buildMailtoHref(msg)}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] inline-flex items-center gap-1"
+                              title={`Reply to ${msg.email} in your email client`}
                             >
                               <Reply className="w-3.5 h-3.5" />
                               <span>Reply</span>
-                            </button>
+                            </a>
                           ) : (
                             <a
                               href={buildWhatsAppHref(msg)}
                               target="_blank"
                               rel="noreferrer"
                               className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] inline-flex items-center gap-1"
+                              title="Customer did not provide an email address — reply via WhatsApp"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                               <span>WhatsApp</span>
@@ -952,24 +977,36 @@ export const CustomerMessagesView: React.FC<CustomerMessagesViewProps> = ({
   const [transportStatus, setTransportStatus] = useState<CmsEmailTransportStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadSubmissions = useCallback(
     async (isManual = false) => {
       if (isManual) setRefreshing(true);
       else setLoading(true);
+      setLoadError(null);
       try {
         const res = await fetch('/api/admin/cms/contact-submissions', {
           headers: { 'x-cms-role': 'super_admin' }
         });
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('application/json')) {
+          setLoadError(
+            'Unable to reach the Contact Inquiries backend API. Ensure the Node.js server (app.cjs) is running.'
+          );
+          return;
+        }
         const json = await res.json();
         if (json.ok) {
           const list: CmsContactSubmission[] = json.submissions || json.data?.contactSubmissions || [];
           setSubmissions(list);
           setTransportStatus(json.emailTransportStatus || json.data?.emailTransportStatus || null);
           onUnreadCountChange?.(list.filter((m) => m.status === 'new').length);
+        } else {
+          setLoadError(json.error || 'Failed to load contact inquiries.');
         }
       } catch {
-        showToast('Failed to load customer messages.');
+        setLoadError('Network error loading contact inquiries.');
+        showToast('Failed to load contact inquiries.');
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -988,15 +1025,30 @@ export const CustomerMessagesView: React.FC<CustomerMessagesViewProps> = ({
         <div>
           <h1 className="text-lg font-black text-slate-900 flex items-center gap-2">
             <Mail className="w-5 h-5 text-rose-600" />
-            <span>Customer Messages / Contact Inquiries</span>
+            <span>Contact Inquiries</span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Manage Contact Us form inquiries, monitor automatic email delivery to{' '}
-            <span className="font-mono font-semibold text-slate-700">support@banglaxpress.store</span>,
-            retry failed emails, and reply to customers.
+            View, search, filter, and reply to Contact Us submissions delivered to{' '}
+            <span className="font-mono font-semibold text-slate-700">support@banglaxpress.store</span>.
           </p>
         </div>
       </div>
+
+      {loadError && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadSubmissions(true)}
+            className="px-3 py-1 rounded-lg bg-white border border-rose-300 font-bold text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 flex flex-col items-center justify-center gap-2 text-slate-500">

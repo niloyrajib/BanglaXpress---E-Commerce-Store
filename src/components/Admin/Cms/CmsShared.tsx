@@ -29,6 +29,15 @@ export async function cmsApiFetch<T = any>(
     ...options,
     headers
   });
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    return {
+      ok: false,
+      status: res.status || 503,
+      error:
+        'BanglaXpress Node.js backend API is not reachable on this host (received HTML instead of JSON). In cPanel -> Setup Node.js App, make sure the app at /home/kashmirp/banglaxpress.store is running with startup file "app.cjs" and has been restarted after running "npm run build:cpanel".'
+    };
+  }
   let payload: any = {};
   try {
     payload = await res.json();

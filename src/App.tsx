@@ -27,6 +27,7 @@ import type { CmsPublicStorefrontPayload } from './types/cms';
 import { PRODUCTS, CATEGORIES, INITIAL_ORDERS, STORE_SETTINGS, VALID_COUPONS, INITIAL_COLLECTIONS } from './data/mockData';
 import { Product, CartItem, Order, Coupon, OrderStatus, ThemeConfig, DynamicSectionItem, Category } from './types';
 import { DEFAULT_THEME_CONFIG, DEFAULT_DYNAMIC_SECTIONS } from './data/defaultThemeConfig';
+import { DEFAULT_CMS_PUBLIC_FALLBACK } from './data/defaultCmsFallback';
 import { applySEOMetaTags } from './utils/seoHelper';
 import { FeatureGridSection } from './components/DynamicSections/FeatureGridSection';
 import { FaqAccordionSection } from './components/DynamicSections/FaqAccordionSection';
@@ -224,14 +225,19 @@ export default function App() {
 
   // Hydrate active primary domain, public SEO/AEO/Meta Pixel config, and CMS Public Payload from backend
   const [publicSeoConfig, setPublicSeoConfig] = useState<PublicSeoPixelConfig | null>(null);
-  const [cmsPublic, setCmsPublic] = useState<CmsPublicStorefrontPayload | null>(null);
+  const [cmsPublic, setCmsPublic] = useState<CmsPublicStorefrontPayload | null>(
+    DEFAULT_CMS_PUBLIC_FALLBACK
+  );
   const [trackingConsent, setTrackingConsent] = useState<'granted' | 'denied' | 'unset'>(() =>
     getTrackingConsentStatus()
   );
 
   const fetchCmsPublic = React.useCallback(() => {
     fetch('/api/cms/public')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        return res.ok && ct.includes('application/json') ? res.json() : null;
+      })
       .then((payload) => {
         if (payload?.ok && payload?.data) {
           setCmsPublic(payload.data);

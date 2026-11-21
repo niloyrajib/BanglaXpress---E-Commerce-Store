@@ -1,6 +1,21 @@
 ---
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/$USER/public_html/
-    - /bin/mkdir -p $DEPLOYPATH
-    - /bin/cp -R dist/* $DEPLOYPATH 2>/dev/null || /bin/cp -R * $DEPLOYPATH
+    - export APP_ROOT=/home/kashmirp/banglaxpress.store
+    - /bin/mkdir -p "$APP_ROOT"
+    - |
+      if [ "$(pwd)" != "$APP_ROOT" ]; then
+        /bin/cp -a . "$APP_ROOT"/ 2>/dev/null || true
+      fi
+    - |
+      cd "$APP_ROOT"
+      NODE_BIN=$(ls -d /home/kashmirp/nodevenv/banglaxpress.store/*/bin /opt/cpanel/ea-nodejs*/bin 2>/dev/null | sort -V | tail -n 1)
+      if [ -n "$NODE_BIN" ]; then
+        export PATH="$NODE_BIN:$PATH"
+      fi
+      if command -v npm >/dev/null 2>&1; then
+        npm install --no-audit --no-fund
+        NODE_OPTIONS="--max-old-space-size=1536" npm run build:cpanel
+      fi
+    - /bin/mkdir -p "$APP_ROOT/tmp"
+    - /bin/touch "$APP_ROOT/tmp/restart.txt"

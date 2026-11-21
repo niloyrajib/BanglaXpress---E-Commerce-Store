@@ -480,7 +480,7 @@ export const ShopifySidebar: React.FC<ShopifySidebarProps> = ({
             className={navItemClass('customer_messages')}
           >
             <Mail className="w-4 h-4 text-rose-600" />
-            <span className="flex-1 truncate">Customer Messages</span>
+            <span className="flex-1 truncate">Contact Inquiries</span>
             {unreadMessagesCount > 0 && (
               <span className="text-[10px] font-mono font-bold bg-rose-600 text-white px-1.5 py-0.2 rounded-full shadow-2xs">
                 {unreadMessagesCount}
