@@ -3637,7 +3637,9 @@ import crypto4 from "crypto";
 import nodemailer from "nodemailer";
 var CONTACT_RECIPIENT_EMAIL = "support@banglaxpress.store";
 var CONTACT_WEBSITE_URL = "https://banglaxpress.store";
-var DEFAULT_CONTACT_SENDER = "BanglaXpress Support <noreply@banglaxpress.store>";
+var DEFAULT_CONTACT_FROM_NAME = "BanglaXpress Support";
+var DEFAULT_CONTACT_FROM_EMAIL = "support@banglaxpress.store";
+var DEFAULT_CONTACT_SENDER = `${DEFAULT_CONTACT_FROM_NAME} <${DEFAULT_CONTACT_FROM_EMAIL}>`;
 var RETRY_DELAYS_MS = [3e4, 12e4, 3e5];
 var MAX_AUTO_RETRIES = RETRY_DELAYS_MS.length;
 function stripHeaderInjection(value, maxLen = 200) {
@@ -3694,16 +3696,20 @@ function resolveActiveProvider() {
   if (explicit === "resend") return hasResend ? "resend" : "none";
   if (explicit === "sendgrid") return hasSendgrid ? "sendgrid" : "none";
   if (explicit === "mailgun") return hasMailgun ? "mailgun" : "none";
-  if (explicit === "smtp") return hasSmtp ? "smtp" : "none";
   if (hasResend) return "resend";
+  if (explicit === "smtp") return hasSmtp ? "smtp" : "none";
   if (hasSmtp) return "smtp";
   if (hasSendgrid) return "sendgrid";
   if (hasMailgun) return "mailgun";
   return "none";
 }
 function getConfiguredSender() {
-  const from = process.env.CONTACT_EMAIL_FROM?.trim() || process.env.SMTP_FROM?.trim() || process.env.RESEND_FROM?.trim() || DEFAULT_CONTACT_SENDER;
-  return stripHeaderInjection(from, 200) || DEFAULT_CONTACT_SENDER;
+  const rawFrom = process.env.CONTACT_EMAIL_FROM?.trim() || process.env.SMTP_FROM?.trim() || process.env.RESEND_FROM?.trim() || DEFAULT_CONTACT_SENDER;
+  const cleaned = stripHeaderInjection(rawFrom, 200) || DEFAULT_CONTACT_SENDER;
+  if (cleaned && !cleaned.includes("<") && isValidEmailAddress(cleaned)) {
+    return `${DEFAULT_CONTACT_FROM_NAME} <${cleaned}>`;
+  }
+  return cleaned;
 }
 function getEmailTransportStatus() {
   const activeProvider = resolveActiveProvider();
@@ -3713,7 +3719,7 @@ function getEmailTransportStatus() {
     recipientEmail: CONTACT_RECIPIENT_EMAIL,
     senderEmail: getConfiguredSender(),
     websiteUrl: CONTACT_WEBSITE_URL,
-    missingEnvHint: activeProvider === "none" ? "Set RESEND_API_KEY (recommended), or SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS, or SENDGRID_API_KEY, or MAILGUN_API_KEY + MAILGUN_DOMAIN in server environment secrets." : `Active provider: ${activeProvider.toUpperCase()}`
+    missingEnvHint: activeProvider === "none" ? "Email Provider: Resend \xB7 From: BanglaXpress Support <support@banglaxpress.store> \xB7 To: support@banglaxpress.store. Add RESEND_API_KEY in server environment secrets (.env / cPanel Node.js env vars) to activate live email delivery." : `Active provider: ${activeProvider.toUpperCase()}`
   };
 }
 function formatSubmissionDate(iso) {
@@ -4462,7 +4468,7 @@ function createDefaultCmsState() {
       descriptionEn: "We offer a 7-day hassle-free return and replacement guarantee if any product arrives damaged, defective, or different from described.",
       contentEn: "<h1>Return &amp; Refund Policy</h1><p>We offer a 7-day hassle-free return and replacement guarantee if any product arrives damaged, defective, or different from described.</p><h2>How Returns Work</h2><ol><li>Contact Customer Support within 7 days of receiving your order.</li><li>Share your Order ID and clear photos/video of the issue.</li><li>We arrange courier pickup or instant replacement dispatch.</li></ol>",
       contentBn: "<h1>\u09B0\u09BF\u099F\u09BE\u09B0\u09CD\u09A8 \u0993 \u09B0\u09BF\u09AB\u09BE\u09A8\u09CD\u09A1 \u09AA\u09B2\u09BF\u09B8\u09BF</h1><p>\u09AA\u09A3\u09CD\u09AF \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09AA\u09BE\u0993\u09DF\u09BE\u09B0 \u09ED \u09A6\u09BF\u09A8\u09C7\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 \u0995\u09CB\u09A8\u09CB \u09A4\u09CD\u09B0\u09C1\u099F\u09BF \u09AC\u09BE \u0985\u09AE\u09BF\u09B2 \u09A6\u09C7\u0996\u09BE \u09A6\u09BF\u09B2\u09C7 \u099D\u09BE\u09AE\u09C7\u09B2\u09BE\u09B9\u09C0\u09A8 \u09B0\u09BF\u09AA\u09CD\u09B2\u09C7\u09B8\u09AE\u09C7\u09A8\u09CD\u099F \u0985\u09A5\u09AC\u09BE \u09B0\u09BF\u09AB\u09BE\u09A8\u09CD\u09A1 \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE \u09AA\u09BE\u09AC\u09C7\u09A8\u0964</p>",
-      featuredImage: "",
+      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
       featuredImageAlt: "BanglaXpress 7 Days Return Policy",
       category: "Policies",
       author: "AdminBX",
@@ -4493,7 +4499,7 @@ function createDefaultCmsState() {
       descriptionEn: "All orders placed through BanglaXpress are governed by our standard terms of service. Prices include all applicable taxes in BDT.",
       contentEn: "<h1>Terms &amp; Conditions</h1><p>All orders placed through BanglaXpress are governed by our standard terms of service. Prices include all applicable taxes in BDT.</p><h2>Order Verification &amp; Fulfillment</h2><p>Every order is verified prior to courier handover. Delivery timelines depend on Dhaka metro and inter-district courier coverage.</p>",
       contentBn: "<h1>\u09B6\u09B0\u09CD\u09A4\u09BE\u09AC\u09B2\u09C0 (Terms &amp; Conditions)</h1><p>BanglaXpress \u098F\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u0995\u09B0\u09BE \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1\u09BE\u09B0\u09CD\u09A1 \u09B6\u09B0\u09CD\u09A4\u09BE\u09AC\u09B2\u09C0 \u0985\u09A8\u09C1\u09B8\u09BE\u09B0\u09C7 \u09AA\u09B0\u09BF\u099A\u09BE\u09B2\u09BF\u09A4 \u09B9\u09DF\u0964 \u09B8\u0995\u09B2 \u09AE\u09C2\u09B2\u09CD\u09AF \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09BF \u099F\u09BE\u0995\u09BE\u09DF (BDT) \u09AA\u09CD\u09B0\u09A6\u09B0\u09CD\u09B6\u09BF\u09A4\u0964</p>",
-      featuredImage: "",
+      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
       featuredImageAlt: "BanglaXpress Terms & Conditions",
       category: "Policies",
       author: "AdminBX",
@@ -4524,7 +4530,7 @@ function createDefaultCmsState() {
       descriptionEn: "Your privacy is paramount. Customer phone numbers, addresses, and transaction histories are strictly encrypted and never shared.",
       contentEn: "<h1>Privacy Policy</h1><p>Your privacy is paramount. Customer phone numbers, addresses, and transaction histories are strictly encrypted and never shared.</p><h2>How We Protect Data</h2><p>All payment callbacks, customer phone numbers, and courier shipping details are encrypted and processed solely for order fulfillment and fraud prevention.</p>",
       contentBn: "<h1>\u0997\u09CB\u09AA\u09A8\u09C0\u09AF\u09BC\u09A4\u09BE \u09A8\u09C0\u09A4\u09BF (Privacy Policy)</h1><p>\u0986\u09AA\u09A8\u09BE\u09B0 \u09AC\u09CD\u09AF\u0995\u09CD\u09A4\u09BF\u0997\u09A4 \u09A4\u09A5\u09CD\u09AF \u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u0995\u09BE\u099B\u09C7 \u09B8\u09B0\u09CD\u09AC\u09CB\u099A\u09CD\u099A \u0997\u09C1\u09B0\u09C1\u09A4\u09CD\u09AC\u09AA\u09C2\u09B0\u09CD\u09A3\u0964 \u0997\u09CD\u09B0\u09BE\u09B9\u0995\u09C7\u09B0 \u09AB\u09CB\u09A8 \u09A8\u09AE\u09CD\u09AC\u09B0, \u09A0\u09BF\u0995\u09BE\u09A8\u09BE \u0993 \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u09A4\u09A5\u09CD\u09AF \u09B8\u09AE\u09CD\u09AA\u09C2\u09B0\u09CD\u09A3 \u098F\u09A8\u0995\u09CD\u09B0\u09BF\u09AA\u09CD\u099F\u09C7\u09A1 \u09B0\u09BE\u0996\u09BE \u09B9\u09DF\u0964</p>",
-      featuredImage: "",
+      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
       featuredImageAlt: "BanglaXpress Privacy Policy",
       category: "Policies",
       author: "AdminBX",
@@ -4555,7 +4561,7 @@ function createDefaultCmsState() {
       descriptionEn: "Inside Dhaka metro: 24-48 hours (\u09F360). Outside Dhaka: 48-72 hours (\u09F3120) via Steadfast & Pathao courier partner network.",
       contentEn: "<h1>Delivery &amp; Shipping Guide</h1><p>Inside Dhaka metro: 24-48 hours (\u09F360). Outside Dhaka: 48-72 hours (\u09F3120) via Steadfast &amp; Pathao courier partner network.</p><h2>Delivery Coverage</h2><ul><li>Inside Dhaka City: \u09F360 (24\u201348 Hours)</li><li>Nationwide Outside Dhaka: \u09F3120 (48\u201372 Hours)</li><li>Trusted Couriers: Steadfast Courier, Pathao Courier, RedX Express, Carry Bee</li></ul>",
       contentBn: "<h1>\u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u0993 \u09B6\u09BF\u09AA\u09BF\u0982 \u0997\u09BE\u0987\u09A1</h1><p>\u09A2\u09BE\u0995\u09BE \u09B8\u09BF\u099F\u09BF\u09B0 \u09AD\u09C7\u09A4\u09B0\u09C7 \u09E8\u09EA\u2013\u09EA\u09EE \u0998\u09A3\u09CD\u099F\u09BE\u09DF \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF (\u09F3\u09EC\u09E6) \u098F\u09AC\u0982 \u09A2\u09BE\u0995\u09BE\u09B0 \u09AC\u09BE\u0987\u09B0\u09C7 \u09B8\u09BE\u09B0\u09BE\u09A6\u09C7\u09B6\u09C7 \u09EA\u09EE\u2013\u09ED\u09E8 \u0998\u09A3\u09CD\u099F\u09BE\u09DF (\u09F3\u09E7\u09E8\u09E6) \u09B8\u09CD\u099F\u09C7\u09A1\u09AB\u09BE\u09B8\u09CD\u099F \u0993 \u09AA\u09BE\u09A0\u09BE\u0993 \u0995\u09C1\u09B0\u09BF\u09DF\u09BE\u09B0\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AA\u09CC\u0981\u099B\u09C7 \u09A6\u09C7\u0993\u09DF\u09BE \u09B9\u09DF\u0964</p>",
-      featuredImage: "",
+      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
       featuredImageAlt: "BanglaXpress Nationwide Delivery",
       category: "Policies",
       author: "AdminBX",
@@ -4586,7 +4592,7 @@ function createDefaultCmsState() {
       descriptionEn: "Contact BanglaXpress customer care via phone, WhatsApp, email, or our live web inquiry form.",
       contentEn: "<h1>Contact Us</h1><p>Our customer support team is available Saturday\u2013Thursday (9:00 AM \u2013 10:00 PM) and ready to assist with orders, delivery tracking, and product questions.</p>",
       contentBn: "<h1>\u09AF\u09CB\u0997\u09BE\u09AF\u09CB\u0997 \u0995\u09B0\u09C1\u09A8</h1><p>\u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u0995\u09BE\u09B8\u09CD\u099F\u09AE\u09BE\u09B0 \u09B8\u09BE\u09AA\u09CB\u09B0\u09CD\u099F \u099F\u09BF\u09AE\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09AB\u09CB\u09A8, \u09B9\u09CB\u09DF\u09BE\u099F\u09B8\u0985\u09CD\u09AF\u09BE\u09AA \u09AC\u09BE \u09A8\u09BF\u099A\u09C7\u09B0 \u0995\u09A8\u09CD\u099F\u09BE\u0995\u09CD\u099F \u09AB\u09B0\u09CD\u09AE\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AF\u09CB\u0997\u09BE\u09AF\u09CB\u0997 \u0995\u09B0\u09C1\u09A8\u0964</p>",
-      featuredImage: "",
+      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
       featuredImageAlt: "Contact BanglaXpress Support",
       category: "Customer Support",
       author: "AdminBX",
@@ -4617,7 +4623,7 @@ function createDefaultCmsState() {
       descriptionEn: "Frequently asked questions about ordering, Cash on Delivery, shipping charges, bKash/Nagad, and warranty.",
       contentEn: "<h1>Frequently Asked Questions</h1><p>Everything you need to know about shopping at BanglaXpress, Cash on Delivery across Bangladesh, and our 7-day replacement promise.</p>",
       contentBn: "<h1>\u09B8\u099A\u09B0\u09BE\u099A\u09B0 \u099C\u09BF\u099C\u09CD\u099E\u09BE\u09B8\u09BF\u09A4 \u09AA\u09CD\u09B0\u09B6\u09CD\u09A8\u09BE\u09AC\u09B2\u09C0 (FAQ)</h1><p>\u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF, \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u0993 \u0993\u09DF\u09BE\u09B0\u09C7\u09A8\u09CD\u099F\u09BF \u09B8\u0982\u0995\u09CD\u09B0\u09BE\u09A8\u09CD\u09A4 \u09B8\u09BE\u09A7\u09BE\u09B0\u09A3 \u09AA\u09CD\u09B0\u09B6\u09CD\u09A8\u0997\u09C1\u09B2\u09CB\u09B0 \u0989\u09A4\u09CD\u09A4\u09B0 \u099C\u09BE\u09A8\u09C1\u09A8\u0964</p>",
-      featuredImage: "",
+      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
       featuredImageAlt: "BanglaXpress FAQ",
       category: "Customer Support",
       author: "AdminBX",
@@ -4750,11 +4756,43 @@ function createDefaultCmsState() {
       mimeType: "image/png",
       sizeBytes: 117760,
       sizeFormatted: "115 KB",
-      dimensions: "1920 \xD7 800",
+      dimensions: "1672 \xD7 941",
       folder: "Hero Banners",
       altText: "BanglaXpress Official Homepage Banner",
       title: "BanglaXpress Official H1 Banner",
       description: "Primary BanglaXpress storefront hero banner",
+      optimized: true,
+      uploadedAt: now,
+      uploadedBy: "AdminBX"
+    },
+    {
+      id: "med-h2",
+      name: "banglaxpress-h2-commitment-banner.png",
+      url: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      mimeType: "image/png",
+      sizeBytes: 245760,
+      sizeFormatted: "240 KB",
+      dimensions: "1672 \xD7 941",
+      folder: "Hero Banners",
+      altText: "BanglaXpress Your Choice Our Commitment Banner",
+      title: "BanglaXpress Official H2 Banner",
+      description: "Secondary BanglaXpress storefront & policy hero banner",
+      optimized: true,
+      uploadedAt: now,
+      uploadedBy: "AdminBX"
+    },
+    {
+      id: "med-h3",
+      name: "banglaxpress-h3-smart-lifestyle-banner.png",
+      url: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      mimeType: "image/png",
+      sizeBytes: 256e3,
+      sizeFormatted: "250 KB",
+      dimensions: "1672 \xD7 941",
+      folder: "Hero Banners",
+      altText: "BanglaXpress Smart Gadgets & Lifestyle Banner",
+      title: "BanglaXpress Official H3 Banner",
+      description: "Third BanglaXpress storefront & policy hero banner",
       optimized: true,
       uploadedAt: now,
       uploadedBy: "AdminBX"
@@ -6782,9 +6820,46 @@ function readDb() {
       merged.cms.support.addressBn = "\u09AC\u09A8\u09B6\u09CD\u09B0\u09C0 \u09AA\u09CD\u09B0\u099C\u09C7\u0995\u09CD\u099F, \u09AA\u09C2\u09B0\u09CD\u09AC \u09B0\u09BE\u09AE\u09AA\u09C1\u09B0\u09BE, \u09A2\u09BE\u0995\u09BE-\u09E7\u09E8\u09E7\u09EF, \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6";
       cmsAddressMigrated = true;
     }
+    const defaultHeroBannerByPageKey = {
+      "page-1": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      "/about-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      "page-2": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      "/return-policy": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      "page-3": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      "/terms": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      "page-4": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      "/privacy-policy": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      "page-5": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      "/delivery-guide": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      "page-contact": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      "/contact-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      "page-faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      "/faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.png"
+    };
+    let cmsPageHeroMigrated = false;
+    merged.cms.pages = merged.cms.pages.map((p) => {
+      if (p.featuredImage && p.featuredImage.trim()) return p;
+      const mappedBanner = defaultHeroBannerByPageKey[p.id] || defaultHeroBannerByPageKey[p.slug] || "/assets/aistudio/BanglaXpress_H1_d3ff8166.png";
+      cmsPageHeroMigrated = true;
+      return {
+        ...p,
+        featuredImage: mappedBanner,
+        featuredImageAlt: p.featuredImageAlt || p.titleEn || "BanglaXpress Hero Banner"
+      };
+    });
+    const defaultCmsMedia = createDefaultCmsState().mediaAssets;
+    for (const extraBannerId of ["med-h2", "med-h3"]) {
+      if (!merged.cms.mediaAssets.some((m) => m.id === extraBannerId)) {
+        const asset = defaultCmsMedia.find((m) => m.id === extraBannerId);
+        if (asset) {
+          merged.cms.mediaAssets.push(asset);
+          cmsPageHeroMigrated = true;
+        }
+      }
+    }
     const needsSeoDomainMigration = parsed.seo_marketing?.primarySiteUrl === "https://banglaxpress.com" || parsed.seo_marketing?.technicalSeo?.primarySiteUrl === "https://banglaxpress.com";
     const cmsScheduledMutated = runCmsScheduler(merged.cms);
-    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsNavCleaned || cmsAddressMigrated || !parsed.cms) {
+    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || !parsed.cms) {
       writeDb(merged);
     }
     inMemoryDbFallback = merged;
