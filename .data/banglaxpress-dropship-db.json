@@ -470,12 +470,12 @@
       "connectionStatus": "connected",
       "authStatus": "oauth_token_active",
       "integrationProviderMode": "official_api",
-      "lastSyncAt": "2026-11-21T13:12:59.056Z",
+      "lastSyncAt": "2026-11-24T16:56:48.412Z",
       "lastTestedAt": "2026-11-14T18:43:10.429Z",
       "lastError": null,
       "syncInterval": "6h",
       "autoSyncEnabled": true,
-      "nextScheduledSyncAt": "2026-11-21T19:12:59.056Z",
+      "nextScheduledSyncAt": "2026-11-24T22:56:48.412Z",
       "importedProductsCount": 0,
       "activeProductsCount": 0,
       "supplierOrdersCount": 0,
@@ -731,6 +731,20 @@
   "supplier_inventory_history": [],
   "supplier_sync_logs": [
     {
+      "id": "sync-1795539408412-783",
+      "supplierId": "1688",
+      "trigger": "scheduled",
+      "status": "success",
+      "productsChecked": 0,
+      "productsUpdated": 0,
+      "unavailableDetected": 0,
+      "errorCount": 0,
+      "durationMs": 9,
+      "message": "No imported products queued for this supplier yet.",
+      "startedAt": "2026-11-24T16:56:48.403Z",
+      "finishedAt": "2026-11-24T16:56:48.412Z"
+    },
+    {
       "id": "sync-1795266779056-4",
       "supplierId": "1688",
       "trigger": "scheduled",
@@ -841,6 +855,17 @@
     }
   ],
   "integration_logs": [
+    {
+      "id": "log-1795539408412-284",
+      "timestamp": "2026-11-24T16:56:48.412Z",
+      "actor": "Sync Scheduler",
+      "actorRole": "inventory_manager",
+      "supplierId": "1688",
+      "action": "Scheduled price & stock sync (success)",
+      "category": "sync",
+      "status": "success",
+      "details": "No imported products queued for this supplier yet."
+    },
     {
       "id": "log-1795266779056-516",
       "timestamp": "2026-11-21T13:12:59.056Z",
@@ -3936,7 +3961,104 @@
       ],
       "updatedAt": "2026-11-20T12:13:44.517Z"
     },
-    "contactSubmissions": [],
+    "contactSubmissions": [
+      {
+        "id": "BX-INQ-20261124-2AB9CB",
+        "name": "Muhammad Rajib",
+        "email": "",
+        "phone": "01684456712",
+        "subject": "New Customer Inquiry – BanglaXpress",
+        "message": "Testing optional email and default subject delivery via Resend.",
+        "createdAt": "2026-11-24T17:06:03.520Z",
+        "updatedAt": "2026-11-24T17:06:03.745Z",
+        "status": "new",
+        "recipientEmail": "support@banglaxpress.store",
+        "sourceWebsite": "https://banglaxpress.store",
+        "emailDeliveryStatus": "sent",
+        "emailProvider": "resend",
+        "emailLastError": null,
+        "emailSentAt": "2026-11-24T17:06:03.745Z",
+        "retryCount": 0,
+        "nextRetryAt": null,
+        "deliveryAttempts": [
+          {
+            "attemptNumber": 1,
+            "attemptedAt": "2026-11-24T17:06:03.745Z",
+            "provider": "resend",
+            "status": "sent",
+            "messageId": "01a20e85-8ef1-71c9-a72f-31e6a888d956",
+            "triggeredBy": "submission"
+          }
+        ],
+        "adminReplies": [],
+        "idempotencyKey": "test-noemail-1795539963513",
+        "emailMessageId": "01a20e85-8ef1-71c9-a72f-31e6a888d956"
+      },
+      {
+        "id": "BX-INQ-20261124-D8C9AC",
+        "name": "Muhammad Rajib",
+        "email": "niloyrajib@gmail.com",
+        "phone": "01684456711",
+        "subject": "Contact Form Live Test",
+        "message": "Testing BanglaXpress Contact Form automated delivery to support@banglaxpress.store via Resend.",
+        "createdAt": "2026-11-24T17:06:03.115Z",
+        "updatedAt": "2026-11-24T17:06:03.489Z",
+        "status": "new",
+        "recipientEmail": "support@banglaxpress.store",
+        "sourceWebsite": "https://banglaxpress.store",
+        "emailDeliveryStatus": "sent",
+        "emailProvider": "resend",
+        "emailLastError": null,
+        "emailSentAt": "2026-11-24T17:06:03.489Z",
+        "retryCount": 0,
+        "nextRetryAt": null,
+        "deliveryAttempts": [
+          {
+            "attemptNumber": 1,
+            "attemptedAt": "2026-11-24T17:06:03.489Z",
+            "provider": "resend",
+            "status": "sent",
+            "messageId": "01a20e85-8dcb-7664-a62b-fb3b50898792",
+            "triggeredBy": "submission"
+          }
+        ],
+        "adminReplies": [],
+        "idempotencyKey": "test-full-1795539963104",
+        "emailMessageId": "01a20e85-8dcb-7664-a62b-fb3b50898792"
+      },
+      {
+        "id": "BX-INQ-20261124-BFDA09",
+        "name": "Muhammad Rajib",
+        "email": "niloyrajib@gmail.com",
+        "phone": "01684456711",
+        "subject": "TEST Resend Contact Form Delivery",
+        "message": "Live Resend email delivery verification from BanglaXpress Contact Us form.",
+        "createdAt": "2026-11-24T16:57:38.582Z",
+        "updatedAt": "2026-11-24T16:57:38.853Z",
+        "status": "new",
+        "recipientEmail": "support@banglaxpress.store",
+        "sourceWebsite": "https://banglaxpress.store",
+        "emailDeliveryStatus": "sent",
+        "emailProvider": "resend",
+        "emailLastError": null,
+        "emailSentAt": "2026-11-24T16:57:38.853Z",
+        "retryCount": 0,
+        "nextRetryAt": null,
+        "deliveryAttempts": [
+          {
+            "attemptNumber": 1,
+            "attemptedAt": "2026-11-24T16:57:38.853Z",
+            "provider": "resend",
+            "status": "sent",
+            "messageId": "01a20e7d-da92-70c4-8a94-3245eff48039",
+            "triggeredBy": "submission"
+          }
+        ],
+        "adminReplies": [],
+        "idempotencyKey": "live-resend-e2e-1795539458544",
+        "emailMessageId": "01a20e7d-da92-70c4-8a94-3245eff48039"
+      }
+    ],
     "settings": {
       "defaultLanguage": "bn",
       "fallbackLanguage": "en",
@@ -3946,6 +4068,51 @@
       "updatedAt": "2026-11-20T12:13:44.517Z"
     },
     "activityLogs": [
+      {
+        "id": "cms-log-1795539963750-411",
+        "timestamp": "2026-11-24T17:06:03.750Z",
+        "actor": "Muhammad Rajib",
+        "actorRole": "customer",
+        "module": "support",
+        "action": "Contact Us submission (BX-INQ-20261124-2AB9CB) — Email SENT",
+        "details": "To: support@banglaxpress.store · Subject: \"New Customer Inquiry – BanglaXpress\" · Provider: resend"
+      },
+      {
+        "id": "cms-log-1795539963496-854",
+        "timestamp": "2026-11-24T17:06:03.496Z",
+        "actor": "Muhammad Rajib",
+        "actorRole": "customer",
+        "module": "support",
+        "action": "Contact Us submission (BX-INQ-20261124-D8C9AC) — Email SENT",
+        "details": "To: support@banglaxpress.store · Subject: \"Contact Form Live Test\" · Provider: resend"
+      },
+      {
+        "id": "cms-log-1795539458860-136",
+        "timestamp": "2026-11-24T16:57:38.860Z",
+        "actor": "Muhammad Rajib",
+        "actorRole": "customer",
+        "module": "support",
+        "action": "Contact Us submission (BX-INQ-20261124-BFDA09) — Email SENT",
+        "details": "To: support@banglaxpress.store · Subject: \"TEST Resend Contact Form Delivery\" · Provider: resend"
+      },
+      {
+        "id": "cms-log-1795539458534-806",
+        "timestamp": "2026-11-24T16:57:38.534Z",
+        "actor": "AdminBX",
+        "actorRole": "super_admin",
+        "module": "support",
+        "action": "Admin retried email delivery for BX-INQ-20261124-40C523 (SENT)",
+        "details": "Delivered to support@banglaxpress.store via resend (01a20e7d-d944-7d26-a7b6-a33a1c9ae306)"
+      },
+      {
+        "id": "cms-log-1795539376204-185",
+        "timestamp": "2026-11-24T16:56:16.204Z",
+        "actor": "Muhammad Rajib",
+        "actorRole": "customer",
+        "module": "support",
+        "action": "Contact Us submission (BX-INQ-20261124-40C523) — Email PENDING",
+        "details": "To: support@banglaxpress.store · Subject: \"TEST Resend Contact Form Delivery\" · Provider: smtp · Note: Connection timeout"
+      },
       {
         "id": "cms-log-1795264421485-401",
         "timestamp": "2026-11-21T12:33:41.485Z",

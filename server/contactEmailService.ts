@@ -10,7 +10,9 @@ import { readDb, writeDb } from './db.ts';
 
 export const CONTACT_RECIPIENT_EMAIL = 'support@banglaxpress.store';
 export const CONTACT_WEBSITE_URL = 'https://banglaxpress.store';
-export const DEFAULT_CONTACT_SENDER = 'BanglaXpress Support <noreply@banglaxpress.store>';
+export const DEFAULT_CONTACT_FROM_NAME = 'BanglaXpress Support';
+export const DEFAULT_CONTACT_FROM_EMAIL = 'support@banglaxpress.store';
+export const DEFAULT_CONTACT_SENDER = `${DEFAULT_CONTACT_FROM_NAME} <${DEFAULT_CONTACT_FROM_EMAIL}>`;
 
 const RETRY_DELAYS_MS = [30_000, 120_000, 300_000];
 const MAX_AUTO_RETRIES = RETRY_DELAYS_MS.length;
@@ -113,9 +115,9 @@ function resolveActiveProvider(): CmsEmailProviderName {
   if (explicit === 'resend') return hasResend ? 'resend' : 'none';
   if (explicit === 'sendgrid') return hasSendgrid ? 'sendgrid' : 'none';
   if (explicit === 'mailgun') return hasMailgun ? 'mailgun' : 'none';
+  if (hasResend) return 'resend';
   if (explicit === 'smtp') return hasSmtp ? 'smtp' : 'none';
 
-  if (hasResend) return 'resend';
   if (hasSmtp) return 'smtp';
   if (hasSendgrid) return 'sendgrid';
   if (hasMailgun) return 'mailgun';
@@ -123,12 +125,16 @@ function resolveActiveProvider(): CmsEmailProviderName {
 }
 
 function getConfiguredSender(): string {
-  const from =
+  const rawFrom =
     process.env.CONTACT_EMAIL_FROM?.trim() ||
     process.env.SMTP_FROM?.trim() ||
     process.env.RESEND_FROM?.trim() ||
     DEFAULT_CONTACT_SENDER;
-  return stripHeaderInjection(from, 200) || DEFAULT_CONTACT_SENDER;
+  const cleaned = stripHeaderInjection(rawFrom, 200) || DEFAULT_CONTACT_SENDER;
+  if (cleaned && !cleaned.includes('<') && isValidEmailAddress(cleaned)) {
+    return `${DEFAULT_CONTACT_FROM_NAME} <${cleaned}>`;
+  }
+  return cleaned;
 }
 
 export function getEmailTransportStatus(): CmsEmailTransportStatus {
@@ -141,7 +147,7 @@ export function getEmailTransportStatus(): CmsEmailTransportStatus {
     websiteUrl: CONTACT_WEBSITE_URL,
     missingEnvHint:
       activeProvider === 'none'
-        ? 'Set RESEND_API_KEY (recommended), or SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS, or SENDGRID_API_KEY, or MAILGUN_API_KEY + MAILGUN_DOMAIN in server environment secrets.'
+        ? 'Email Provider: Resend · From: BanglaXpress Support <support@banglaxpress.store> · To: support@banglaxpress.store. Add RESEND_API_KEY in server environment secrets (.env / cPanel Node.js env vars) to activate live email delivery.'
         : `Active provider: ${activeProvider.toUpperCase()}`
   };
 }
