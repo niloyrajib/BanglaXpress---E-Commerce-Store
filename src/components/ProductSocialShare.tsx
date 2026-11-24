@@ -118,12 +118,14 @@ interface ProductSocialShareProps {
   product: Product;
   currentPrice: number;
   lang?: Language;
+  className?: string;
 }
 
 export const ProductSocialShare: React.FC<ProductSocialShareProps> = ({
   product,
   currentPrice,
-  lang = 'bn'
+  lang = 'bn',
+  className = ''
 }) => {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
@@ -261,9 +263,9 @@ export const ProductSocialShare: React.FC<ProductSocialShareProps> = ({
   return (
     <section
       aria-label={isEn ? 'Product Social Sharing' : 'পণ্য সামাজিক শেয়ারিং'}
-      className="pt-4 border-t border-gray-100 space-y-2.5"
+      className={`pt-3.5 border-t border-gray-100 space-y-2 ${className}`.trim()}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <span className="text-xs sm:text-sm font-medium text-gray-500 shrink-0">
           {shareLabel}
         </span>
@@ -275,7 +277,7 @@ export const ProductSocialShare: React.FC<ProductSocialShareProps> = ({
               <button
                 type="button"
                 onClick={handleNativeShare}
-                className="h-9 px-3.5 rounded-[4px] bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-all duration-150 hover:-translate-y-0.5 active:scale-95 cursor-pointer"
+                className="h-8 px-3 rounded-[4px] bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-all duration-150 hover:-translate-y-0.5 active:scale-95 cursor-pointer"
                 aria-label={isEn ? 'Share via device menu' : 'ডিভাইসের মাধ্যমে শেয়ার করুন'}
               >
                 <Share2 className="w-3.5 h-3.5" />
@@ -285,7 +287,7 @@ export const ProductSocialShare: React.FC<ProductSocialShareProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSocialFallback((prev) => !prev)}
-                className="h-9 px-2.5 rounded-[4px] border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                className="h-8 px-2.5 rounded-[4px] border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                 aria-expanded={showSocialFallback}
                 aria-label={isEn ? 'Toggle social share icons' : 'সোশ্যাল শেয়ার অপশন দেখুন'}
               >
@@ -301,7 +303,7 @@ export const ProductSocialShare: React.FC<ProductSocialShareProps> = ({
 
           {/* Horizontal 5 Platform Square Icon Buttons + Copy Product Link */}
           {showIndividualPlatforms && (
-            <div className="flex flex-wrap items-center gap-2">
+            <>
               {socialButtons.map((btn) => (
                 <a
                   key={btn.id}
@@ -312,12 +314,12 @@ export const ProductSocialShare: React.FC<ProductSocialShareProps> = ({
                   aria-label={btn.label}
                   title={btn.label}
                   data-share-platform={btn.id}
-                  className={`w-9 h-9 sm:w-8 sm:h-8 rounded-[4px] text-white flex items-center justify-center shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 active:scale-95 ${btn.bgClass}`}
+                  className={`w-8 h-8 rounded-[4px] text-white flex items-center justify-center shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 active:scale-95 ${btn.bgClass}`}
                 >
                   {btn.icon}
                 </a>
               ))}
-            </div>
+            </>
           )}
 
           {/* Compact Copy Product Link Button */}
@@ -327,7 +329,7 @@ export const ProductSocialShare: React.FC<ProductSocialShareProps> = ({
             aria-label={isEn ? 'Copy product link' : 'পণ্যের লিংক কপি করুন'}
             title={isEn ? 'Copy product link' : 'পণ্যের লিংক কপি করুন'}
             data-share-action="copy-link"
-            className={`w-9 h-9 sm:w-8 sm:h-8 rounded-[4px] border flex items-center justify-center transition-all duration-150 hover:-translate-y-0.5 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 ${
+            className={`w-8 h-8 rounded-[4px] border flex items-center justify-center transition-all duration-150 hover:-translate-y-0.5 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 ${
               copied
                 ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                 : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-700'
@@ -343,7 +345,7 @@ export const ProductSocialShare: React.FC<ProductSocialShareProps> = ({
         <p
           role="status"
           aria-live="polite"
-          className={`text-xs font-semibold flex items-center justify-end gap-1.5 animate-in fade-in duration-150 ${
+          className={`text-xs font-semibold flex items-center justify-start gap-1.5 animate-in fade-in duration-150 ${
             copied ? 'text-emerald-700' : 'text-rose-600'
           }`}
         >

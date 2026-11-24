@@ -540,12 +540,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
         )}
 
-        {/* 2-Column Product Showcase Grid */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-6 lg:p-8 shadow-sm">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
-            
-            {/* LEFT COLUMN: Gallery Showcase (5 or 6 cols) */}
-            <div className="lg:col-span-6 flex flex-col gap-4">
+        {/* 2-Column Product Showcase Grid (Independent content heights prevent blank space below shorter column) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          
+          {/* LEFT COLUMN: Gallery Showcase */}
+          <div className="lg:col-span-6 bg-white rounded-2xl border border-gray-200 p-4 sm:p-6 shadow-sm flex flex-col gap-3.5">
               
               {/* Primary High-Resolution Display Stage with Interactive Hover-to-Zoom */}
               <div className="relative">
@@ -726,7 +725,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
               {/* Multiple Thumbnails Row */}
               {product.images && product.images.length > 1 && (
-                <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin">
+                <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-thin">
                   {product.images.map((img, idx) => (
                     <button
                       key={idx}
@@ -746,7 +745,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               )}
 
               {/* Fast Assurance Info Box (Bangladesh Courier & Warranty Standard) */}
-              <div className="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200 mt-2">
+              <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
                 <div className="flex items-center gap-2 mb-3 text-xs font-bold text-gray-800">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
                   <span>ডেলিভারি ও কাস্টমার সার্ভিস নিশ্চয়তা</span>
@@ -794,11 +793,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </div>
               </div>
 
-            </div>
+          </div>
 
-            {/* RIGHT COLUMN: Full Product Information, Pricing, Variants & Purchase Actions */}
-            <div className="lg:col-span-6 flex flex-col justify-between space-y-6">
-              <div className="space-y-4">
+          {/* RIGHT COLUMN: Full Product Information, Pricing, Variants & Purchase Actions */}
+          <div className="lg:col-span-6 bg-white rounded-2xl border border-gray-200 p-4 sm:p-6 shadow-sm flex flex-col space-y-4">
+            <div className="space-y-4">
                 
                 {/* Category / Collection Badge Box, Product Link & SKU */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1265,7 +1264,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </button>
               )}
 
-              {/* Product Social Sharing */}
+              {/* Product Social Sharing (Compact row directly below Compare, above inspection notice) */}
               <ProductSocialShare
                 product={product}
                 currentPrice={currentPrice}
@@ -1273,7 +1272,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               />
 
               {/* Product Inspection Reassurance */}
-              <div className="flex items-center justify-center gap-2 py-0.5 text-xs text-gray-700 font-medium">
+              <div className="flex items-center justify-center gap-2 text-xs text-gray-700 font-medium">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
                   {lang === 'en'
@@ -1310,9 +1309,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </a>
               </div>
 
-            </div>
-
           </div>
+
         </div>
 
         {/* Extended Tabs: Detailed Description, Specs, Reviews, Warranty */}
