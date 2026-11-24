@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="88" fill="#FFFFFF"/>
+  <!-- Red Bag Handle -->
+  <path
+    d="M 225.5 171 L 225.5 148 C 225.5 104 254 81 295 81 C 336 81 364.5 104 364.5 148 L 364.5 171"
+    fill="none"
+    stroke="#E31B23"
+    stroke-width="32"
+    stroke-linecap="butt"
+  />
+  <!-- Green Left Body & Speed Streaks -->
+  <path
+    fill="#006B3C"
+    d="M 176 180 L 249 180 L 354 311 Q 365 320.5 354 330 L 255 446 L 122 446 Q 94 446 98 418 L 107 376 L 198 376 A 10.5 10.5 0 0 0 198 355 L 37 355 A 13 13 0 0 1 37 329 L 117 329 L 120.5 314 L 207 314 A 15 15 0 0 0 207 284 L 79 284 A 16 16 0 0 1 79 252 L 242 252 A 9 9 0 0 0 242 234 L 138 234 L 146 202 Q 152 180 176 180 Z"
+  />
+  <!-- Red Right Bag Body -->
+  <path
+    fill="#E31B23"
+    d="M 271 180 L 402 180 Q 428 180 434 207 L 486 416 Q 492 446 462 446 L 280 446 L 383 329 Q 393 320.5 383 312 Z"
+  />
+</svg>

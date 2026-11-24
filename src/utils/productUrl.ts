@@ -168,7 +168,24 @@ export const parseCategoryPath = (pathOrHash: string): string | null => {
   if (parts.length === 1) {
     const seg = parts[0].toLowerCase();
     // Ignore static asset or system file requests
-    if (['assets', 'api', 'index.html', 'favicon.ico', 'robots.txt', 'manifest.json'].includes(seg)) {
+    if (
+      [
+        'assets',
+        'api',
+        'index.html',
+        'favicon.ico',
+        'favicon.svg',
+        'favicon-16x16.png',
+        'favicon-32x32.png',
+        'apple-touch-icon.png',
+        'android-chrome-192x192.png',
+        'android-chrome-512x512.png',
+        'site.webmanifest',
+        'manifest.json',
+        'robots.txt',
+        'sitemap.xml'
+      ].includes(seg)
+    ) {
       return null;
     }
     return slugify(parts[0]);
