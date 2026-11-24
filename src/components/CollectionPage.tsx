@@ -36,8 +36,7 @@ interface CollectionPageProps {
   onToggleCompare: (product: Product) => void;
 }
 
-const FALLBACK_COLLECTION_IMG =
-  'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=600&auto=format&fit=crop&q=80';
+const FALLBACK_COLLECTION_IMG = '/favicon.svg';
 
 export const CollectionPage: React.FC<CollectionPageProps> = ({
   categoryName,
@@ -76,8 +75,8 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
 
   // All products belonging to this category/collection
   const collectionProducts = useMemo(() => {
-    return products.filter((p) => matchesCategory(p, categoryName));
-  }, [products, categoryName]);
+    return products.filter((p) => matchesCategory(p, categoryName, categoryObj));
+  }, [products, categoryName, categoryObj]);
 
   // Subcategories derived from matched products + category metadata
   const availableSubcategories = useMemo(() => {
@@ -269,7 +268,9 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
                   </p>
                 )}
                 <p className="text-xs text-gray-500 mt-1">
-                  {lang === 'en'
+                  {categoryObj?.description
+                    ? categoryObj.description
+                    : lang === 'en'
                     ? `Browse genuine ${resolvedTitle} products with Cash on Delivery & fast delivery across Bangladesh.`
                     : `${resolvedTitle} কালেকশনের সেরা ও অরিজিনাল পণ্যসমূহ সারা দেশে ক্যাশ অন ডেলিভারিতে অর্ডার করুন।`}
                 </p>

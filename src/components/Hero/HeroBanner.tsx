@@ -153,10 +153,11 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   const gadgetsTargetCategory =
     categories.find((c) => {
       const n = c.name.toLowerCase();
-      return n === 'gadgets & electronics' || (n.includes('gadget') && n.includes('electr'));
+      return n === 'gadgets & electric accessories' || (n.includes('gadget') && n.includes('electr'));
     })?.name ||
     categories.find((c) => c.name.toLowerCase().includes('gadget'))?.name ||
-    'Gadgets & Electronics';
+    categories[0]?.name ||
+    'all';
 
   useEffect(() => {
     if (heroConfig && !heroConfig.enabled) return;

@@ -7,10 +7,12 @@ import {
   Trash2,
   Edit3,
   RefreshCw,
-  CheckCircle2
+  Eye,
+  EyeOff
 } from 'lucide-react';
-import { Product, ThemeConfig, Category } from '../../../types';
-import { INITIAL_COLLECTIONS, CollectionItem } from '../../../data/mockData';
+import { Product, ThemeConfig } from '../../../types';
+import { CollectionItem } from '../../../data/mockData';
+import { getCollectionProducts } from '../../../utils/categoryMatcher';
 import { ShopifyAddCollectionView } from './ShopifyAddCollectionView';
 
 export const BX_COLLECTIONS_UPDATED_EVENT = 'bx_collections_updated';
@@ -41,26 +43,14 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
       const saved = localStorage.getItem('bx_collections');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((col: CollectionItem) => {
-            if (
-              col.id === 'col-1' &&
-              col.image.includes('photo-1505740420928-5e560c06d30e')
-            ) {
-              return {
-                ...col,
-                image: '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png',
-                badgeLogoText: 'BANGLA XPRESS GADGETS'
-              };
-            }
-            return col;
-          });
+        if (Array.isArray(parsed)) {
+          return parsed;
         }
       }
     } catch {
       // fallback
     }
-    return INITIAL_COLLECTIONS;
+    return [];
   });
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -86,7 +76,7 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
           ...c,
           image:
             c.image && c.image.length > 180000
-              ? 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=600&auto=format&fit=crop&q=80'
+              ? '/favicon.svg'
               : c.image
         }));
         localStorage.setItem('bx_collections', JSON.stringify(compact));
@@ -94,41 +84,24 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
         // ignore
       }
     }
-    window.dispatchEvent(new CustomEvent(BX_COLLECTIONS_UPDATED_EVENT));
+    window.dispatchEvent(
+      new CustomEvent(BX_COLLECTIONS_UPDATED_EVENT, {
+        detail: { collections: nextCollections }
+      })
+    );
   };
 
-  // Load & synchronize collections with backend API on mount
+  // Load authoritative collections from backend API on mount
   useEffect(() => {
     let active = true;
     const syncFromBackend = async () => {
       setIsSyncingBackend(true);
       try {
-        const res = await fetch('/api/collections');
+        const res = await fetch('/api/collections', { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
-        if (active && Array.isArray(data?.collections) && data.collections.length > 0) {
-          // Merge any locally saved collections not yet in backend
-          const backendList: CollectionItem[] = data.collections;
-          const backendIds = new Set(backendList.map((c) => c.id));
-          const localOnly = collections.filter(
-            (c) => !backendIds.has(c.id) && !INITIAL_COLLECTIONS.some((ic) => ic.id === c.id)
-          );
-
-          // Push any unsynced local-only collections to backend
-          for (const loc of localOnly) {
-            try {
-              await fetch('/api/collections', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(loc)
-              });
-            } catch {
-              // ignore
-            }
-          }
-
-          const merged = [...localOnly, ...backendList];
-          persistCollectionsLocallyAndNotify(merged);
+        if (active && Array.isArray(data?.collections)) {
+          persistCollectionsLocallyAndNotify(data.collections);
         }
       } catch {
         // Fallback to local state if offline
@@ -142,23 +115,9 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
     };
   }, []);
 
-  // Calculate dynamic product count per collection
+  // Calculate live deduplicated product count matching storefront logic
   const getDynamicProductCount = (col: CollectionItem) => {
-    const excludedSet = new Set(col.excludedProductIds || []);
-    if (Array.isArray(col.productIds) && col.productIds.length > 0) {
-      return col.productIds.filter((id) => !excludedSet.has(id)).length;
-    }
-
-    const titleLower = col.title.toLowerCase();
-    const matched = products.filter((p) => {
-      if (excludedSet.has(p.id)) return false;
-      const inExplicitCols = p.collections?.some((c) => c.toLowerCase() === titleLower);
-      const inCategory = p.category.toLowerCase() === titleLower;
-      return inExplicitCols || inCategory;
-    });
-
-    if (matched.length > 0) return matched.length;
-    return typeof col.productsCount === 'number' ? col.productsCount : 0;
+    return getCollectionProducts(products, col).length;
   };
 
   // Filtered and Sorted Collections
@@ -187,66 +146,49 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
     );
   };
 
-  const syncCollectionToStorefrontTheme = (
-    savedCol: CollectionItem,
-    previousTitle?: string
+  const handleToggleStorefrontVisibility = async (
+    col: CollectionItem,
+    e: React.MouseEvent
   ) => {
-    if (!themeConfig || !onSaveTheme) return;
-
-    const currentItems: Category[] = themeConfig.categoriesSection?.items || [];
-    const slug =
-      savedCol.slug ||
-      savedCol.title
-        .toLowerCase()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/[\s_-]+/g, '-');
-
-    const canonicalCatId = savedCol.id.startsWith('cat-')
-      ? savedCol.id
-      : `cat-${savedCol.id}`;
-
-    const existsIndex = currentItems.findIndex(
-      (it) =>
-        it.id === canonicalCatId ||
-        it.id === savedCol.id ||
-        it.name.toLowerCase() === savedCol.title.toLowerCase() ||
-        (previousTitle && it.name.toLowerCase() === previousTitle.toLowerCase())
-    );
-
-    const updatedCatItem: Category = {
-      id: canonicalCatId,
-      name: savedCol.title,
-      banglaName: existsIndex >= 0 ? currentItems[existsIndex].banglaName : savedCol.title,
-      slug,
-      iconName: existsIndex >= 0 ? currentItems[existsIndex].iconName : 'Sparkles',
-      image: savedCol.image,
-      itemCount: savedCol.productsCount
+    e.stopPropagation();
+    const currentlyVisible =
+      col.published !== false && (col.channels ? col.channels.onlineStore !== false : true);
+    const nextVisible = !currentlyVisible;
+    const baseChannels = col.channels || {
+      onlineStore: true,
+      pos: true,
+      facebookInstagram: true,
+      shopApp: true
     };
-
-    const rawNextItems =
-      existsIndex >= 0
-        ? currentItems.map((it, idx) => (idx === existsIndex ? updatedCatItem : it))
-        : [updatedCatItem, ...currentItems];
-
-    const seenIds = new Set<string>();
-    const seenNames = new Set<string>();
-    const nextItems = rawNextItems.filter((it) => {
-      if (!it || !it.id || !it.name) return false;
-      const idKey = it.id.startsWith('cat-') ? it.id : `cat-${it.id}`;
-      const nameKey = it.name.trim().toLowerCase();
-      if (seenIds.has(idKey) || seenNames.has(nameKey)) return false;
-      seenIds.add(idKey);
-      seenNames.add(nameKey);
-      return true;
-    });
-
-    onSaveTheme({
-      ...themeConfig,
-      categoriesSection: {
-        ...themeConfig.categoriesSection,
-        items: nextItems
+    try {
+      const res = await fetch(`/api/collections/${encodeURIComponent(col.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          published: nextVisible,
+          channels: {
+            ...baseChannels,
+            onlineStore: nextVisible
+          }
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        showToast('Failed to update storefront visibility.');
+        return;
       }
-    });
+      const nextCollections: CollectionItem[] = Array.isArray(data.collections)
+        ? data.collections
+        : collections.map((c) => (c.id === col.id ? data.collection : c));
+      persistCollectionsLocallyAndNotify(nextCollections);
+      showToast(
+        nextVisible
+          ? `"${col.title}" is now visible on the storefront.`
+          : `"${col.title}" is now hidden from the storefront.`
+      );
+    } catch {
+      showToast('Failed to update collection visibility.');
+    }
   };
 
   // Save handler from Add / Edit Collection detail view -> Persists to Backend API & Database
@@ -330,7 +272,6 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
       });
     }
 
-    syncCollectionToStorefrontTheme(persistedCol, previousCol?.title);
     setActiveCollectionDetail(null);
     showToast(
       isExisting
@@ -348,40 +289,23 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
         method: 'DELETE'
       });
       const data = await res.json().catch(() => null);
-      const updated =
-        res.ok && Array.isArray(data?.collections)
-          ? data.collections
-          : collections.filter((c) => c.id !== id);
+      if (!res.ok) {
+        showToast(data?.error || 'Failed to delete collection from server.');
+        return;
+      }
+      const updated = Array.isArray(data?.collections)
+        ? data.collections
+        : collections.filter((c) => c.id !== id);
 
       persistCollectionsLocallyAndNotify(updated);
       setSelectedIds((prev) => prev.filter((item) => item !== id));
       setConfirmDeleteId(null);
 
-      // Also remove from storefront themeConfig.categoriesSection if present
-      if (themeConfig && onSaveTheme && target) {
-        const currentItems: Category[] = themeConfig.categoriesSection?.items || [];
-        const nextItems = currentItems.filter(
-          (it) =>
-            it.id !== `cat-${id}` &&
-            it.id !== id &&
-            it.name.toLowerCase() !== target.title.toLowerCase()
-        );
-        if (nextItems.length !== currentItems.length) {
-          onSaveTheme({
-            ...themeConfig,
-            categoriesSection: {
-              ...themeConfig.categoriesSection,
-              items: nextItems
-            }
-          });
-        }
-      }
-
       if (activeCollectionDetail && activeCollectionDetail !== 'new' && activeCollectionDetail.id === id) {
         setActiveCollectionDetail(null);
       }
 
-      showToast(`Collection "${target?.title || id}" deleted permanently.`);
+      showToast(`Collection "${target?.title || id}" deleted without removing any products.`);
     } catch {
       showToast('Failed to delete collection from server.');
     }
@@ -498,22 +422,28 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
                   />
                 </th>
                 <th className="py-2.5 px-3 font-semibold">Title</th>
-                <th className="py-2.5 px-3 font-semibold text-right w-28">Products</th>
+                <th className="py-2.5 px-3 font-semibold text-right w-24">Products</th>
                 <th className="py-2.5 px-4 font-semibold">Product conditions</th>
+                <th className="py-2.5 px-3 font-semibold text-center w-28">Storefront</th>
                 <th className="py-2.5 px-4 font-semibold text-right w-36">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e1e3e5] text-[#202223]">
               {filteredCollections.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-gray-500">
-                    No collections found matching &ldquo;{searchQuery}&rdquo;
+                  <td colSpan={6} className="py-10 text-center text-gray-500">
+                    {searchQuery
+                      ? `No collections found matching "${searchQuery}"`
+                      : 'No collections created yet. Click "Add collection" to create your first storefront category.'}
                   </td>
                 </tr>
               ) : (
                 filteredCollections.map((col) => {
                   const isSelected = selectedIds.includes(col.id);
                   const count = getDynamicProductCount(col);
+                  const isStorefrontVisible =
+                    col.published !== false &&
+                    (col.channels ? col.channels.onlineStore !== false : true);
                   return (
                     <tr
                       key={col.id}
@@ -541,8 +471,14 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-md border border-gray-200 overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center relative">
                             <img
-                              src={col.image}
+                              src={col.image || '/favicon.svg'}
                               alt={col.title}
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (img.dataset.fallbackApplied) return;
+                                img.dataset.fallbackApplied = '1';
+                                img.src = '/favicon.svg';
+                              }}
                               className="w-full h-full object-cover"
                             />
                           </div>
@@ -566,6 +502,39 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
 
                       {/* Product Conditions */}
                       <td className="py-2.5 px-4 text-[#6d7175]">{col.conditions}</td>
+
+                      {/* Storefront Visibility Toggle */}
+                      <td
+                        className="py-2.5 px-3 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => handleToggleStorefrontVisibility(col, e)}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
+                            isStorefrontVisible
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-gray-100 text-gray-500 border border-gray-200 hover:bg-gray-200'
+                          }`}
+                          title={
+                            isStorefrontVisible
+                              ? 'Visible on storefront — click to hide'
+                              : 'Hidden from storefront — click to publish'
+                          }
+                        >
+                          {isStorefrontVisible ? (
+                            <>
+                              <Eye className="w-3 h-3" />
+                              <span>Visible</span>
+                            </>
+                          ) : (
+                            <>
+                              <EyeOff className="w-3 h-3" />
+                              <span>Hidden</span>
+                            </>
+                          )}
+                        </button>
+                      </td>
 
                       {/* Edit & Delete Actions */}
                       <td

@@ -1806,6 +1806,7 @@ async function startServer() {
   // ============================================================================
   app.get('/api/collections', (_req, res) => {
     const db = readDb();
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     return res.json({ ok: true, success: true, collections: db.collections });
   });
 
@@ -1963,11 +1964,23 @@ async function startServer() {
           ? body.conditions.trim()
           : existing.conditions,
       conditionField:
-        body.conditionField !== undefined ? body.conditionField : existing.conditionField,
+        body.conditionField === null || body.conditionField === ''
+          ? undefined
+          : body.conditionField !== undefined
+          ? String(body.conditionField)
+          : existing.conditionField,
       conditionOperator:
-        body.conditionOperator !== undefined ? body.conditionOperator : existing.conditionOperator,
+        body.conditionOperator === null || body.conditionOperator === ''
+          ? undefined
+          : body.conditionOperator !== undefined
+          ? String(body.conditionOperator)
+          : existing.conditionOperator,
       conditionValue:
-        body.conditionValue !== undefined ? body.conditionValue : existing.conditionValue,
+        body.conditionValue === null || body.conditionValue === ''
+          ? undefined
+          : body.conditionValue !== undefined
+          ? String(body.conditionValue)
+          : existing.conditionValue,
       productIds,
       excludedProductIds,
       image:
@@ -2410,6 +2423,7 @@ async function startServer() {
   // Storefront & Admin Product Catalog Persistence (preserves rearranged image order & cover image)
   app.get('/api/products', (_req, res) => {
     const db = readDb();
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     return res.json({
       ok: true,
       products: Array.isArray(db.custom_products) ? db.custom_products : null

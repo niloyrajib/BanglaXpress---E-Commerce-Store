@@ -235,6 +235,9 @@ export const CategorySectionEditor: React.FC<CategorySectionEditorProps> = ({
 
       {/* Section Header Controls */}
       <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
+        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900">
+          স্টোরফ্রন্টের ক্যাটাগরি কার্ডগুলো সরাসরি <strong>Products → Collections</strong> থেকে অটো-সিঙ্ক হয়। এখানে সেকশনের টাইটেল, সাব-টাইটেল ও দৃশ্যমানতা নিয়ন্ত্রণ করা যাবে।
+        </div>
         <div className="flex items-center justify-between">
           <div>
             <span className="font-extrabold text-xs text-gray-900 block">ক্যাটাগরি সেকশন সেটিংস</span>

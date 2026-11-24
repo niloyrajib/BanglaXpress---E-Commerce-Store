@@ -2172,17 +2172,33 @@ export const ShopifyThemeCustomizer: React.FC<ShopifyThemeCustomizerProps> = ({
 
               // 4. CATEGORIES GRID BLOCK
               if (sec.type === 'categoriesSection' && theme.categoriesSection.enabled) {
-                const categoriesList =
-                  theme.categoriesSection.items && theme.categoriesSection.items.length > 0
-                    ? theme.categoriesSection.items
-                    : CATEGORIES;
+                let liveCollections: Array<{ id: string; name: string; image: string; link?: string }> = [];
+                try {
+                  const savedCols = localStorage.getItem('bx_collections');
+                  if (savedCols) {
+                    const parsedCols = JSON.parse(savedCols);
+                    if (Array.isArray(parsedCols)) {
+                      liveCollections = parsedCols
+                        .filter((col: any) => col.published !== false && col.channels?.onlineStore !== false)
+                        .map((col: any) => ({
+                          id: col.id,
+                          name: col.title,
+                          image: col.image || '/favicon.svg',
+                          link: col.slug ? `/${col.slug}` : undefined
+                        }))
+                        .sort((a, b) => a.name.localeCompare(b.name));
+                    }
+                  }
+                } catch {
+                  // ignore storage errors
+                }
 
                 return (
                   <div
                     key={sec.id}
                     onClick={() => setActiveSection('categories')}
                     className="px-3 sm:px-5 py-3 cursor-pointer hover:ring-2 hover:ring-indigo-400 transition-all rounded-xl relative group/catsec"
-                    title="Click to edit Categories, Images & Links"
+                    title="Click to edit Categories section settings"
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div>
@@ -2190,31 +2206,31 @@ export const ShopifyThemeCustomizer: React.FC<ShopifyThemeCustomizerProps> = ({
                         <p className="text-[11px] text-gray-500">{theme.categoriesSection.subtitle}</p>
                       </div>
                       <span className="opacity-0 group-hover/catsec:opacity-100 transition-opacity text-[10px] font-bold bg-indigo-600 text-white px-2 py-0.5 rounded shadow-2xs">
-                        ক্যাটাগরি, ইমেজ ও লিংক এডিট
+                        সেকশন সেটিংস এডিট
                       </span>
                     </div>
 
                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                      {categoriesList.slice(0, 8).map((c) => (
+                      {liveCollections.slice(0, 12).map((c) => (
                         <div
                           key={c.id}
                           className="p-2.5 rounded-xl border border-gray-200 bg-white text-center shadow-xs hover:border-indigo-300 transition-all group/item"
                         >
                           <div className="w-10 h-10 mx-auto rounded-lg overflow-hidden bg-gray-100 mb-1 border border-gray-100 relative">
                             <img
-                              src={c.image || FALLBACK_CATEGORY_IMAGE}
+                              src={c.image || '/favicon.svg'}
                               alt={c.name}
-                              className="w-full h-full object-cover group-hover/item:scale-105 transition-transform"
+                              className="w-full h-full object-contain group-hover/item:scale-105 transition-transform"
                               referrerPolicy="no-referrer"
                               onError={(e) => {
-                                (e.target as HTMLImageElement).src = FALLBACK_CATEGORY_IMAGE;
+                                const img = e.currentTarget;
+                                if (img.dataset.fallbackApplied) return;
+                                img.dataset.fallbackApplied = '1';
+                                img.src = '/favicon.svg';
                               }}
                             />
                           </div>
                           <p className="text-[11px] font-bold text-gray-800 truncate">{c.name}</p>
-                          {c.link && (
-                            <p className="text-[9px] text-rose-600 font-mono truncate">{c.link}</p>
-                          )}
                         </div>
                       ))}
                     </div>

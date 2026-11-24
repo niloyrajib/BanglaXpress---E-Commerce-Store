@@ -60,7 +60,10 @@ export const MainNavbar: React.FC<MainNavbarProps> = ({
           p.tags.some(t => t.toLowerCase().includes(searchQuery.toLowerCase()));
         
         if (selectedCategory && selectedCategory !== 'all') {
-          return matchesQuery && matchesCategory(p, selectedCategory);
+          const matchedCatObj = categories.find(
+            (c) => c.name.toLowerCase() === selectedCategory.toLowerCase()
+          );
+          return matchesQuery && matchesCategory(p, selectedCategory, matchedCatObj);
         }
         return matchesQuery;
       }).slice(0, 5);

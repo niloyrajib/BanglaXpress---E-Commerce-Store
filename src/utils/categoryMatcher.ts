@@ -1,12 +1,189 @@
 import { Category, Product } from '../types';
 import { getCategorySlug, slugify } from './productUrl';
 
+export interface CollectionRuleInput {
+  id?: string;
+  title?: string;
+  name?: string;
+  slug?: string;
+  description?: string;
+  image?: string;
+  published?: boolean;
+  channels?: {
+    onlineStore?: boolean;
+    pos?: boolean;
+    facebookInstagram?: boolean;
+    shopApp?: boolean;
+  };
+  conditionField?: string;
+  conditionOperator?: string;
+  conditionValue?: string;
+  productIds?: string[];
+  excludedProductIds?: string[];
+  productsCount?: number;
+}
+
 /**
- * Matches a product against any store category, collection title, subcategory, tag, or slug.
+ * Evaluates a single automated collection rule condition against a product.
  */
-export const matchesCategory = (product: Product, categoryQuery: string): boolean => {
+export const evaluateCollectionCondition = (
+  product: Product,
+  conditionField?: string,
+  conditionOperator?: string,
+  conditionValue?: string
+): boolean => {
+  const field = (conditionField || '').trim();
+  const operator = (conditionOperator || 'is equal to').trim().toLowerCase();
+  const rawVal = (conditionValue || '').trim();
+
+  if (!field || !rawVal) return false;
+  const valLower = rawVal.toLowerCase();
+
+  if (field === 'Product category') {
+    const catLower = (product.category || '').trim().toLowerCase();
+    const subLower = (product.subcategory || '').trim().toLowerCase();
+    if (operator === 'contains') {
+      return catLower.includes(valLower) || subLower.includes(valLower);
+    }
+    return catLower === valLower || subLower === valLower;
+  }
+
+  if (field === 'Product title') {
+    const nameLower = (product.name || '').trim().toLowerCase();
+    const bnLower = (product.banglaName || '').trim().toLowerCase();
+    if (operator === 'contains') {
+      return nameLower.includes(valLower) || bnLower.includes(valLower);
+    }
+    return nameLower === valLower || bnLower === valLower;
+  }
+
+  if (field === 'Product tag') {
+    const tags = Array.isArray(product.tags) ? product.tags : [];
+    if (operator === 'contains') {
+      return tags.some((t) => (t || '').trim().toLowerCase().includes(valLower));
+    }
+    return tags.some((t) => {
+      const normalized = (t || '').trim().toLowerCase();
+      return normalized === valLower || normalized.includes(valLower);
+    });
+  }
+
+  if (field === 'Product price') {
+    const num = Number(rawVal);
+    if (Number.isNaN(num)) return false;
+    if (operator === 'is greater than') return product.price > num;
+    if (operator === 'is less than') return product.price < num;
+    return product.price === num;
+  }
+
+  return false;
+};
+
+/**
+ * Checks whether a single product belongs to a specific backend collection.
+ * Supports manual inclusions, explicit product.collections assignments,
+ * automated condition rules, and explicit exclusions without double counting.
+ */
+export const doesProductBelongToCollection = (
+  product: Product,
+  col: CollectionRuleInput
+): boolean => {
+  if (!product || !col) return false;
+
+  const excludedSet = new Set(Array.isArray(col.excludedProductIds) ? col.excludedProductIds : []);
+  if (excludedSet.has(product.id)) {
+    return false;
+  }
+
+  const colTitle = (col.title || col.name || '').trim();
+  const colTitleLower = colTitle.toLowerCase();
+  const colSlug = getCategorySlug(col.slug || colTitle);
+
+  // 1. Explicit manual product selection
+  if (Array.isArray(col.productIds) && col.productIds.includes(product.id)) {
+    return true;
+  }
+
+  // 2. Explicit collection assignment on product record
+  const productCols = Array.isArray(product.collections) ? product.collections : [];
+  if (
+    colTitle &&
+    productCols.some((c) => {
+      const cLower = (c || '').trim().toLowerCase();
+      return cLower === colTitleLower || (colSlug && getCategorySlug(c) === colSlug);
+    })
+  ) {
+    return true;
+  }
+
+  // 3. Direct product primary category/subcategory exact match with collection title
+  const prodCatLower = (product.category || '').trim().toLowerCase();
+  const prodSubLower = (product.subcategory || '').trim().toLowerCase();
+  if (
+    colTitle &&
+    (prodCatLower === colTitleLower ||
+      prodSubLower === colTitleLower ||
+      (colSlug &&
+        (getCategorySlug(product.category || '') === colSlug ||
+          getCategorySlug(product.subcategory || '') === colSlug)))
+  ) {
+    return true;
+  }
+
+  // 4. Automated condition rule (Product category / title / tag / price)
+  if (col.conditionField && col.conditionValue && col.conditionValue.trim()) {
+    if (
+      evaluateCollectionCondition(
+        product,
+        col.conditionField,
+        col.conditionOperator,
+        col.conditionValue
+      )
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+/**
+ * Returns deduplicated list of products belonging to a collection.
+ */
+export const getCollectionProducts = (
+  products: Product[],
+  col: CollectionRuleInput
+): Product[] => {
+  if (!Array.isArray(products) || !col) return [];
+  const seenIds = new Set<string>();
+  const matched: Product[] = [];
+
+  for (const product of products) {
+    if (!product?.id || seenIds.has(product.id)) continue;
+    if (doesProductBelongToCollection(product, col)) {
+      seenIds.add(product.id);
+      matched.push(product);
+    }
+  }
+
+  return matched;
+};
+
+/**
+ * Matches a product against a backend collection (if categoryObj is supplied)
+ * or fallback product category/tag/slug string (for direct category views).
+ */
+export const matchesCategory = (
+  product: Product,
+  categoryQuery: string,
+  categoryObj?: CollectionRuleInput | null
+): boolean => {
   if (!categoryQuery || categoryQuery.toLowerCase().trim() === 'all') {
     return true;
+  }
+
+  if (categoryObj) {
+    return doesProductBelongToCollection(product, categoryObj);
   }
 
   const sel = categoryQuery.toLowerCase().trim();
@@ -55,13 +232,6 @@ export const matchesCategory = (product: Product, categoryQuery: string): boolea
   }
 
   if (
-    (sel.includes('best seller') || selSlug === 'best-sellers') &&
-    (product.soldCount > 50 || product.rating >= 4.8 || product.isFeatured)
-  ) {
-    return true;
-  }
-
-  if (
     (sel.includes('health') || selSlug.includes('health')) &&
     (cat.includes('health') || cat.includes('grooming') || cat.includes('fitness'))
   ) {
@@ -69,7 +239,7 @@ export const matchesCategory = (product: Product, categoryQuery: string): boolea
   }
 
   if (
-    (sel.includes('home') || selSlug.includes('home')) &&
+    (sel.includes('home') || sel.includes('kitchen') || selSlug.includes('kitchen') || selSlug.includes('home')) &&
     (cat.includes('home') || cat.includes('kitchen') || cat.includes('appliance'))
   ) {
     return true;
@@ -86,7 +256,7 @@ export const matchesCategory = (product: Product, categoryQuery: string): boolea
 };
 
 /**
- * Resolves a URL slug (e.g. "smart-watches" or "gadgets-and-electric-accessories")
+ * Resolves a URL slug (e.g. "electronics" or "gadgets-electric-accessories")
  * back to its canonical Category metadata and display name.
  */
 export const resolveCategoryBySlug = (
@@ -102,7 +272,7 @@ export const resolveCategoryBySlug = (
     return { name: 'all', categoryObj: null };
   }
 
-  // 1. Match against registered store categories & collections
+  // 1. Match against registered backend store collections
   const matchedCat = categories.find(
     (c) =>
       getCategorySlug(c.name) === cleanSlug ||
@@ -129,21 +299,15 @@ export const resolveCategoryBySlug = (
     }
   }
 
-  // 3. Dedicated fallback for Gadgets & Electronics landing slug
+  // 3. Redirect legacy /gadgets-and-electronics link to active Gadget backend collection if present
   if (cleanSlug === 'gadgets-and-electronics' || cleanSlug === 'gadgets-electronics') {
     const existingGadgetCat = categories.find((c) => c.name.toLowerCase().includes('gadget'));
-    return {
-      name: existingGadgetCat?.name || 'Gadgets & Electronics',
-      categoryObj: existingGadgetCat || {
-        id: 'col-gadgets-electronics',
-        name: 'Gadgets & Electronics',
-        banglaName: 'গ্যাজেটস ও ইলেকট্রনিক্স',
-        slug: 'gadgets-and-electronics',
-        iconName: 'Zap',
-        image: '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png',
-        itemCount: products.filter((p) => matchesCategory(p, 'Gadgets & Electronics')).length
-      }
-    };
+    if (existingGadgetCat) {
+      return {
+        name: existingGadgetCat.name,
+        categoryObj: existingGadgetCat
+      };
+    }
   }
 
   return null;

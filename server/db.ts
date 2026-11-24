@@ -27,6 +27,7 @@ import {
 } from './seoMarketingService.ts';
 import type { CmsDatabaseState } from '../src/types/cms.ts';
 import { createDefaultCmsState, runCmsScheduler } from './cmsService.ts';
+import { PRODUCTS } from '../src/data/mockData.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'banglaxpress-dropship-db.json');
@@ -1047,7 +1048,8 @@ function createDefaultState(): DropshipDatabaseState {
     restored_order_stock_ids: [],
     domain_config: createDefaultDomainConfig(),
     seo_marketing: createDefaultSeoMarketingState('https://banglaxpress.store'),
-    cms: createDefaultCmsState()
+    cms: createDefaultCmsState(),
+    custom_products: [...PRODUCTS]
   };
 }
 
@@ -1244,7 +1246,7 @@ export function readDb(): DropshipDatabaseState {
           base.supplier_connections.find((c) => c.supplierId === s.id)!
         );
       }),
-      collections: Array.isArray(parsed.collections) && parsed.collections.length > 0
+      collections: Array.isArray(parsed.collections)
         ? parsed.collections
         : base.collections,
       purchase_orders: Array.isArray(parsed.purchase_orders) && parsed.purchase_orders.length > 0
@@ -1263,9 +1265,9 @@ export function readDb(): DropshipDatabaseState {
       restored_order_stock_ids: Array.isArray(parsed.restored_order_stock_ids)
         ? parsed.restored_order_stock_ids
         : [],
-      custom_products: Array.isArray(parsed.custom_products)
+      custom_products: Array.isArray(parsed.custom_products) && parsed.custom_products.length > 0
         ? parsed.custom_products
-        : undefined,
+        : base.custom_products,
       domain_config: (() => {
         const saved = parsed.domain_config;
         if (!saved || !Array.isArray(saved.domains) || saved.domains.length === 0) {

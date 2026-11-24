@@ -15,11 +15,12 @@ import {
   User
 } from 'lucide-react';
 import { STORE_SETTINGS } from '../data/mockData';
-import { ThemeConfig } from '../types';
+import { Category, ThemeConfig } from '../types';
 import type { CmsPublicStorefrontPayload } from '../types/cms';
 import { BanglaXpressLogo } from './BanglaXpressLogo';
 
 interface FooterProps {
+  categories?: Category[];
   onOpenTracking: () => void;
   onSelectCategory: (cat: string) => void;
   onOpenAdmin: () => void;
@@ -30,6 +31,7 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({
+  categories = [],
   onOpenTracking,
   onSelectCategory,
   onOpenAdmin,
@@ -73,26 +75,17 @@ export const Footer: React.FC<FooterProps> = ({
 
   const categoriesTitle =
     footerConfig?.categoriesTitle || (lang === 'en' ? 'Popular Categories' : 'জনপ্রিয় ক্যাটাগরি');
+  const activeCategoryNames = new Set(categories.map((c) => c.name.toLowerCase()));
+  const filteredConfigCats = (footerConfig?.categoriesList || []).filter((item) =>
+    activeCategoryNames.has((item.categoryName || '').toLowerCase())
+  );
   const categoriesList =
-    footerConfig?.categoriesList && footerConfig.categoriesList.length > 0
-      ? footerConfig.categoriesList
-      : lang === 'en'
-      ? [
-          { label: 'Smart Watches & Calling Watches', categoryName: 'Smart Watches' },
-          { label: 'TWS & Wireless Earbuds', categoryName: 'Earbuds & Audio' },
-          { label: 'Fast GaN Chargers & Power Banks', categoryName: 'Power & Charging' },
-          { label: "Men's Premium Baseball Caps", categoryName: "Men's Caps & Fashion" },
-          { label: 'Smart Home & Kitchen Gadgets', categoryName: 'Home & Kitchen' },
-          { label: 'Gaming Accessories & Keyboards', categoryName: 'Computer & Gaming' }
-        ]
-      : [
-          { label: 'স্মার্টওয়াচ ও কলিং ওয়াচ (Smart Watches)', categoryName: 'Smart Watches' },
-          { label: 'টিডব্লিউএস ও ব্লুটুথ ইয়ারবাডস (TWS Earbuds)', categoryName: 'Earbuds & Audio' },
-          { label: 'ফাস্ট চার্জার ও পাওয়ার ব্যাংক (GaN Chargers)', categoryName: 'Power & Charging' },
-          { label: 'প্রিমিয়াম বেসবল ক্যাপ (Men\'s Caps)', categoryName: "Men's Caps & Fashion" },
-          { label: 'হোম ও কিচেন গ্যাজেট (Home Appliances)', categoryName: 'Home & Kitchen' },
-          { label: 'গেমিং কিবোর্ড ও মাউস (Gaming Accessories)', categoryName: 'Computer & Gaming' }
-        ];
+    filteredConfigCats.length > 0
+      ? filteredConfigCats
+      : categories.slice(0, 6).map((c) => ({
+          label: lang === 'en' ? c.name : c.banglaName || c.name,
+          categoryName: c.name
+        }));
 
   const customerCareTitle =
     footerConfig?.customerCareTitle || (lang === 'en' ? 'Customer Care & Policies' : 'গ্রাহক সেবা ও পলিসি');

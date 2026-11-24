@@ -282,6 +282,13 @@ export interface Category {
   itemCount: number;
   subcategories?: string[];
   link?: string;
+  description?: string;
+  published?: boolean;
+  conditionField?: string;
+  conditionOperator?: string;
+  conditionValue?: string;
+  productIds?: string[];
+  excludedProductIds?: string[];
 }
 
 export interface Review {

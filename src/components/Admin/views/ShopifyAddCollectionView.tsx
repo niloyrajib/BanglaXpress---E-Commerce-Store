@@ -143,8 +143,11 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
   const [isDraggingImage, setIsDraggingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Channels & Theme template
+  // Channels & Storefront visibility
   const [channelsModalOpen, setChannelsModalOpen] = useState(false);
+  const [published, setPublished] = useState<boolean>(
+    initialCollection?.published !== undefined ? initialCollection.published : true
+  );
   const [channels, setChannels] = useState(
     initialCollection?.channels || {
       onlineStore: true,
@@ -387,26 +390,29 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
         .replace(/[\s_-]+/g, '-')
         .replace(/^-+|-+$/g, '');
 
-      const finalCollection: CollectionItem = {
+      const hasActiveCondition = Boolean(showConditionBuilder && conditionValue.trim());
+      const finalCollection: CollectionItem & {
+        conditionField?: string | null;
+        conditionOperator?: string | null;
+        conditionValue?: string | null;
+      } = {
         id: initialCollection?.id || `col-${Date.now()}`,
         title: trimmedTitle,
         slug: initialCollection?.slug || slug,
         description: description.trim(),
         productsCount: effectiveProductIds.length,
         conditions: computedConditionText,
-        conditionField: showConditionBuilder && conditionValue.trim() ? conditionField : undefined,
-        conditionOperator: showConditionBuilder && conditionValue.trim() ? conditionOperator : undefined,
-        conditionValue: showConditionBuilder && conditionValue.trim() ? conditionValue.trim() : undefined,
+        conditionField: (hasActiveCondition ? conditionField : null) as any,
+        conditionOperator: (hasActiveCondition ? conditionOperator : null) as any,
+        conditionValue: (hasActiveCondition ? conditionValue.trim() : null) as any,
         productIds: effectiveProductIds,
         excludedProductIds,
-        image:
-          imageUrl.trim() ||
-          'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80',
+        image: imageUrl.trim() || '/favicon.svg',
         badgeLogoText:
           initialCollection?.badgeLogoText || `BANGLA XPRESS ${trimmedTitle.toUpperCase()}`,
         categoryMatch: trimmedTitle,
         themeTemplate,
-        published: activeChannelsCount > 0,
+        published: published && channels.onlineStore,
         channels,
         createdAt: initialCollection?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString()
@@ -1177,6 +1183,34 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
           >
             <Plus className="w-5 h-5" />
           </button>
+
+          {/* Storefront Visibility Card */}
+          <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#1a1a1a]">
+                <Eye className="w-3.5 h-3.5 text-gray-600" />
+                <span>Storefront visibility</span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={published && channels.onlineStore}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setPublished(checked);
+                    setChannels((prev) => ({ ...prev, onlineStore: checked }));
+                  }}
+                  className="sr-only peer"
+                />
+                <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+              </label>
+            </div>
+            <p className="text-[11px] text-gray-500">
+              {published && channels.onlineStore
+                ? 'Published — visible in storefront category grid, navigation, and collection pages.'
+                : 'Hidden — unpublished from storefront while keeping all product records intact.'}
+            </p>
+          </div>
 
           {/* Theme Template Card */}
           <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs p-4 flex items-center justify-between">

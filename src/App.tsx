@@ -24,7 +24,7 @@ import { FloatingHotline } from './components/FloatingHotline';
 import { MobileDrawer } from './components/MobileDrawer';
 import { CmsPublicPageView } from './components/CmsPublicPageView';
 import type { CmsPublicStorefrontPayload } from './types/cms';
-import { PRODUCTS, CATEGORIES, INITIAL_ORDERS, STORE_SETTINGS, VALID_COUPONS, INITIAL_COLLECTIONS } from './data/mockData';
+import { PRODUCTS, INITIAL_ORDERS, STORE_SETTINGS, VALID_COUPONS, type CollectionItem } from './data/mockData';
 import { Product, CartItem, Order, Coupon, OrderStatus, ThemeConfig, DynamicSectionItem, Category } from './types';
 import { DEFAULT_THEME_CONFIG, DEFAULT_DYNAMIC_SECTIONS } from './data/defaultThemeConfig';
 import { DEFAULT_CMS_PUBLIC_FALLBACK } from './data/defaultCmsFallback';
@@ -45,7 +45,7 @@ import {
   getCategoryPath,
   hydrateDomainConfigFromServer
 } from './utils/productUrl';
-import { matchesCategory, resolveCategoryBySlug } from './utils/categoryMatcher';
+import { matchesCategory, resolveCategoryBySlug, getCollectionProducts } from './utils/categoryMatcher';
 import {
   ORDERS_STORAGE_KEY,
   initializeSeenOrderIds,
@@ -537,78 +537,120 @@ export default function App() {
   const [selectedProductForPage, setSelectedProductForPage] = useState<Product | null>(null);
   const [activeCollectionCategory, setActiveCollectionCategory] = useState<string | null>(null);
   const [activeCmsPageSlug, setActiveCmsPageSlug] = useState<string | null>(null);
-  const [collectionsVersion, setCollectionsVersion] = useState<number>(0);
+  const [backendCollections, setBackendCollections] = useState<CollectionItem[]>(() => {
+    try {
+      const savedCols = localStorage.getItem('bx_collections');
+      if (savedCols) {
+        const parsed = JSON.parse(savedCols);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore invalid storage
+    }
+    return [];
+  });
 
-  // Sync collections from backend API on load & listen for collection updates
+  // Sync collections exclusively from backend API on load, focus, visibility, and admin updates
   React.useEffect(() => {
-    const handleCollectionsUpdated = () => setCollectionsVersion((v) => v + 1);
-    window.addEventListener('bx_collections_updated', handleCollectionsUpdated);
+    let active = true;
 
-    fetch('/api/collections')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (Array.isArray(data?.collections) && data.collections.length > 0) {
+    const refreshCollectionsFromBackend = async () => {
+      try {
+        const res = await fetch('/api/collections', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data?.collections)) {
+          setBackendCollections(data.collections);
           try {
             localStorage.setItem('bx_collections', JSON.stringify(data.collections));
-            setCollectionsVersion((v) => v + 1);
           } catch {
-            // ignore
+            // ignore quota errors
           }
         }
-      })
-      .catch(() => {
-        // offline fallback
-      });
+      } catch {
+        // offline fallback retains last cached backendCollections
+      }
+    };
+
+    const handleCollectionsUpdated = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ collections?: CollectionItem[] }>;
+      if (Array.isArray(customEv?.detail?.collections)) {
+        setBackendCollections(customEv.detail.collections);
+      } else {
+        refreshCollectionsFromBackend();
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        refreshCollectionsFromBackend();
+      }
+    };
+
+    refreshCollectionsFromBackend();
+    window.addEventListener('bx_collections_updated', handleCollectionsUpdated);
+    window.addEventListener('focus', refreshCollectionsFromBackend);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
+      active = false;
       window.removeEventListener('bx_collections_updated', handleCollectionsUpdated);
+      window.removeEventListener('focus', refreshCollectionsFromBackend);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, []);
 
+  // Strictly hide draft, archived, or unapproved dropship products from public visitors
+  const publicProducts = useMemo(() => {
+    return products.filter(
+      (p) =>
+        p.status !== 'draft' &&
+        p.status !== 'archived' &&
+        p.dropshipApprovalStatus !== 'draft' &&
+        p.dropshipApprovalStatus !== 'pending_approval'
+    );
+  }, [products]);
+
   const storeCategories = useMemo(() => {
-    const themeItems = theme.categoriesSection?.items || [];
-    try {
-      const savedCols = localStorage.getItem('bx_collections');
-      const collectionsSource = savedCols ? JSON.parse(savedCols) : INITIAL_COLLECTIONS;
-      if (Array.isArray(collectionsSource) && collectionsSource.length > 0) {
-        const colCategories = collectionsSource
-          .filter((col: any) => col.published !== false)
-          .map((col: any) => {
-            const isOldGadgetsImg =
-              col.id === 'col-1' &&
-              typeof col.image === 'string' &&
-              col.image.includes('photo-1505740420928-5e560c06d30e');
-            return {
-              id: col.id.startsWith('cat-') ? col.id : `cat-${col.id}`,
-              name: col.title,
-              banglaName: col.title,
-              slug:
-                col.slug ||
-                col.title
-                  .toLowerCase()
-                  .replace(/[^\w\s-]/g, '')
-                  .replace(/[\s_-]+/g, '-'),
-              iconName: 'Sparkles',
-              image: isOldGadgetsImg
-                ? '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png'
-                : col.image,
-              itemCount: col.productsCount || 0
-            };
-          });
+    const visibleCollections = backendCollections.filter((col) => {
+      if (!col || !col.title) return false;
+      const isPublished = col.published !== false;
+      const isOnlineStoreEnabled = col.channels ? col.channels.onlineStore !== false : true;
+      return isPublished && isOnlineStoreEnabled;
+    });
 
-        return sortCategoriesAlphabetically(
-          deduplicateCategories([...colCategories, ...themeItems])
-        );
-      }
-    } catch {
-      // fallback
-    }
+    const mapped: Category[] = visibleCollections.map((col) => {
+      const slug = col.slug || getCategorySlug(col.title);
+      const matchedProducts = getCollectionProducts(publicProducts, col);
+      const isOldGadgetsImg =
+        col.id === 'col-1' &&
+        typeof col.image === 'string' &&
+        col.image.includes('photo-1505740420928-5e560c06d30e');
 
-    if (themeItems.length > 0) {
-      return sortCategoriesAlphabetically(deduplicateCategories(themeItems));
-    }
-    return sortCategoriesAlphabetically(deduplicateCategories(CATEGORIES));
-  }, [theme.categoriesSection?.items, collectionsVersion]);
+      return {
+        id: col.id.startsWith('cat-') ? col.id : `cat-${col.id}`,
+        name: col.title,
+        banglaName: col.title,
+        slug,
+        description: col.description || '',
+        iconName: 'Sparkles',
+        image: isOldGadgetsImg
+          ? '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png'
+          : col.image || '/favicon.svg',
+        itemCount: matchedProducts.length,
+        published: col.published !== false,
+        conditionField: col.conditionField,
+        conditionOperator: col.conditionOperator,
+        conditionValue: col.conditionValue,
+        productIds: Array.isArray(col.productIds) ? col.productIds : [],
+        excludedProductIds: Array.isArray(col.excludedProductIds) ? col.excludedProductIds : []
+      };
+    });
+
+    return sortCategoriesAlphabetically(deduplicateCategories(mapped));
+  }, [backendCollections, publicProducts]);
 
   const goHomePage = () => {
     setSelectedProductForPage(null);
@@ -1334,17 +1376,6 @@ export default function App() {
     }).catch(() => {});
   };
 
-  // Strictly hide draft, archived, or unapproved dropship products from public visitors
-  const publicProducts = useMemo(() => {
-    return products.filter(
-      (p) =>
-        p.status !== 'draft' &&
-        p.status !== 'archived' &&
-        p.dropshipApprovalStatus !== 'draft' &&
-        p.dropshipApprovalStatus !== 'pending_approval'
-    );
-  }, [products]);
-
   // Filtered & Sorted Products
   const filteredProducts = useMemo(() => {
     return publicProducts
@@ -1363,7 +1394,12 @@ export default function App() {
 
         // Category & Collection filter
         if (selectedCategory !== 'all') {
-          if (!matchesCategory(p, selectedCategory)) return false;
+          const matchedColObj = storeCategories.find(
+            (c) =>
+              c.name.toLowerCase() === selectedCategory.toLowerCase() ||
+              getCategorySlug(c.name) === getCategorySlug(selectedCategory)
+          );
+          if (!matchesCategory(p, selectedCategory, matchedColObj)) return false;
         }
 
         // Tab filter
@@ -1380,7 +1416,7 @@ export default function App() {
         // Default popular: soldCount + rating
         return b.soldCount - a.soldCount;
       });
-  }, [publicProducts, searchQuery, selectedCategory, activeTab, sortBy]);
+  }, [publicProducts, searchQuery, selectedCategory, storeCategories, activeTab, sortBy]);
 
   const scrollToFlashSale = () => {
     const el = document.getElementById('flash-sale-section');
@@ -1736,6 +1772,7 @@ export default function App() {
 
       {/* Rich Footer */}
       <Footer
+        categories={storeCategories}
         onOpenTracking={() => setIsTrackingOpen(true)}
         onSelectCategory={(cat) => openCategoryPage(cat)}
         onOpenAdmin={() => setIsAdminOpen(true)}

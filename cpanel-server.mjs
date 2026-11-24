@@ -6505,7 +6505,8 @@ function createDefaultState() {
     restored_order_stock_ids: [],
     domain_config: createDefaultDomainConfig(),
     seo_marketing: createDefaultSeoMarketingState("https://banglaxpress.store"),
-    cms: createDefaultCmsState()
+    cms: createDefaultCmsState(),
+    custom_products: [...PRODUCTS]
   };
 }
 var inMemoryDbFallback = null;
@@ -6669,14 +6670,14 @@ function readDb() {
         const existing = parsed.supplier_connections?.find((c) => c.supplierId === s.id);
         return existing || base.supplier_connections.find((c) => c.supplierId === s.id);
       }),
-      collections: Array.isArray(parsed.collections) && parsed.collections.length > 0 ? parsed.collections : base.collections,
+      collections: Array.isArray(parsed.collections) ? parsed.collections : base.collections,
       purchase_orders: Array.isArray(parsed.purchase_orders) && parsed.purchase_orders.length > 0 ? parsed.purchase_orders : base.purchase_orders,
       stock_transfers: Array.isArray(parsed.stock_transfers) && parsed.stock_transfers.length > 0 ? parsed.stock_transfers : base.stock_transfers,
       gift_cards: Array.isArray(parsed.gift_cards) && parsed.gift_cards.length > 0 ? parsed.gift_cards : base.gift_cards,
       product_stock_ledger: parsed.product_stock_ledger || base.product_stock_ledger,
       processed_order_stock_ids: Array.isArray(parsed.processed_order_stock_ids) ? parsed.processed_order_stock_ids : [],
       restored_order_stock_ids: Array.isArray(parsed.restored_order_stock_ids) ? parsed.restored_order_stock_ids : [],
-      custom_products: Array.isArray(parsed.custom_products) ? parsed.custom_products : void 0,
+      custom_products: Array.isArray(parsed.custom_products) && parsed.custom_products.length > 0 ? parsed.custom_products : base.custom_products,
       domain_config: (() => {
         const saved = parsed.domain_config;
         if (!saved || !Array.isArray(saved.domains) || saved.domains.length === 0) {
@@ -13921,6 +13922,7 @@ async function startServer() {
   });
   app.get("/api/collections", (_req, res) => {
     const db = readDb();
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     return res.json({ ok: true, success: true, collections: db.collections });
   });
   app.post("/api/collections", (req, res) => {
@@ -14017,9 +14019,9 @@ async function startServer() {
       description: typeof body.description === "string" ? body.description.trim() : existing.description || "",
       productsCount: typeof body.productsCount === "number" && body.productsCount >= 0 ? body.productsCount : productIds.filter((pid) => !excludedProductIds.includes(pid)).length,
       conditions: typeof body.conditions === "string" && body.conditions.trim() ? body.conditions.trim() : existing.conditions,
-      conditionField: body.conditionField !== void 0 ? body.conditionField : existing.conditionField,
-      conditionOperator: body.conditionOperator !== void 0 ? body.conditionOperator : existing.conditionOperator,
-      conditionValue: body.conditionValue !== void 0 ? body.conditionValue : existing.conditionValue,
+      conditionField: body.conditionField === null || body.conditionField === "" ? void 0 : body.conditionField !== void 0 ? String(body.conditionField) : existing.conditionField,
+      conditionOperator: body.conditionOperator === null || body.conditionOperator === "" ? void 0 : body.conditionOperator !== void 0 ? String(body.conditionOperator) : existing.conditionOperator,
+      conditionValue: body.conditionValue === null || body.conditionValue === "" ? void 0 : body.conditionValue !== void 0 ? String(body.conditionValue) : existing.conditionValue,
       productIds,
       excludedProductIds,
       image: typeof body.image === "string" && body.image.trim() ? body.image.trim() : existing.image,
@@ -14396,6 +14398,7 @@ async function startServer() {
   });
   app.get("/api/products", (_req, res) => {
     const db = readDb();
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     return res.json({
       ok: true,
       products: Array.isArray(db.custom_products) ? db.custom_products : null

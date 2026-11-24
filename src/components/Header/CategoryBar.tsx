@@ -68,37 +68,6 @@ function resolveCategoryIcon(name: string, iconName?: string): React.ComponentTy
   return Tag;
 }
 
-const FEATURED_QUICK_CATEGORIES: CarouselCategoryItem[] = [
-  {
-    id: 'quick-smart-watches',
-    value: 'Smart Watches',
-    labelEn: 'Smart Watches',
-    labelBn: 'স্মার্টওয়াচ',
-    iconName: 'Watch'
-  },
-  {
-    id: 'quick-earbuds-audio',
-    value: 'Earbuds & Audio',
-    labelEn: 'Earbuds & Audio',
-    labelBn: 'ইয়ারবাডস ও অডিও',
-    iconName: 'Headphones'
-  },
-  {
-    id: 'quick-caps-collection',
-    value: "Men's Caps & Fashion",
-    labelEn: 'Caps Collection',
-    labelBn: 'ক্যাপ কালেকশন',
-    iconName: 'Shirt'
-  },
-  {
-    id: 'quick-home-kitchen',
-    value: 'Home & Kitchen',
-    labelEn: 'Home Appliances',
-    labelBn: 'হোম এপ্লায়েন্স',
-    iconName: 'Home'
-  }
-];
-
 export const CategoryBar: React.FC<CategoryBarProps> = ({
   categories,
   selectedCategory,
@@ -125,14 +94,14 @@ export const CategoryBar: React.FC<CategoryBarProps> = ({
 
   const t = TRANSLATIONS[lang];
 
-  // Combine featured quick categories + store categories without duplicates
+  // Build carousel exclusively from active backend store categories without duplicates
   const carouselCategories = useMemo<CarouselCategoryItem[]>(() => {
-    const items: CarouselCategoryItem[] = [...FEATURED_QUICK_CATEGORIES];
-    const seen = new Set(items.map((item) => item.value.toLowerCase()));
+    const items: CarouselCategoryItem[] = [];
+    const seen = new Set<string>();
 
     categories.forEach((cat) => {
       const normalized = cat.name.toLowerCase().trim();
-      if (!seen.has(normalized)) {
+      if (normalized && !seen.has(normalized)) {
         seen.add(normalized);
         items.push({
           id: cat.id,
