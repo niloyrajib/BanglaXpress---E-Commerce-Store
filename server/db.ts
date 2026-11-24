@@ -1472,6 +1472,48 @@ export function readDb(): DropshipDatabaseState {
       cmsAddressMigrated = true;
     }
 
+    const defaultHeroBannerByPageKey: Record<string, string> = {
+      'page-1': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      '/about-us': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      'page-2': '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      '/return-policy': '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      'page-3': '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      '/terms': '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      'page-4': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      '/privacy-policy': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      'page-5': '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      '/delivery-guide': '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      'page-contact': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      '/contact-us': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      'page-faq': '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      '/faq': '/assets/aistudio/BanglaXpre_H3_07ff195f.png'
+    };
+    let cmsPageHeroMigrated = false;
+    merged.cms.pages = merged.cms.pages.map((p) => {
+      if (p.featuredImage && p.featuredImage.trim()) return p;
+      const mappedBanner =
+        defaultHeroBannerByPageKey[p.id] ||
+        defaultHeroBannerByPageKey[p.slug] ||
+        '/assets/aistudio/BanglaXpress_H1_d3ff8166.png';
+      cmsPageHeroMigrated = true;
+      return {
+        ...p,
+        featuredImage: mappedBanner,
+        featuredImageAlt: p.featuredImageAlt || p.titleEn || 'BanglaXpress Hero Banner'
+      };
+    });
+
+    const defaultCmsMedia = createDefaultCmsState().mediaAssets;
+    for (const extraBannerId of ['med-h2', 'med-h3']) {
+      if (!merged.cms.mediaAssets.some((m) => m.id === extraBannerId)) {
+        const asset = defaultCmsMedia.find((m) => m.id === extraBannerId);
+        if (asset) {
+          merged.cms.mediaAssets.push(asset);
+          cmsPageHeroMigrated = true;
+        }
+      }
+    }
+
     const needsSeoDomainMigration =
       parsed.seo_marketing?.primarySiteUrl === 'https://banglaxpress.com' ||
       parsed.seo_marketing?.technicalSeo?.primarySiteUrl === 'https://banglaxpress.com';
@@ -1482,6 +1524,7 @@ export function readDb(): DropshipDatabaseState {
       cmsScheduledMutated ||
       cmsNavCleaned ||
       cmsAddressMigrated ||
+      cmsPageHeroMigrated ||
       !parsed.cms
     ) {
       writeDb(merged);

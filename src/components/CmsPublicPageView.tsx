@@ -309,6 +309,17 @@ export const CmsPublicPageView: React.FC<CmsPublicPageViewProps> = ({
   const isFaqPage = page.templateId === 'faq' || page.slug === '/faq';
   const activeFaqs = (support?.faqs || []).filter((f) => f.active);
 
+  const pageHeroBannerUrl =
+    page.featuredImage?.trim() ||
+    cmsPublic?.heroBanners?.find((b) => b.active && b.placement === 'homepage')?.desktopImageUrl ||
+    '/assets/aistudio/BanglaXpress_H1_d3ff8166.png';
+  const isH1HeroBanner =
+    pageHeroBannerUrl.includes('BanglaXpress_H1') ||
+    pageHeroBannerUrl.includes('banglaxpress.store__FB_Cover');
+  const isLightCreamHeroBanner =
+    pageHeroBannerUrl.includes('BanglaXpress_H2') ||
+    pageHeroBannerUrl.includes('BanglaXpre_H3');
+
   return (
     <main className="flex-1 bg-gray-50/70 py-8 sm:py-12">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
@@ -336,12 +347,20 @@ export const CmsPublicPageView: React.FC<CmsPublicPageViewProps> = ({
 
         {/* Main Article Card */}
         <article className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
-          {page.featuredImage && (
-            <div className="h-48 sm:h-72 w-full overflow-hidden bg-slate-900 relative">
+          {pageHeroBannerUrl && (
+            <div
+              className={`w-full aspect-[1672/941] overflow-hidden relative border-b border-gray-100 ${
+                isH1HeroBanner
+                  ? 'bg-gradient-to-b from-white from-82% to-[#075e36] to-85%'
+                  : isLightCreamHeroBanner
+                  ? 'bg-[#fbfbf9]'
+                  : 'bg-slate-50'
+              }`}
+            >
               <img
-                src={page.featuredImage}
+                src={pageHeroBannerUrl}
                 alt={page.featuredImageAlt || displayTitle}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain object-center"
               />
             </div>
           )}

@@ -36,10 +36,14 @@ import { Product, ThemeConfig } from '../types';
 import { STORE_SETTINGS } from '../data/mockData';
 import { TRANSLATIONS, getProductTitle, getProductDescription } from '../utils/translations';
 import { getColorHex, isLightColor } from '../utils/colorUtils';
-import { generateProductUrl } from '../utils/productUrl';
 import { normalizeDescriptionToHtml } from '../utils/richText';
 import { applyProductSEOMetaTags } from '../utils/seoHelper';
 import { calculateItemBulkPricing, normalizeBulkTiers } from '../utils/bulkPricing';
+import {
+  ProductSocialShare,
+  resolveCanonicalProductUrl,
+  copyTextToClipboard
+} from './ProductSocialShare';
 
 interface ProductDetailPageProps {
   product: Product;
@@ -301,10 +305,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const currentStock = activeVariant?.inventory ?? product.stockCount;
   const currentSku = activeVariant?.sku || product.sku;
 
-  const canonicalProductUrl =
-    product.url && !product.url.includes('#')
-      ? product.url
-      : generateProductUrl(product.category, product.slug || product.name);
+  const canonicalProductUrl = resolveCanonicalProductUrl(product);
 
   // Dynamic Specifications merged with Category Metafields and Product Metafield Specification
   const mergedSpecs = useMemo(() => {
@@ -349,9 +350,31 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     return specs;
   }, [product.specifications, product.categoryMetafields, product.productMetafields]);
 
-  const handleShare = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(canonicalProductUrl);
+  const handleShare = async () => {
+    const isMobileDevice =
+      typeof window !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      ((window.matchMedia?.('(pointer: coarse)')?.matches ?? false) ||
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+          navigator.userAgent || ''
+        ));
+
+    if (isMobileDevice && navigator.share) {
+      try {
+        await navigator.share({
+          title: getProductTitle(product, lang),
+          text: `${getProductTitle(product, lang)} — ৳${currentPrice.toLocaleString('en-US')}`,
+          url: canonicalProductUrl
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+
+    const ok = await copyTextToClipboard(canonicalProductUrl);
+    if (ok) {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
     }
@@ -478,10 +501,18 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <button
               onClick={handleShare}
               className="p-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="লিংক শেয়ার করুন"
+              title={lang === 'en' ? 'Share product link' : 'লিংক শেয়ার করুন'}
             >
               <Share2 className="w-4 h-4 text-gray-600" />
-              <span className="hidden sm:inline">{copiedLink ? 'কপি হয়েছে!' : 'শেয়ার'}</span>
+              <span className="hidden sm:inline">
+                {copiedLink
+                  ? lang === 'en'
+                    ? 'Copied!'
+                    : 'কপি হয়েছে!'
+                  : lang === 'en'
+                  ? 'Share'
+                  : 'শেয়ার'}
+              </span>
             </button>
           </div>
 
@@ -1233,6 +1264,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   <span>{lang === 'en' ? '+ Compare with Other Products' : '+ অন্য পণ্যের সাথে স্পেসিফিকেশন তুলনা করুন'}</span>
                 </button>
               )}
+
+              {/* Product Social Sharing */}
+              <ProductSocialShare
+                product={product}
+                currentPrice={currentPrice}
+                lang={lang}
+              />
 
               {/* Product Inspection Reassurance */}
               <div className="flex items-center justify-center gap-2 py-0.5 text-xs text-gray-700 font-medium">

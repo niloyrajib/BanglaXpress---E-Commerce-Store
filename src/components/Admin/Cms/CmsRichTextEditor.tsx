@@ -759,11 +759,11 @@ export const CmsRichTextEditor: React.FC<CmsRichTextEditorProps> = ({
                 </span>
               </div>
               {featuredImage && (
-                <div className="h-52 w-full bg-slate-100 overflow-hidden">
+                <div className="w-full aspect-[1672/941] bg-slate-50 overflow-hidden border-b border-slate-100">
                   <img
                     src={featuredImage}
                     alt={featuredImageAlt || previewTitle}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain object-center"
                   />
                 </div>
               )}
