@@ -1,4 +1,4 @@
-# BanglaXpress - cPanel / Apache hosting config
+# BanglaXpress - cPanel / LiteSpeed hosting config
 Options -MultiViews
 DirectoryIndex index.html
 
@@ -6,16 +6,20 @@ DirectoryIndex index.html
   RewriteEngine On
   RewriteBase /
 
-  # Allow Let's Encrypt / AutoSSL HTTP validation
-  RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+  # Let's Encrypt / AutoSSL validation - never redirect or proxy
+  RewriteRule ^.well-known/acme-challenge/ - [L]
 
-  # Force HTTPS
+  # Force HTTPS (only when the origin really is HTTP)
   RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
+  # Backend API -> local Node.js server (port 3100)
+  RewriteRule ^api$ http://127.0.0.1:3100/api [P,L,QSA,E=no-gzip:1]
+  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/$1 [P,L,QSA,E=no-gzip:1]
+
   # SPA routing
-  RewriteRule ^index\.html$ - [L]
+  RewriteRule ^index.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_FILENAME} !-l
@@ -27,3 +31,11 @@ DirectoryIndex index.html
   Header always set X-Frame-Options "SAMEORIGIN"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
+
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+PassengerAppRoot "/home/kashmirp/banglaxpress.store"
+PassengerBaseURI "/"
+PassengerNodejs "/home/kashmirp/nodevenv/banglaxpress.store/24/bin/node"
+PassengerAppType node
+PassengerStartupFile app.cjs
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
