@@ -256,6 +256,11 @@ export interface Order {
   vendor?: string;
   customerEmail?: string;
   customerId?: string;
+  customerType?: 'registered' | 'guest';
+  registeredCustomerName?: string;
+  registeredCustomerEmail?: string;
+  registeredCustomerMobile?: string;
+  clientRequestId?: string;
   archived?: boolean;
   fulfillmentId?: string; // e.g. #1005-F1
   confirmationCode?: string; // e.g. #PJP0FA5N7

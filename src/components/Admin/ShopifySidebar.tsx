@@ -29,7 +29,8 @@ import {
   Truck,
   ShieldCheck,
   LogOut,
-  TrendingUp
+  TrendingUp,
+  Users
 } from 'lucide-react';
 
 export type ShopifyNavTab =
@@ -43,7 +44,14 @@ export type ShopifyNavTab =
   | 'purchase_orders'
   | 'transfers'
   | 'gift_cards'
+  | 'customer_dashboard'
   | 'customers'
+  | 'customers_verified'
+  | 'customers_unverified'
+  | 'customers_active'
+  | 'customers_suspended'
+  | 'customer_activity'
+  | 'customer_reports'
   | 'customer_messages'
   | 'growth'
   | 'discounts'
@@ -120,6 +128,7 @@ export const ShopifySidebar: React.FC<ShopifySidebarProps> = ({
   const [ordersGroupOpen, setOrdersGroupOpen] = useState(true);
   const [dropshipGroupOpen, setDropshipGroupOpen] = useState(true);
   const [seoMarketingGroupOpen, setSeoMarketingGroupOpen] = useState(true);
+  const [customerMgmtGroupOpen, setCustomerMgmtGroupOpen] = useState(true);
   const handleNavClick = (tab: ShopifyNavTab) => {
     onSelectTab(tab);
     if (onCloseMobile) onCloseMobile();
@@ -465,14 +474,86 @@ export const ShopifySidebar: React.FC<ShopifySidebarProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleNavClick('customers')}
-            className={navItemClass('customers')}
-          >
-            <User className="w-4 h-4 text-[#5c5f62]" />
-            <span className="truncate">Customers</span>
-          </button>
+          {/* DEDICATED CUSTOMER MANAGEMENT GROUP (8 SUBMENUS MATCHING ADMIN PANEL REFERENCE) */}
+          <div className="space-y-0.5 pt-1">
+            {(() => {
+              const isCustomerTabActive =
+                activeTab === 'customer_dashboard' ||
+                activeTab === 'customers' ||
+                activeTab === 'customers_verified' ||
+                activeTab === 'customers_unverified' ||
+                activeTab === 'customers_active' ||
+                activeTab === 'customers_suspended' ||
+                activeTab === 'customer_activity' ||
+                activeTab === 'customer_reports';
+
+              return (
+                <>
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => handleNavClick('customer_dashboard')}
+                      className={`flex-1 flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-colors select-none text-left ${
+                        isCustomerTabActive
+                          ? 'bg-[#006B3C] text-white font-bold shadow-xs'
+                          : 'text-[#202223] hover:bg-[#e4e5e7] font-semibold'
+                      }`}
+                    >
+                      <Users
+                        className={`w-4 h-4 shrink-0 ${
+                          isCustomerTabActive ? 'text-white' : 'text-[#006B3C]'
+                        }`}
+                      />
+                      <span className="flex-1 truncate">Customer Management</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomerMgmtGroupOpen(!customerMgmtGroupOpen)}
+                      className="p-1 hover:bg-[#e4e5e7] rounded text-gray-500 transition-colors ml-0.5"
+                      title="Toggle Customer Management submenus"
+                    >
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                          customerMgmtGroupOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {customerMgmtGroupOpen && (
+                    <div className="pl-2 space-y-0.5 border-l border-gray-300 ml-3.5 my-1">
+                      {(
+                        [
+                          { id: 'customer_dashboard', label: 'Customer Dashboard' },
+                          { id: 'customers', label: 'All Customers' },
+                          { id: 'customers_verified', label: 'Verified Customers' },
+                          { id: 'customers_unverified', label: 'Unverified Customers' },
+                          { id: 'customers_active', label: 'Active Customers' },
+                          { id: 'customers_suspended', label: 'Suspended Customers' },
+                          { id: 'customer_activity', label: 'Customer Activity' },
+                          { id: 'customer_reports', label: 'Customer Reports' }
+                        ] as Array<{ id: ShopifyNavTab; label: string }>
+                      ).map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => handleNavClick(sub.id)}
+                          className={subNavItemClass(sub.id)}
+                        >
+                          <CornerDownRight
+                            className={`w-3 h-3 shrink-0 ${
+                              activeTab === sub.id ? 'text-[#006B3C]' : 'text-transparent'
+                            }`}
+                          />
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
 
           <button
             type="button"

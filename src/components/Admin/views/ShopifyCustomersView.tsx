@@ -39,7 +39,7 @@ export const ShopifyCustomersView: React.FC<ShopifyCustomersViewProps> = ({ orde
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
   const [newCustomerCity, setNewCustomerCity] = useState('Dhaka');
 
-  // Derive unique customers from actual orders + realistic Bangladeshi client records
+  // Derive unique customers strictly from real order records (zero hardcoded/demo profiles)
   const customers = useMemo<CustomerRecord[]>(() => {
     const map = new Map<string, CustomerRecord>();
 
@@ -51,70 +51,16 @@ export const ShopifyCustomersView: React.FC<ShopifyCustomersViewProps> = ({ orde
         existing.totalSpent += o.total;
       } else {
         map.set(key, {
-          id: `cust-${Math.random().toString(36).substring(2, 8)}`,
+          id: o.customerId || o.id,
           name: o.customerName,
-          email: `${o.customerName.toLowerCase().replace(/[^a-z0-9]/g, '')}@gmail.com`,
+          email: o.customerEmail || '—',
           phone: o.phone,
-          city: o.city || 'Dhaka',
+          city: o.district || o.city || 'Dhaka',
           ordersCount: 1,
           totalSpent: o.total,
           lastOrderDate: o.createdAt,
           tag: o.total > 4000 ? 'VIP' : 'Regular'
         });
-      }
-    });
-
-    // Add supplementary Bangladeshi customer profiles if list is small
-    const sampleProfiles: CustomerRecord[] = [
-      {
-        id: 'cust-101',
-        name: 'তানভীর আহমেদ (Tanvir Ahmed)',
-        email: 'tanvir.ahmed.bd@gmail.com',
-        phone: '01712-345678',
-        city: 'Dhanmondi, Dhaka',
-        ordersCount: 5,
-        totalSpent: 12450,
-        lastOrderDate: '2026-03-12',
-        tag: 'VIP'
-      },
-      {
-        id: 'cust-102',
-        name: 'নুসরাত জাহান (Nusrat Jahan)',
-        email: 'nusrat.jahan92@yahoo.com',
-        phone: '01823-456789',
-        city: 'GEC Circle, Chittagong',
-        ordersCount: 3,
-        totalSpent: 6790,
-        lastOrderDate: '2026-03-10',
-        tag: 'Repeat'
-      },
-      {
-        id: 'cust-103',
-        name: 'সাকিব আল হাসান (Sakib Al Hasan)',
-        email: 'sakib.h@outlook.com',
-        phone: '01911-987654',
-        city: 'Uttara, Dhaka',
-        ordersCount: 1,
-        totalSpent: 1450,
-        lastOrderDate: '2026-03-13',
-        tag: 'New'
-      },
-      {
-        id: 'cust-104',
-        name: 'মাহমুদুল হক (Mahmudul Huq)',
-        email: 'mahmud.tech@gmail.com',
-        phone: '01670-112233',
-        city: 'Zindabazar, Sylhet',
-        ordersCount: 4,
-        totalSpent: 8900,
-        lastOrderDate: '2026-03-09',
-        tag: 'VIP'
-      }
-    ];
-
-    sampleProfiles.forEach((p) => {
-      if (!map.has(p.phone)) {
-        map.set(p.phone, p);
       }
     });
 

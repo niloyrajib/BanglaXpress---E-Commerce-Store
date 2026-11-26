@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import fs from 'fs';
-import type { DropshipPlatform, HostingProviderType, Order, Product, StoreDomainRecord } from './src/types.ts';
+import type { Coupon, DropshipPlatform, HostingProviderType, Order, Product, StoreDomainRecord } from './src/types.ts';
 import type {
   AdminRole,
   ImportedProductRecord,
@@ -51,6 +51,7 @@ import {
 } from './server/domainService.ts';
 import { registerSeoMarketingRoutes } from './server/seoMarketingRoutes.ts';
 import { registerCmsRoutes } from './server/cmsRoutes.ts';
+import { registerCustomerRoutes } from './server/customerRoutes.ts';
 import { startContactEmailQueueLoop } from './server/contactEmailService.ts';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -2469,8 +2470,35 @@ async function startServer() {
       list.unshift(product);
     }
     db.custom_products = list;
+    if (typeof product.stockCount === 'number' && Number.isFinite(product.stockCount)) {
+      db.product_stock_ledger[product.id] = Math.max(0, Math.floor(product.stockCount));
+    }
     writeDb(db);
     return res.json({ ok: true, product });
+  });
+
+  app.get('/api/coupons', (_req, res) => {
+    const db = readDb();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      coupons: Array.isArray(db.custom_coupons) ? db.custom_coupons : null
+    });
+  });
+
+  app.post('/api/coupons/sync', (req, res) => {
+    const incoming = req.body?.coupons;
+    if (!Array.isArray(incoming)) {
+      return res.status(400).json({ ok: false, error: 'coupons array is required.' });
+    }
+    const db = readDb();
+    db.custom_coupons = incoming as Coupon[];
+    writeDb(db);
+    return res.json({
+      ok: true,
+      count: db.custom_coupons.length,
+      coupons: db.custom_coupons
+    });
   });
 
   app.delete('/api/products/reset', (_req, res) => {
@@ -3123,7 +3151,9 @@ async function startServer() {
         importedProductsCount: db.imported_products.length,
         supplierOrdersCount: db.supplier_orders.length,
         exchangeRatesCount: db.exchange_rates.length,
-        pricingRulesCount: db.pricing_rules.length
+        pricingRulesCount: db.pricing_rules.length,
+        customersCount: db.customers.length,
+        storeOrdersCount: db.store_orders.length
       }
     });
   });
@@ -3133,6 +3163,9 @@ async function startServer() {
 
   // 16c. Complete Content & Media Management System (CMS) Routes
   registerCmsRoutes(app, getRequestActor);
+
+  // 16d. Customer Authentication, Portal & Admin Customer Management Routes
+  registerCustomerRoutes(app, getRequestActor);
 
   // 17. Vite dev middleware or static dist fallback
   if (process.env.NODE_ENV !== 'production') {

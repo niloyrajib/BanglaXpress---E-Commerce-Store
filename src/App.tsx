@@ -17,6 +17,7 @@ import { WishlistDrawer } from './components/WishlistDrawer';
 import { FastCheckoutModal } from './components/FastCheckoutModal';
 import { OrderConfirmationModal } from './components/OrderConfirmationModal';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
+import { CustomerAccountModal } from './components/CustomerAccountModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { CustomerReviews } from './components/CustomerReviews';
 import { Footer } from './components/Footer';
@@ -63,6 +64,18 @@ import {
   trackMetaEcommerceEvent,
   type PublicSeoPixelConfig
 } from './utils/metaPixelTracker';
+import type { CustomerPortalSnapshot } from './types/customer';
+import {
+  fetchAdminStoreOrders,
+  fetchCustomerPortalSnapshot,
+  fetchStoreCoupons,
+  persistStoreOrder,
+  restoreCustomerSession,
+  setCustomerInMemoryToken,
+  syncAdminOrderStatus,
+  syncStoreCoupons,
+  toggleCustomerWishlist
+} from './utils/customerApi';
 
 function deduplicateCategories(items: Category[]): Category[] {
   const seenIds = new Set<string>();
@@ -339,6 +352,57 @@ export default function App() {
     return INITIAL_ORDERS;
   });
 
+  // Customer Portal session & URL email-verify/password-reset token state (HttpOnly cookie + in-memory token; never localStorage)
+  const [customerSnapshot, setCustomerSnapshot] = useState<CustomerPortalSnapshot | null>(null);
+  const [urlVerifyToken, setUrlVerifyToken] = useState<string | null>(null);
+  const [urlResetToken, setUrlResetToken] = useState<string | null>(null);
+  const prevCustomerIdRef = React.useRef<string | null>(null);
+
+  // Restore customer session, detect ?verify_token / ?reset_token, and hydrate store orders from backend DB
+  React.useEffect(() => {
+    let cancelled = false;
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const vTok = params.get('verify_token');
+      const rTok = params.get('reset_token');
+      if (vTok) {
+        setUrlVerifyToken(vTok);
+        setIsCustomerAccountOpen(true);
+      } else if (rTok) {
+        setUrlResetToken(rTok);
+        setIsCustomerAccountOpen(true);
+      }
+    } catch {
+      // ignore URL parse error
+    }
+
+    restoreCustomerSession()
+      .then((res) => {
+        if (!cancelled && res.authenticated && res.snapshot) {
+          setCustomerSnapshot(res.snapshot);
+        }
+      })
+      .catch(() => {});
+
+    fetchStoreCoupons()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.coupons) && res.coupons.length > 0) {
+          setCoupons(res.coupons);
+          try {
+            localStorage.setItem('bx_active_coupons', JSON.stringify(res.coupons));
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Persist orders changes to localStorage & listen for cross-tab order updates
   React.useEffect(() => {
     try {
@@ -412,14 +476,38 @@ export default function App() {
     return [];
   });
 
-  // Save wishlist changes to localStorage
+  // Save wishlist changes to localStorage (guest mode only; signed-in wishlists sync via DB)
   React.useEffect(() => {
+    if (customerSnapshot?.customer) return;
     try {
       localStorage.setItem('bx_wishlist', JSON.stringify(wishlist));
     } catch (e) {
       console.error(e);
     }
-  }, [wishlist]);
+  }, [wishlist, customerSnapshot]);
+
+  // Synchronize storefront wishlist & customer order history with authenticated snapshot and clear on logout
+  React.useEffect(() => {
+    const nextCustomerId = customerSnapshot?.customer?.id || null;
+    if (nextCustomerId) {
+      const ids = new Set(customerSnapshot?.wishlistProductIds || []);
+      setWishlist(products.filter((p) => ids.has(p.id)));
+      if (Array.isArray(customerSnapshot?.orders) && customerSnapshot.orders.length > 0) {
+        setOrders((prev) => {
+          const serverMap = new Map(customerSnapshot.orders.map((o) => [o.id, o]));
+          return [...customerSnapshot.orders, ...prev.filter((o) => !serverMap.has(o.id))];
+        });
+      }
+    } else if (prevCustomerIdRef.current !== null && !nextCustomerId) {
+      setWishlist([]);
+      try {
+        localStorage.removeItem('bx_wishlist');
+      } catch {
+        // ignore
+      }
+    }
+    prevCustomerIdRef.current = nextCustomerId;
+  }, [customerSnapshot, products]);
 
   // Shared Wishlist detection from URL
   const [sharedWishlistNotification, setSharedWishlistNotification] = useState<{
@@ -476,6 +564,7 @@ export default function App() {
       } catch (e) {
         console.error(e);
       }
+      syncStoreCoupons(updated).catch(() => {});
       return updated;
     });
   };
@@ -488,6 +577,7 @@ export default function App() {
       } catch (e) {
         console.error(e);
       }
+      syncStoreCoupons(updated).catch(() => {});
       return updated;
     });
   };
@@ -500,6 +590,7 @@ export default function App() {
       } catch (e) {
         console.error(e);
       }
+      syncStoreCoupons(updated).catch(() => {});
       return updated;
     });
     if (appliedCoupon?.code === code) {
@@ -943,6 +1034,7 @@ export default function App() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [resumeCheckoutAfterLogin, setResumeCheckoutAfterLogin] = useState(false);
   const [directCheckoutProduct, setDirectCheckoutProduct] = useState<{
     product: Product;
     quantity: number;
@@ -951,9 +1043,29 @@ export default function App() {
   } | null>(null);
   const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null);
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
+  const [isCustomerAccountOpen, setIsCustomerAccountOpen] = useState(false);
   const [trackingOrderId, setTrackingOrderId] = useState<string>('');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+
+  // Hydrate all backend store orders when Shop Admin Panel opens
+  React.useEffect(() => {
+    if (!isAdminOpen) return;
+    let cancelled = false;
+    fetchAdminStoreOrders()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.orders)) {
+          setOrders((prev) => {
+            const serverMap = new Map(res.orders.map((o) => [o.id, o]));
+            return [...res.orders, ...prev.filter((o) => !serverMap.has(o.id))];
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminOpen]);
   const [compareProducts, setCompareProducts] = useState<Product[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [compareToast, setCompareToast] = useState<string | null>(null);
@@ -1099,7 +1211,7 @@ export default function App() {
     setIsCheckoutOpen(true);
   };
 
-  // Wishlist toggle
+  // Wishlist toggle (syncs with customer backend when signed in)
   const handleToggleWishlist = (product: Product) => {
     setWishlist((prev) => {
       const exists = prev.some((p) => p.id === product.id);
@@ -1109,12 +1221,24 @@ export default function App() {
         return [...prev, product];
       }
     });
+    if (customerSnapshot?.customer) {
+      toggleCustomerWishlist(product.id)
+        .then((res) => {
+          if (res?.snapshot) {
+            setCustomerSnapshot(res.snapshot);
+          }
+        })
+        .catch(() => {});
+    }
   };
 
-  // Order placed handler (also deducts product inventory & syncs to backend ledger)
-  const handleOrderCompleted = (newOrder: Order) => {
+  // Order placed handler (validates on backend first, then updates inventory, notifications & customer portal)
+  const handleOrderCompleted = async (newOrder: Order): Promise<Order> => {
+    const res = await persistStoreOrder(newOrder);
+    const confirmedOrder: Order = res.order || newOrder;
+
     setOrders((prev) => {
-      const updated = [newOrder, ...prev.filter((o) => o.id !== newOrder.id)];
+      const updated = [confirmedOrder, ...prev.filter((o) => o.id !== confirmedOrder.id)];
       try {
         localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(updated));
       } catch (e) {
@@ -1123,67 +1247,65 @@ export default function App() {
       return updated;
     });
 
-    // Deduct stockCount for each item in the placed order
-    setProducts((prev) => {
-      const updatedProducts = prev.map((prod) => {
-        const orderedQty = newOrder.items
-          .filter((it) => it.productId === prod.id)
-          .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-        if (orderedQty <= 0) return prod;
-        const nextStock = Math.max(0, (prod.stockCount ?? 25) - orderedQty);
-        return {
-          ...prod,
-          stockCount: nextStock,
-          inStock: nextStock > 0,
-          soldCount: (prod.soldCount || 0) + orderedQty
-        };
+    if (customerSnapshot?.customer) {
+      fetchCustomerPortalSnapshot()
+        .then((snapRes) => {
+          if (snapRes?.snapshot) setCustomerSnapshot(snapRes.snapshot);
+        })
+        .catch(() => {});
+    }
+
+    // Sync local product stockCount with server-validated deduction (unless deduplicated retry)
+    if (!res.deduplicated) {
+      setProducts((prev) => {
+        const updatedProducts = prev.map((prod) => {
+          const orderedQty = confirmedOrder.items
+            .filter((it) => it.productId === prod.id)
+            .reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+          if (orderedQty <= 0) return prod;
+          const nextStock = Math.max(0, (prod.stockCount ?? 25) - orderedQty);
+          return {
+            ...prod,
+            stockCount: nextStock,
+            inStock: nextStock > 0,
+            soldCount: (prod.soldCount || 0) + orderedQty
+          };
+        });
+        try {
+          localStorage.setItem('bx_custom_products', JSON.stringify(updatedProducts));
+        } catch {
+          // ignore
+        }
+        return updatedProducts;
       });
-      try {
-        localStorage.setItem('bx_custom_products', JSON.stringify(updatedProducts));
-      } catch {
-        // ignore
-      }
-      return updatedProducts;
-    });
+    }
 
-    fetch('/api/admin/inventory/order-sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        orderId: newOrder.id,
-        action: 'deduct',
-        items: newOrder.items.map((it) => ({
-          productId: it.productId,
-          quantity: it.quantity
-        }))
-      })
-    }).catch(() => {});
-
-    recordNewOrderNotification(newOrder);
+    recordNewOrderNotification(confirmedOrder);
     trackMetaEcommerceEvent('Purchase', {
-      orderId: newOrder.id,
-      valueBDT: newOrder.total,
+      orderId: confirmedOrder.id,
+      valueBDT: confirmedOrder.total,
       currency: 'BDT',
-      contentIds: newOrder.items.map((it) => it.productId),
-      numItems: newOrder.items.reduce((sum, it) => sum + it.quantity, 0),
+      contentIds: confirmedOrder.items.map((it) => it.productId),
+      numItems: confirmedOrder.items.reduce((sum, it) => sum + it.quantity, 0),
       userData: {
-        email: newOrder.customerEmail,
-        phone: newOrder.phone,
-        firstName: newOrder.customerName?.split(' ')[0],
-        city: newOrder.district,
+        email: confirmedOrder.customerEmail,
+        phone: confirmedOrder.phone,
+        firstName: confirmedOrder.customerName?.split(' ')[0],
+        city: confirmedOrder.district,
         country: 'bd'
       }
     });
-    setLastPlacedOrder(newOrder);
+    setLastPlacedOrder(confirmedOrder);
     // Clear cart if ordered via cart
     if (!directCheckoutProduct) {
       setCart([]);
       setAppliedCoupon(null);
     }
     setDirectCheckoutProduct(null);
+    return confirmedOrder;
   };
 
-  // Admin order status update (restores stock on cancellation, re-deducts if un-cancelled)
+  // Admin order status update (restores stock on cancellation, re-deducts if un-cancelled, syncs backend DB)
   const handleUpdateOrderStatus = (orderId: string, newStatus: OrderStatus) => {
     const existingOrder = orders.find((o) => o.id === orderId);
     const wasCancelled = existingOrder?.status === 'cancelled';
@@ -1207,6 +1329,18 @@ export default function App() {
         return ord;
       })
     );
+
+    syncAdminOrderStatus(orderId, newStatus)
+      .then(() => {
+        if (customerSnapshot?.customer) {
+          fetchCustomerPortalSnapshot()
+            .then((snapRes) => {
+              if (snapRes?.snapshot) setCustomerSnapshot(snapRes.snapshot);
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
 
     if (existingOrder && !wasCancelled && isNowCancelled) {
       // Restore stock on cancellation
@@ -1562,6 +1696,7 @@ export default function App() {
       <TopBar
         onOpenTracking={() => setIsTrackingOpen(true)}
         onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenCustomerAccount={() => setIsCustomerAccountOpen(true)}
         lang={lang}
         setLang={handleSetLang}
         announcementConfig={theme.announcementBar}
@@ -1570,6 +1705,7 @@ export default function App() {
           cmsPublic?.promotions?.find((p) => p.active && p.sectionType === 'announcement_bar') || null
         }
         onOpenThemeCustomizer={() => setIsAdminOpen(true)}
+        customerName={customerSnapshot?.customer?.fullName || null}
       />
 
       {/* Main Navbar */}
@@ -1823,7 +1959,14 @@ export default function App() {
         isOpen={isWishlistOpen}
         onClose={() => setIsWishlistOpen(false)}
         wishlist={wishlist}
-        onRemoveFromWishlist={(id) => setWishlist((prev) => prev.filter((p) => p.id !== id))}
+        onRemoveFromWishlist={(id) => {
+          const matched = wishlist.find((p) => p.id === id);
+          if (matched) {
+            handleToggleWishlist(matched);
+          } else {
+            setWishlist((prev) => prev.filter((p) => p.id !== id));
+          }
+        }}
         onAddToCart={(p) => handleAddToCart(p)}
         onFastBuyNow={(p) => handleFastBuyNow(p)}
         onAddAllToCart={(productsToAdd) => {
@@ -1843,6 +1986,17 @@ export default function App() {
         appliedCoupon={appliedCoupon}
         coupons={coupons}
         lang={lang}
+        customerSnapshot={customerSnapshot}
+        onRequestLogin={() => {
+          setResumeCheckoutAfterLogin(true);
+          setIsCheckoutOpen(false);
+          setIsCustomerAccountOpen(true);
+        }}
+        onSavedAddressCreated={(updatedSnap) => setCustomerSnapshot(updatedSnap)}
+        onSessionExpired={() => {
+          setCustomerInMemoryToken(null);
+          setCustomerSnapshot(null);
+        }}
         onOrderCompleted={handleOrderCompleted}
       />
 
@@ -1867,6 +2021,51 @@ export default function App() {
         orders={orders}
         initialOrderId={trackingOrderId}
         lang={lang}
+      />
+
+      {/* Customer Account & Login Modal */}
+      <CustomerAccountModal
+        isOpen={isCustomerAccountOpen}
+        onClose={() => {
+          setIsCustomerAccountOpen(false);
+          if (resumeCheckoutAfterLogin) {
+            setResumeCheckoutAfterLogin(false);
+            setIsCheckoutOpen(true);
+          }
+        }}
+        lang={lang}
+        snapshot={customerSnapshot}
+        onSnapshotChange={(nextSnap) => {
+          setCustomerSnapshot(nextSnap);
+          if (resumeCheckoutAfterLogin && nextSnap?.customer) {
+            setResumeCheckoutAfterLogin(false);
+            setIsCustomerAccountOpen(false);
+            setIsCheckoutOpen(true);
+          }
+        }}
+        allProducts={publicProducts}
+        onSelectProduct={(p) => openProductPage(p)}
+        onToggleWishlist={(p) => handleToggleWishlist(p)}
+        onAddToCart={(p) => handleAddToCart(p, 1)}
+        initialVerifyToken={urlVerifyToken}
+        initialResetToken={urlResetToken}
+        onClearUrlTokens={() => {
+          setUrlVerifyToken(null);
+          setUrlResetToken(null);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('verify_token');
+            url.searchParams.delete('reset_token');
+            window.history.replaceState(null, '', url.pathname + url.search);
+          } catch {
+            // ignore
+          }
+        }}
+        onOrderCancelled={(cancelledOrder) => {
+          setOrders((prev) =>
+            prev.map((o) => (o.id === cancelledOrder.id ? cancelledOrder : o))
+          );
+        }}
       />
 
       {/* Shopify Merchant & Fulfillment Admin Panel Modal */}
@@ -1903,6 +2102,8 @@ export default function App() {
         onSelectCategory={(cat) => openCategoryPage(cat)}
         onOpenTracking={() => setIsTrackingOpen(true)}
         onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenCustomerAccount={() => setIsCustomerAccountOpen(true)}
+        customerName={customerSnapshot?.customer?.fullName || null}
         onScrollToFlash={() => {
           goHomePage();
           setTimeout(() => scrollToFlashSale(), 80);

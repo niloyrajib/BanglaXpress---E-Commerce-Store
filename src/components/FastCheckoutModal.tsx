@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, ShieldCheck, Truck, CheckCircle, CreditCard, Banknote, AlertCircle, Phone, MapPin, User, FileText, Check, ArrowLeft, Info, Store, Tag, Mail, Layers } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { CartItem, Coupon, Order, PaymentMethod, CustomPaymentGateway, VendorPaymentConfig } from '../types';
@@ -18,6 +18,14 @@ import {
 } from '../utils/appIntegrations';
 import { TRANSLATIONS, getProductTitle } from '../utils/translations';
 import { calculateCartBulkPricing } from '../utils/bulkPricing';
+import {
+  detectDistrictAndZone,
+  isValidBD11DigitMobile,
+  normalizeBDPhoneTo11Digit,
+  validateDeliveryZoneConsistency
+} from '../utils/deliveryZone';
+import { addCustomerAddress } from '../utils/customerApi';
+import type { CustomerAddress, CustomerPortalSnapshot, CustomerPublicProfile } from '../types/customer';
 
 interface FastCheckoutModalProps {
   isOpen: boolean;
@@ -32,7 +40,11 @@ interface FastCheckoutModalProps {
   appliedCoupon: Coupon | null;
   coupons?: Coupon[];
   lang?: 'en' | 'bn';
-  onOrderCompleted: (order: Order) => void;
+  customerSnapshot?: CustomerPortalSnapshot | null;
+  onRequestLogin?: () => void;
+  onSavedAddressCreated?: (snapshot: CustomerPortalSnapshot) => void;
+  onSessionExpired?: () => void;
+  onOrderCompleted: (order: Order) => Promise<Order | void> | void;
 }
 
 export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
@@ -43,10 +55,12 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
   appliedCoupon: initialCoupon,
   coupons = VALID_COUPONS,
   lang = 'bn',
+  customerSnapshot,
+  onRequestLogin,
+  onSavedAddressCreated,
+  onSessionExpired,
   onOrderCompleted
 }) => {
-  if (!isOpen) return null;
-
   const t = TRANSLATIONS[lang];
 
   // Coupon state in checkout
@@ -129,8 +143,104 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Authenticated address book & duplicate-submission controls
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('new');
+  const [showAddressSelector, setShowAddressSelector] = useState(false);
+  const [saveNewAddress, setSaveNewAddress] = useState(false);
+  const [clientRequestId, setClientRequestId] = useState<string>(() =>
+    `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
+  const prevCustomerIdRef = useRef<string | null>(null);
+  const hydratedForOpenRef = useRef<boolean>(false);
+  const submitLockRef = useRef<boolean>(false);
+
+  const savedAddresses = customerSnapshot?.addresses || [];
+
+  const applySavedAddressToForm = (
+    addr: CustomerAddress,
+    cust: CustomerPublicProfile
+  ) => {
+    setSelectedAddressId(addr.id);
+    setCustomerName(addr.fullName || cust.fullName || '');
+    setCustomerEmail(cust.email || '');
+    setPhone(normalizeBDPhoneTo11Digit(addr.phone || cust.mobileLocal || cust.mobile || ''));
+    setAddress(addr.address || '');
+    const zoneMatch = detectDistrictAndZone({
+      district: addr.district,
+      city: addr.city,
+      division: addr.division,
+      address: addr.address
+    });
+    setDistrict(zoneMatch.inferredDistrict || addr.district || 'Dhaka');
+    setCityDivision(zoneMatch.inferredZone || 'Inside Dhaka');
+    setSaveNewAddress(false);
+    setErrorMsg('');
+  };
+
+  // Clear customer-specific checkout PII on logout or account switch
+  useEffect(() => {
+    const currentCustomerId = customerSnapshot?.customer?.id || null;
+    if (prevCustomerIdRef.current && prevCustomerIdRef.current !== currentCustomerId) {
+      setCustomerName('');
+      setCustomerEmail('');
+      setPhone('');
+      setAddress('');
+      setCityDivision('Inside Dhaka');
+      setDistrict('Dhaka');
+      setSelectedAddressId('new');
+      setShowAddressSelector(false);
+      setSaveNewAddress(false);
+      setTrxId('');
+      setErrorMsg('');
+      hydratedForOpenRef.current = false;
+    }
+    prevCustomerIdRef.current = currentCustomerId;
+  }, [customerSnapshot?.customer?.id]);
+
+  // Reset per-open flags & generate fresh idempotency key when checkout opens/closes
+  useEffect(() => {
+    if (!isOpen) {
+      hydratedForOpenRef.current = false;
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+      setShowAddressSelector(false);
+      return;
+    }
+    setErrorMsg('');
+    submitLockRef.current = false;
+    setIsSubmitting(false);
+    setClientRequestId(`req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+  }, [isOpen]);
+
+  // Auto-populate customer profile & default shipping address on open or after login during checkout
+  useEffect(() => {
+    if (!isOpen || !customerSnapshot?.customer) return;
+    if (hydratedForOpenRef.current) return;
+
+    const cust = customerSnapshot.customer;
+    const addresses = customerSnapshot.addresses || [];
+    const defaultShipping =
+      addresses.find((a) => a.isDefaultShipping) || addresses[0] || null;
+
+    if (defaultShipping) {
+      applySavedAddressToForm(defaultShipping, cust);
+    } else {
+      setSelectedAddressId('new');
+      setCustomerName(cust.fullName || '');
+      setCustomerEmail(cust.email || '');
+      setPhone(normalizeBDPhoneTo11Digit(cust.mobileLocal || cust.mobile || ''));
+      setAddress('');
+      const zoneMatch = detectDistrictAndZone({ district: cust.district });
+      setDistrict(zoneMatch.inferredDistrict || cust.district || 'Dhaka');
+      setCityDivision(zoneMatch.inferredZone || 'Inside Dhaka');
+      setSaveNewAddress(false);
+    }
+    hydratedForOpenRef.current = true;
+  }, [isOpen, customerSnapshot]);
+
   // Auto-log abandoned checkout when customer enters an email address
   useEffect(() => {
+    if (!isOpen) return;
     const trimmed = customerEmail.trim();
     // Validate basic email format
     if (trimmed.length > 5 && trimmed.includes('@') && trimmed.includes('.')) {
@@ -328,151 +438,243 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
 
   const selectedCustomGateway = customGateways.find((g) => g.id === paymentMethod);
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) return;
     setErrorMsg('');
 
     // Validation
-    if (!customerName.trim()) {
-      setErrorMsg('অনুগ্রহ করে আপনার পুরো নাম লিখুন (Please enter your name)');
+    if (!customerName.trim() || customerName.trim().length < 2) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Please enter recipient full name'
+          : 'অনুগ্রহ করে আপনার পুরো নাম লিখুন (Please enter your name)'
+      );
       return;
     }
 
-    const cleanPhone = phone.replace(/[^0-9]/g, '');
-    if (cleanPhone.length < 11 || (!cleanPhone.startsWith('01') && !cleanPhone.startsWith('8801'))) {
-      setErrorMsg('অনুগ্রহ করে একটি সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)');
+    const trimmedEmail = customerEmail.trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Please enter a valid email address'
+          : 'অনুগ্রহ করে একটি সঠিক ইমেইল এড্রেস দিন'
+      );
+      return;
+    }
+
+    const normalizedPhone = normalizeBDPhoneTo11Digit(phone);
+    if (!isValidBD11DigitMobile(normalizedPhone)) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Please enter a valid 11-digit Bangladesh mobile number (e.g. 017XXXXXXXX)'
+          : 'অনুগ্রহ করে একটি সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)'
+      );
       return;
     }
 
     if (!address.trim() || address.trim().length < 5) {
-      setErrorMsg('অনুগ্রহ করে আপনার বিস্তারিত ডেলিভারি ঠিকানা লিখুন (বাসা/রোড/থানা/জেলা)');
+      setErrorMsg(
+        lang === 'en'
+          ? 'Please enter your detailed delivery address (House, Road, Thana, District)'
+          : 'অনুগ্রহ করে আপনার বিস্তারিত ডেলিভারি ঠিকানা লিখুন (বাসা/রোড/থানা/জেলা)'
+      );
       return;
     }
 
-    const isCustomMethod = customGateways.some(g => g.id === paymentMethod);
-    if ((paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'rocket' || isCustomMethod) && !trxId.trim()) {
-      setErrorMsg('অনুগ্রহ করে সফল পেমেন্টের পর TrxID বা ট্রানজেকশন আইডি প্রদান করুন');
+    const zoneCheck = validateDeliveryZoneConsistency({
+      cityDivision,
+      district: selectedAddressId !== 'new' ? district : undefined,
+      address: address.trim()
+    });
+    if (!zoneCheck.valid) {
+      setErrorMsg(
+        zoneCheck.error ||
+          (lang === 'en'
+            ? 'Selected delivery area does not match your delivery address/district.'
+            : 'আপনার নির্বাচিত ডেলিভারি এলাকা এবং ঠিকানা/জেলার সাথে মিল নেই।')
+      );
       return;
     }
 
+    const isCustomMethod = customGateways.some((g) => g.id === paymentMethod);
+    if (
+      (paymentMethod === 'bkash' ||
+        paymentMethod === 'nagad' ||
+        paymentMethod === 'rocket' ||
+        isCustomMethod) &&
+      !trxId.trim()
+    ) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Please provide your payment TrxID'
+          : 'অনুগ্রহ করে সফল পেমেন্টের পর TrxID বা ট্রানজেকশন আইডি প্রদান করুন'
+      );
+      return;
+    }
+
+    submitLockRef.current = true;
     setIsSubmitting(true);
 
-    // Simulate fast order processing like Laravel backend
-    setTimeout(() => {
-      const generatedOrderId = `BX-${Math.floor(10000 + Math.random() * 90000)}`;
-      
-      const newOrder: Order = {
-        id: generatedOrderId,
-        createdAt: new Date().toLocaleString('en-GB', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
-        }),
-        customerName: customerName.trim(),
-        phone: cleanPhone,
-        customerEmail: customerEmail.trim() || undefined,
-        address: address.trim(),
-        cityDivision,
-        district: cityDivision === 'Inside Dhaka' ? 'Dhaka' : district,
-        deliveryCharge,
-        items: itemsToCheckout.map((it, idx) => {
-          const itemBreakdown = bulkPricing.itemBreakdowns[idx];
-          return {
-            productId: it.product.id,
-            name: it.product.name,
-            image: it.product.images[0],
-            price: itemBreakdown ? itemBreakdown.discountedUnitPrice : it.product.price,
-            originalUnitPrice: it.product.price,
-            bulkDiscountPercent: itemBreakdown && itemBreakdown.discountPercent > 0 ? itemBreakdown.discountPercent : undefined,
-            bulkSavings: itemBreakdown && itemBreakdown.savings > 0 ? itemBreakdown.savings : undefined,
-            quantity: it.quantity,
-            color: it.selectedColor,
-            size: it.selectedSize
-          };
-        }),
-        rawSubtotal: totalBulkSavings > 0 ? rawSubtotal : undefined,
-        bulkDiscount: totalBulkSavings > 0 ? totalBulkSavings : undefined,
-        subtotal,
-        discount: discountAmount,
-        couponCode: currentCoupon?.code,
-        total: grandTotal,
-        paymentMethod,
-        paymentStatus: paymentMethod === 'cod' ? 'unpaid' : 'paid',
-        trxId: trxId.trim() || undefined,
-        status: 'pending',
-        courierName:
-          selectedCourierId === 'steadfast' && isSteadfastIntegrationEnabled
-            ? 'Steadfast Express API'
-            : selectedCourierId === 'pathao' && isPathaoIntegrationEnabled
-            ? 'Pathao Courier Logistics'
-            : cityDivision === 'Inside Dhaka'
-            ? 'Standard Dhaka Courier'
-            : 'Standard Regional Courier',
-        trackingNumber: `EXP-${Math.floor(100000 + Math.random() * 900000)}`,
-        customerNotes: customerNotes.trim() || undefined,
-        vendor: currentVendor,
-        timeline: [
-          {
-            status: 'pending',
-            title: 'Order Placed (অর্ডার গৃহীত হয়েছে)',
-            description: `অর্ডার আইডি ${generatedOrderId} সিস্টেমে সফলভাবে সংরক্ষিত হয়েছে।`,
-            timestamp: 'Just now',
-            completed: true
-          },
-          {
-            status: 'confirmed',
-            title: 'Order Verification (ভেরিফিকেশন)',
-            description: 'আমাদের কাস্টমার কেয়ার প্রতিনিধি ফোন কলের মাধ্যমে অর্ডার নিশ্চিত করবে।',
-            timestamp: 'Upcoming (15-30 Mins)',
-            completed: false
-          },
-          {
-            status: 'processing',
-            title: 'Warehouse Packing (প্যাকিং)',
-            description: 'মান যাচাই ও বাবল র‍্যাপ দিয়ে প্যাকেজিং সম্পন্ন করা হবে।',
-            timestamp: 'Estimated Today',
-            completed: false
-          },
-          {
-            status: 'shipped',
-            title: 'Handed Over to Courier (কুরিয়ারে হস্তান্তর)',
-            description: 'রাইডার পণ্য পৌঁছে দিতে আপনার ঠিকানার উদ্দেশ্যে রওনা হবে।',
-            timestamp: cityDivision === 'Inside Dhaka' ? 'Within 24 Hours' : 'Within 48 Hours',
-            completed: false
-          },
-          {
-            status: 'delivered',
-            title: 'Delivered (ডেলিভারি সম্পন্ন)',
-            description: 'পণ্য হাতে পেয়ে মূল্য পরিশোধ করবেন।',
-            timestamp: 'Pending Delivery',
-            completed: false
-          }
-        ]
-      };
+    const generatedOrderId = `BX-${Math.floor(10000 + Math.random() * 90000)}`;
 
-      // Confetti celebration
+    const newOrder: Order = {
+      id: generatedOrderId,
+      clientRequestId,
+      createdAt: new Date().toLocaleString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }),
+      customerName: customerName.trim(),
+      phone: normalizedPhone,
+      customerEmail: trimmedEmail || undefined,
+      address: address.trim(),
+      cityDivision,
+      district: zoneCheck.resolvedDistrict,
+      deliveryCharge,
+      items: itemsToCheckout.map((it, idx) => {
+        const itemBreakdown = bulkPricing.itemBreakdowns[idx];
+        return {
+          productId: it.product.id,
+          name: it.product.name,
+          image: it.product.images[0],
+          price: itemBreakdown ? itemBreakdown.discountedUnitPrice : it.product.price,
+          originalUnitPrice: it.product.price,
+          bulkDiscountPercent:
+            itemBreakdown && itemBreakdown.discountPercent > 0
+              ? itemBreakdown.discountPercent
+              : undefined,
+          bulkSavings:
+            itemBreakdown && itemBreakdown.savings > 0 ? itemBreakdown.savings : undefined,
+          quantity: it.quantity,
+          color: it.selectedColor,
+          size: it.selectedSize
+        };
+      }),
+      rawSubtotal: totalBulkSavings > 0 ? rawSubtotal : undefined,
+      bulkDiscount: totalBulkSavings > 0 ? totalBulkSavings : undefined,
+      subtotal,
+      discount: discountAmount,
+      couponCode: currentCoupon?.code,
+      total: grandTotal,
+      paymentMethod,
+      paymentStatus: paymentMethod === 'cod' ? 'unpaid' : 'paid',
+      trxId: trxId.trim() || undefined,
+      status: 'pending',
+      courierName:
+        selectedCourierId === 'steadfast' && isSteadfastIntegrationEnabled
+          ? 'Steadfast Express API'
+          : selectedCourierId === 'pathao' && isPathaoIntegrationEnabled
+          ? 'Pathao Courier Logistics'
+          : cityDivision === 'Inside Dhaka'
+          ? 'Standard Dhaka Courier'
+          : 'Standard Regional Courier',
+      trackingNumber: `EXP-${Math.floor(100000 + Math.random() * 900000)}`,
+      customerNotes: customerNotes.trim() || undefined,
+      vendor: currentVendor,
+      timeline: [
+        {
+          status: 'pending',
+          title: 'Order Placed (অর্ডার গৃহীত হয়েছে)',
+          description: `অর্ডার আইডি ${generatedOrderId} সিস্টেমে সফলভাবে সংরক্ষিত হয়েছে।`,
+          timestamp: 'Just now',
+          completed: true
+        },
+        {
+          status: 'confirmed',
+          title: 'Order Verification (ভেরিফিকেশন)',
+          description: 'আমাদের কাস্টমার কেয়ার প্রতিনিধি ফোন কলের মাধ্যমে অর্ডার নিশ্চিত করবে।',
+          timestamp: 'Upcoming (15-30 Mins)',
+          completed: false
+        },
+        {
+          status: 'processing',
+          title: 'Warehouse Packing (প্যাকিং)',
+          description: 'মান যাচাই ও বাবল র‍্যাপ দিয়ে প্যাকেজিং সম্পন্ন করা হবে।',
+          timestamp: 'Estimated Today',
+          completed: false
+        },
+        {
+          status: 'shipped',
+          title: 'Handed Over to Courier (কুরিয়ারে হস্তান্তর)',
+          description: 'রাইডার পণ্য পৌঁছে দিতে আপনার ঠিকানার উদ্দেশ্যে রওনা হবে।',
+          timestamp: cityDivision === 'Inside Dhaka' ? 'Within 24 Hours' : 'Within 48 Hours',
+          completed: false
+        },
+        {
+          status: 'delivered',
+          title: 'Delivered (ডেলিভারি সম্পন্ন)',
+          description: 'পণ্য হাতে পেয়ে মূল্য পরিশোধ করবেন।',
+          timestamp: 'Pending Delivery',
+          completed: false
+        }
+      ]
+    };
+
+    try {
+      await onOrderCompleted(newOrder);
+
+      // Optionally save newly entered address to customer's Address Book without overwriting existing default
+      if (saveNewAddress && customerSnapshot?.customer) {
+        try {
+          const addrRes = await addCustomerAddress({
+            label: 'Other',
+            fullName: customerName.trim(),
+            phone: normalizedPhone,
+            address: address.trim(),
+            city: zoneCheck.resolvedDistrict,
+            division: zoneCheck.resolvedDistrict,
+            district: zoneCheck.resolvedDistrict,
+            isDefaultShipping: savedAddresses.length === 0,
+            isDefaultBilling: false
+          });
+          if (addrRes?.snapshot && onSavedAddressCreated) {
+            onSavedAddressCreated(addrRes.snapshot);
+          }
+        } catch {
+          // Order succeeded; ignore non-fatal address book save failure
+        }
+      }
+
       try {
         confetti({
           particleCount: 120,
           spread: 70,
           origin: { y: 0.6 }
         });
-      } catch (err) {
+      } catch {
         // ignore if not supported
       }
 
-      setIsSubmitting(false);
-      if (customerEmail.trim()) {
-        markCartAsRecovered(customerEmail.trim());
-      } else if (cleanPhone) {
-        markCartAsRecovered(cleanPhone);
+      if (trimmedEmail) {
+        markCartAsRecovered(trimmedEmail);
+      } else if (normalizedPhone) {
+        markCartAsRecovered(normalizedPhone);
       }
-      onOrderCompleted(newOrder);
+
+      submitLockRef.current = false;
+      setIsSubmitting(false);
       onClose();
-    }, 800);
+    } catch (err: any) {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+      if (err?.code === 'SESSION_EXPIRED' || err?.status === 401 || err?.status === 403) {
+        onSessionExpired?.();
+        setErrorMsg(
+          lang === 'en'
+            ? 'Your login session has expired. Please log in again or verify your details below to place order as a guest.'
+            : 'আপনার লগইন সেশন মেয়াদোত্তীর্ণ হয়েছে। পুনরায় লগ ইন করুন অথবা গেস্ট হিসেবে অর্ডার করতে তথ্য যাচাই করুন।'
+        );
+        return;
+      }
+      setErrorMsg(err?.message || 'Unable to place order. Please review your details and try again.');
+    }
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
@@ -519,7 +721,124 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
             
             {/* Left Column: Customer Form (7 cols) */}
             <div className="md:col-span-7 space-y-4">
-              
+
+              {/* Subtle Guest Login Prompt OR Signed-in Account & Address Book Trigger */}
+              {!customerSnapshot?.customer ? (
+                onRequestLogin && (
+                  <div className="px-3 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between gap-2 text-xs">
+                    <span className="text-emerald-950 font-medium">
+                      {lang === 'en'
+                        ? 'Already have an account? Log in for faster checkout.'
+                        : 'আগে থেকেই অ্যাকাউন্ট আছে? দ্রুত চেকআউটের জন্য লগ ইন করুন।'}
+                    </span>
+                    <button
+                      id="checkout-login-prompt-btn"
+                      type="button"
+                      onClick={onRequestLogin}
+                      className="px-2.5 py-1 rounded-lg bg-[#006B3C] hover:bg-[#004F2D] text-white font-bold text-[11px] shrink-0 transition-colors cursor-pointer"
+                    >
+                      {lang === 'en' ? 'Log in' : 'লগ ইন'}
+                    </button>
+                  </div>
+                )
+              ) : (
+                <div className="space-y-2">
+                  <div className="px-3 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <CheckCircle className="w-3.5 h-3.5 text-[#006B3C] shrink-0" />
+                      <span className="text-emerald-950 font-semibold truncate">
+                        {lang === 'en'
+                          ? `Signed in as ${customerSnapshot.customer.fullName}`
+                          : `${customerSnapshot.customer.fullName} হিসেবে লগইন করা`}
+                      </span>
+                      <span className="text-[10px] font-mono text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
+                        {customerSnapshot.customer.id}
+                      </span>
+                    </div>
+                    {savedAddresses.length > 0 && (
+                      <button
+                        id="checkout-change-address-btn"
+                        type="button"
+                        onClick={() => setShowAddressSelector((v) => !v)}
+                        className="text-[11px] font-bold text-[#006B3C] hover:text-[#004F2D] underline shrink-0 cursor-pointer"
+                      >
+                        {showAddressSelector
+                          ? lang === 'en'
+                            ? 'Hide Addresses'
+                            : 'বন্ধ করুন'
+                          : lang === 'en'
+                          ? 'Change Address'
+                          : 'ঠিকানা পরিবর্তন'}
+                      </button>
+                    )}
+                  </div>
+
+                  {showAddressSelector && savedAddresses.length > 0 && (
+                    <div className="p-2.5 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5">
+                      <p className="text-[11px] font-bold text-gray-700">
+                        {lang === 'en' ? 'Select Saved Shipping Address' : 'সংরক্ষিত ঠিকানা বেছে নিন'}
+                      </p>
+                      <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                        {savedAddresses.map((addr) => {
+                          const isSelected = selectedAddressId === addr.id;
+                          return (
+                            <button
+                              key={addr.id}
+                              type="button"
+                              onClick={() => {
+                                applySavedAddressToForm(addr, customerSnapshot.customer);
+                                setShowAddressSelector(false);
+                              }}
+                              className={`w-full text-left p-2 rounded-lg border text-xs transition-all cursor-pointer ${
+                                isSelected
+                                  ? 'border-[#006B3C] bg-emerald-50/70'
+                                  : 'border-gray-200 bg-white hover:border-gray-300'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-gray-900">
+                                  {addr.label} • {addr.fullName}
+                                </span>
+                                {addr.isDefaultShipping && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-[#006B3C]">
+                                    {lang === 'en' ? 'Default' : 'ডিফল্ট'}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-gray-600 truncate">
+                                {addr.address}, {addr.district}
+                              </p>
+                              <p className="text-[10.5px] font-mono text-gray-500">
+                                {normalizeBDPhoneTo11Digit(addr.phone)}
+                              </p>
+                            </button>
+                          );
+                        })}
+                        <button
+                          id="checkout-use-new-address-btn"
+                          type="button"
+                          onClick={() => {
+                            setSelectedAddressId('new');
+                            setAddress('');
+                            setDistrict('Dhaka');
+                            setCityDivision('Inside Dhaka');
+                            setSaveNewAddress(false);
+                            setShowAddressSelector(false);
+                          }}
+                          className={`w-full text-left p-2 rounded-lg border border-dashed text-xs font-bold transition-all cursor-pointer ${
+                            selectedAddressId === 'new'
+                              ? 'border-[#006B3C] bg-emerald-50/50 text-[#006B3C]'
+                              : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
+                          }`}
+                        >
+                          {lang === 'en' ? '+ Enter New Delivery Address' : '+ নতুন ডেলিভারি ঠিকানা লিখুন'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Full Name */}
               <div>
                 <label className="block text-xs font-bold text-gray-800 mb-1 flex items-center gap-1">
@@ -583,8 +902,24 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
+                    id="checkout-zone-inside-btn"
                     type="button"
                     onClick={() => {
+                      const check = validateDeliveryZoneConsistency({
+                        cityDivision: 'Inside Dhaka',
+                        district: selectedAddressId !== 'new' ? district : undefined,
+                        address
+                      });
+                      if (!check.valid) {
+                        setErrorMsg(
+                          check.error ||
+                            (lang === 'en'
+                              ? 'Your current delivery address is outside Dhaka.'
+                              : 'আপনার দেওয়া ঠিকানা ঢাকা সিটির বাইরে।')
+                        );
+                        return;
+                      }
+                      setErrorMsg('');
                       setCityDivision('Inside Dhaka');
                       setDistrict('Dhaka');
                     }}
@@ -606,8 +941,12 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                   </button>
 
                   <button
+                    id="checkout-zone-outside-btn"
                     type="button"
-                    onClick={() => setCityDivision('Outside Dhaka')}
+                    onClick={() => {
+                      setErrorMsg('');
+                      setCityDivision('Outside Dhaka');
+                    }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       cityDivision === 'Outside Dhaka'
                         ? 'border-rose-600 bg-rose-50/70 ring-2 ring-rose-200'
@@ -674,10 +1013,43 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                   required
                   rows={2}
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setAddress(nextVal);
+                    const matched = detectDistrictAndZone({ address: nextVal });
+                    if (matched.inferredZone === 'Outside Dhaka' && matched.inferredDistrict) {
+                      setDistrict(matched.inferredDistrict);
+                      setCityDivision('Outside Dhaka');
+                    } else if (matched.inferredZone === 'Inside Dhaka') {
+                      setDistrict('Dhaka');
+                      setCityDivision('Inside Dhaka');
+                    }
+                  }}
                   placeholder={lang === 'en' ? 'House no, Road no, Area, Thana, District...' : 'যেমন: বাসা/ফ্ল্যাট নং, রোড নং, এলাকা/থানা, জেলা...'}
                   className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs sm:text-sm text-gray-900 outline-none focus:bg-white focus:border-rose-600 focus:ring-2 focus:ring-rose-100 transition-all resize-none"
                 />
+
+                {customerSnapshot?.customer &&
+                  (selectedAddressId === 'new' ||
+                    address.trim() !==
+                      (
+                        savedAddresses.find((a) => a.id === selectedAddressId)?.address || ''
+                      ).trim()) && (
+                    <label className="mt-2 inline-flex items-center gap-2 text-xs text-gray-700 cursor-pointer select-none">
+                      <input
+                        id="checkout-save-address-checkbox"
+                        type="checkbox"
+                        checked={saveNewAddress}
+                        onChange={(e) => setSaveNewAddress(e.target.checked)}
+                        className="rounded border-gray-300 text-[#006B3C] focus:ring-[#006B3C]"
+                      />
+                      <span>
+                        {lang === 'en'
+                          ? 'Save this address to my Address Book'
+                          : 'এই ঠিকানাটি আমার অ্যাড্রেস বুকে সেভ করুন'}
+                      </span>
+                    </label>
+                  )}
               </div>
 
               {/* Payment Methods with Customization */}

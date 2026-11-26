@@ -1,6 +1,17 @@
 import fs from 'fs';
 import path from 'path';
-import type { DomainManagementConfig, DropshipPlatform, Product } from '../src/types.ts';
+import type { Coupon, DomainManagementConfig, DropshipPlatform, Order, Product } from '../src/types.ts';
+import type {
+  CustomerAccountStatus,
+  CustomerActivityLog,
+  CustomerAddress,
+  CustomerAdminAuditLog,
+  CustomerAdminNote,
+  CustomerCancellationRecord,
+  CustomerPaymentOption,
+  CustomerProductReview,
+  CustomerReturnRequest
+} from '../src/types/customer.ts';
 import type {
   AdminRole,
   DropshipAnalyticsOverview,
@@ -27,7 +38,7 @@ import {
 } from './seoMarketingService.ts';
 import type { CmsDatabaseState } from '../src/types/cms.ts';
 import { createDefaultCmsState, runCmsScheduler } from './cmsService.ts';
-import { PRODUCTS } from '../src/data/mockData.ts';
+import { PRODUCTS, VALID_COUPONS } from '../src/data/mockData.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'banglaxpress-dropship-db.json');
@@ -121,6 +132,62 @@ export interface GiftCardDbRecord {
   notes?: string;
 }
 
+export interface CustomerDbRecord {
+  id: string;
+  fullName: string;
+  mobile: string; // normalized +8801XXXXXXXXX
+  mobileLocal: string; // 01XXXXXXXXX
+  email: string; // normalized lowercase
+  passwordHash: string; // scrypt salt:hash - NEVER expose
+  emailVerified: boolean;
+  mobileVerified: boolean;
+  isVerified: boolean;
+  status: CustomerAccountStatus;
+  suspendedReason?: string;
+  receiveMarketingSms: boolean;
+  district: string;
+  termsAcceptedAt: string;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+  loginCount: number;
+  failedLoginAttempts?: number;
+  lockoutUntil?: string | null;
+}
+
+export interface CustomerSessionDbRecord {
+  id: string;
+  customerId: string;
+  tokenHash: string;
+  expiresAt: string;
+  createdAt: string;
+  lastActiveAt: string;
+  ipAddress?: string;
+  userAgent?: string;
+  revokedAt?: string | null;
+}
+
+export interface CustomerVerificationDbRecord {
+  id: string;
+  customerId: string;
+  purpose: 'email_verify' | 'password_reset';
+  email: string;
+  tokenHash: string;
+  otpHash: string;
+  expiresAt: string;
+  usedAt: string | null;
+  attempts: number;
+  maxAttempts: number;
+  lastSentAt: string;
+  createdAt: string;
+}
+
+export interface CustomerWishlistDbRecord {
+  customerId: string;
+  productId: string;
+  addedAt: string;
+}
+
 export interface DropshipDatabaseState {
   suppliers: SupplierRecord[];
   supplier_connections: SupplierConnection[];
@@ -143,9 +210,23 @@ export interface DropshipDatabaseState {
   processed_order_stock_ids: string[];
   restored_order_stock_ids: string[];
   custom_products?: Product[];
+  custom_coupons?: Coupon[];
   domain_config: DomainManagementConfig;
   seo_marketing: SeoMarketingState;
   cms: CmsDatabaseState;
+  customers: CustomerDbRecord[];
+  customer_addresses: CustomerAddress[];
+  customer_payment_options: CustomerPaymentOption[];
+  customer_sessions: CustomerSessionDbRecord[];
+  customer_verifications: CustomerVerificationDbRecord[];
+  customer_wishlists: CustomerWishlistDbRecord[];
+  customer_reviews: CustomerProductReview[];
+  customer_returns: CustomerReturnRequest[];
+  customer_cancellations: CustomerCancellationRecord[];
+  customer_activity_logs: CustomerActivityLog[];
+  customer_admin_notes: CustomerAdminNote[];
+  customer_audit_logs: CustomerAdminAuditLog[];
+  store_orders: Order[];
 }
 
 export function generateCollectionSlug(title: string, existingSlugs: string[] = []): string {
@@ -1049,7 +1130,21 @@ function createDefaultState(): DropshipDatabaseState {
     domain_config: createDefaultDomainConfig(),
     seo_marketing: createDefaultSeoMarketingState('https://banglaxpress.store'),
     cms: createDefaultCmsState(),
-    custom_products: [...PRODUCTS]
+    custom_products: [...PRODUCTS],
+    custom_coupons: [...VALID_COUPONS],
+    customers: [],
+    customer_addresses: [],
+    customer_payment_options: [],
+    customer_sessions: [],
+    customer_verifications: [],
+    customer_wishlists: [],
+    customer_reviews: [],
+    customer_returns: [],
+    customer_cancellations: [],
+    customer_activity_logs: [],
+    customer_admin_notes: [],
+    customer_audit_logs: [],
+    store_orders: []
   };
 }
 
@@ -1268,6 +1363,22 @@ export function readDb(): DropshipDatabaseState {
       custom_products: Array.isArray(parsed.custom_products) && parsed.custom_products.length > 0
         ? parsed.custom_products
         : base.custom_products,
+      custom_coupons: Array.isArray(parsed.custom_coupons) && parsed.custom_coupons.length > 0
+        ? parsed.custom_coupons
+        : base.custom_coupons,
+      customers: Array.isArray(parsed.customers) ? parsed.customers : [],
+      customer_addresses: Array.isArray(parsed.customer_addresses) ? parsed.customer_addresses : [],
+      customer_payment_options: Array.isArray(parsed.customer_payment_options) ? parsed.customer_payment_options : [],
+      customer_sessions: Array.isArray(parsed.customer_sessions) ? parsed.customer_sessions : [],
+      customer_verifications: Array.isArray(parsed.customer_verifications) ? parsed.customer_verifications : [],
+      customer_wishlists: Array.isArray(parsed.customer_wishlists) ? parsed.customer_wishlists : [],
+      customer_reviews: Array.isArray(parsed.customer_reviews) ? parsed.customer_reviews : [],
+      customer_returns: Array.isArray(parsed.customer_returns) ? parsed.customer_returns : [],
+      customer_cancellations: Array.isArray(parsed.customer_cancellations) ? parsed.customer_cancellations : [],
+      customer_activity_logs: Array.isArray(parsed.customer_activity_logs) ? parsed.customer_activity_logs : [],
+      customer_admin_notes: Array.isArray(parsed.customer_admin_notes) ? parsed.customer_admin_notes : [],
+      customer_audit_logs: Array.isArray(parsed.customer_audit_logs) ? parsed.customer_audit_logs : [],
+      store_orders: Array.isArray(parsed.store_orders) ? parsed.store_orders : [],
       domain_config: (() => {
         const saved = parsed.domain_config;
         if (!saved || !Array.isArray(saved.domains) || saved.domains.length === 0) {

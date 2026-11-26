@@ -1,5 +1,5 @@
 import React from 'react';
-import { Phone, MessageCircle, Truck } from 'lucide-react';
+import { Phone, MessageCircle, Truck, User } from 'lucide-react';
 import { STORE_SETTINGS } from '../../data/mockData';
 import { ThemeConfig } from '../../types';
 import type { CmsPromotionItem, CmsSupportSettings } from '../../types/cms';
@@ -8,23 +8,27 @@ import { TRANSLATIONS } from '../../utils/translations';
 interface TopBarProps {
   onOpenTracking: () => void;
   onOpenAdmin: () => void;
+  onOpenCustomerAccount: () => void;
   lang: 'en' | 'bn';
   setLang: (l: 'en' | 'bn') => void;
   announcementConfig?: ThemeConfig['announcementBar'];
   cmsSupport?: CmsSupportSettings | null;
   cmsAnnouncement?: CmsPromotionItem | null;
   onOpenThemeCustomizer?: () => void;
+  customerName?: string | null;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   onOpenTracking,
   onOpenAdmin,
+  onOpenCustomerAccount,
   lang,
   setLang,
   announcementConfig,
   cmsSupport,
   cmsAnnouncement,
-  onOpenThemeCustomizer
+  onOpenThemeCustomizer,
+  customerName
 }) => {
   if (announcementConfig && !announcementConfig.enabled) {
     return null;
@@ -89,12 +93,31 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </div>
 
-        {/* Right: Quick actions & Track Order */}
+        {/* Right: Quick actions, Login & Track Order */}
         <div className="flex items-center gap-3 flex-wrap justify-center">
+          <button
+            id="topbar-customer-account-btn"
+            onClick={onOpenCustomerAccount}
+            className="flex items-center gap-1.5 text-emerald-300 hover:text-white transition-colors font-semibold bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700 cursor-pointer"
+          >
+            <User className="w-3.5 h-3.5 text-emerald-400" />
+            <span>
+              {customerName
+                ? lang === 'en'
+                  ? `Hi, ${customerName.trim().split(/\s+/)[0]} • My Account`
+                  : `হ্যালো, ${customerName.trim().split(/\s+/)[0]} • অ্যাকাউন্ট`
+                : lang === 'en'
+                ? 'Customer Login'
+                : 'কাস্টমার লগইন'}
+            </span>
+          </button>
+
+          <span className="text-slate-700">|</span>
+
           <button
             id="topbar-track-order-btn"
             onClick={onOpenTracking}
-            className="flex items-center gap-1 text-slate-300 hover:text-white transition-colors"
+            className="flex items-center gap-1 text-slate-300 hover:text-white transition-colors cursor-pointer"
           >
             <Truck className="w-3.5 h-3.5 text-sky-400" />
             <span>{t.trackOrder}</span>

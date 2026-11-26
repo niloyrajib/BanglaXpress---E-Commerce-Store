@@ -1,4 +1,4 @@
-import { BulkPricingTier, Product } from '../types';
+import type { BulkPricingTier, Product } from '../types.ts';
 
 export interface ItemBulkPricingResult {
   unitPrice: number;

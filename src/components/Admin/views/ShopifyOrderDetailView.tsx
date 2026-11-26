@@ -960,11 +960,28 @@ export const ShopifyOrderDetailView: React.FC<ShopifyOrderDetailViewProps> = ({
             <div className="bg-white rounded-xl border border-gray-200 shadow-xs p-5 space-y-4">
               {/* Card Title */}
               <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                <h3 className="font-bold text-sm text-gray-900">Customer</h3>
-                <span className="text-xs text-gray-400">1 order</span>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-sm text-gray-900">Customer</h3>
+                  {currentOrder.customerId || currentOrder.customerType === 'registered' ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-[#006B3C] border border-emerald-200 text-[10px] font-bold">
+                      Registered Customer
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
+                      Guest Customer
+                    </span>
+                  )}
+                </div>
+                {currentOrder.customerId ? (
+                  <span className="text-[11px] font-mono font-bold text-[#006B3C]">
+                    {currentOrder.customerId}
+                  </span>
+                ) : (
+                  <span className="text-xs text-gray-400">Guest checkout</span>
+                )}
               </div>
 
-              {/* Customer Name */}
+              {/* Customer / Recipient Name */}
               <div>
                 <a
                   href={`#customer-${currentOrder.phone}`}
@@ -976,26 +993,46 @@ export const ShopifyOrderDetailView: React.FC<ShopifyOrderDetailViewProps> = ({
                 >
                   {currentOrder.customerName}
                 </a>
+                {(currentOrder.customerId || currentOrder.registeredCustomerName) && (
+                  <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-200/80 text-[11px] space-y-0.5">
+                    <p className="font-bold text-[#004F2D]">Registered Account Holder</p>
+                    {currentOrder.registeredCustomerName && (
+                      <p className="text-gray-800">{currentOrder.registeredCustomerName}</p>
+                    )}
+                    {currentOrder.registeredCustomerEmail && (
+                      <p className="text-gray-600 truncate">{currentOrder.registeredCustomerEmail}</p>
+                    )}
+                    {currentOrder.registeredCustomerMobile && (
+                      <p className="font-mono text-gray-600">{currentOrder.registeredCustomerMobile}</p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Contact Information */}
               <div className="border-t border-gray-100 pt-3 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-900">Contact information</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(currentOrder.customerEmail || 'customer@gmail.com');
-                      showToast('ইমেইল কপি হয়েছে!');
-                    }}
-                    className="text-gray-400 hover:text-gray-700 p-1"
-                    title="Copy email"
-                  >
-                    <Copy className="w-3 h-3" />
-                  </button>
+                  <span className="font-bold text-gray-900">Recipient contact</span>
+                  {(currentOrder.customerEmail || currentOrder.registeredCustomerEmail) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(
+                          currentOrder.customerEmail || currentOrder.registeredCustomerEmail || ''
+                        );
+                        showToast('ইমেইল কপি হয়েছে!');
+                      }}
+                      className="text-gray-400 hover:text-gray-700 p-1"
+                      title="Copy email"
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
-                <p className="text-blue-600 hover:underline cursor-pointer truncate">
-                  {currentOrder.customerEmail || `${currentOrder.customerName.toLowerCase().replace(/[^a-z0-9]/g, '')}@gmail.com`}
+                <p className="text-blue-600 truncate">
+                  {currentOrder.customerEmail ||
+                    currentOrder.registeredCustomerEmail ||
+                    'No email provided'}
                 </p>
                 <div className="flex items-center justify-between">
                   <p className="font-mono text-gray-700 font-semibold">{currentOrder.phone}</p>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Flame, Truck, Phone, MessageCircle, UserCheck, LayoutGrid, ChevronRight, Scale, Globe } from 'lucide-react';
+import { X, Flame, Truck, Phone, MessageCircle, UserCheck, LayoutGrid, ChevronRight, Scale, Globe, User } from 'lucide-react';
 import { Category } from '../types';
 import { STORE_SETTINGS } from '../data/mockData';
 import { TRANSLATIONS, getCategoryDisplayName } from '../utils/translations';
@@ -12,6 +12,8 @@ interface MobileDrawerProps {
   onSelectCategory: (cat: string) => void;
   onOpenTracking: () => void;
   onOpenAdmin: () => void;
+  onOpenCustomerAccount?: () => void;
+  customerName?: string | null;
   onScrollToFlash: () => void;
   compareCount?: number;
   onOpenCompare?: () => void;
@@ -26,6 +28,8 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
   onSelectCategory,
   onOpenTracking,
   onOpenAdmin,
+  onOpenCustomerAccount,
+  customerName,
   onScrollToFlash,
   compareCount = 0,
   onOpenCompare,
@@ -117,6 +121,30 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
               </div>
               <ChevronRight className="w-4 h-4 text-gray-400" />
             </button>
+
+            {onOpenCustomerAccount && (
+              <button
+                onClick={() => {
+                  onOpenCustomerAccount();
+                  onClose();
+                }}
+                className="w-full text-left py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#006B3C] text-xs font-bold flex items-center justify-between"
+              >
+                <div className="flex items-center gap-2">
+                  <User className="w-4 h-4 text-[#006B3C]" />
+                  <span>
+                    {customerName
+                      ? lang === 'en'
+                        ? `Hi, ${customerName.trim().split(/\s+/)[0]} • My Account`
+                        : `হ্যালো, ${customerName.trim().split(/\s+/)[0]} • অ্যাকাউন্ট`
+                      : lang === 'en'
+                      ? 'Customer Login'
+                      : 'কাস্টমার লগইন'}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#006B3C]" />
+              </button>
+            )}
 
             {onOpenCompare && (
               <button

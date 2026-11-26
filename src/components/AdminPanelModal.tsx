@@ -56,7 +56,7 @@ import { ShopifyInventoryView } from './Admin/views/ShopifyInventoryView';
 import { ShopifyPurchaseOrdersView } from './Admin/views/ShopifyPurchaseOrdersView';
 import { ShopifyTransfersView } from './Admin/views/ShopifyTransfersView';
 import { ShopifyGiftCardsView } from './Admin/views/ShopifyGiftCardsView';
-import { ShopifyCustomersView } from './Admin/views/ShopifyCustomersView';
+import { CustomerManagementHub } from './Admin/views/CustomerManagementHub';
 import { ShopifyGrowthView } from './Admin/views/ShopifyGrowthView';
 import { ShopifyDiscountsView } from './Admin/views/ShopifyDiscountsView';
 import { AnalyticsDashboard } from './Admin/AnalyticsDashboard';
@@ -1147,6 +1147,27 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       <span className="text-[10.5px] text-gray-400 block truncate max-w-[150px]">
                                         {ord.address}
                                       </span>
+                                      <div className="flex items-center gap-1 mt-1 flex-wrap">
+                                        {ord.customerId || ord.customerType === 'registered' ? (
+                                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-[#006B3C] border border-emerald-200 text-[9.5px] font-bold">
+                                            Registered
+                                            {ord.customerId ? (
+                                              <span className="font-mono">{ord.customerId}</span>
+                                            ) : null}
+                                          </span>
+                                        ) : (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[9.5px] font-bold">
+                                            Guest
+                                          </span>
+                                        )}
+                                        {ord.registeredCustomerName &&
+                                          ord.registeredCustomerName.trim().toLowerCase() !==
+                                            ord.customerName.trim().toLowerCase() && (
+                                            <span className="text-[9.5px] text-gray-500 truncate max-w-[130px]">
+                                              Acct: {ord.registeredCustomerName}
+                                            </span>
+                                          )}
+                                      </div>
                                     </td>
 
                                     <td className="p-3.5">
@@ -1587,8 +1608,26 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       />
                     )}
 
-                    {/* VIEW 4: CUSTOMERS */}
-                    {activeTab === 'customers' && <ShopifyCustomersView orders={orders} />}
+                    {/* VIEW 4: CUSTOMER MANAGEMENT HUB */}
+                    {(activeTab === 'customer_dashboard' ||
+                      activeTab === 'customers' ||
+                      activeTab === 'customers_verified' ||
+                      activeTab === 'customers_unverified' ||
+                      activeTab === 'customers_active' ||
+                      activeTab === 'customers_suspended' ||
+                      activeTab === 'customer_activity' ||
+                      activeTab === 'customer_reports') && (
+                      <CustomerManagementHub
+                        activeSubmenu={activeTab}
+                        onSelectSubmenu={setActiveTab}
+                        products={products}
+                        onOpenOrder={(orderId) => {
+                          setSelectedOrderId(orderId);
+                          setActiveTab('orders');
+                        }}
+                        showToast={showToast}
+                      />
+                    )}
 
                     {/* VIEW 5: GROWTH */}
                     {activeTab === 'growth' && <ShopifyGrowthView showToast={showToast} />}
