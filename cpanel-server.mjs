@@ -734,6 +734,22 @@ import crypto3 from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
 
 // src/data/mockData.ts
+var STORE_SETTINGS = {
+  name: "BanglaXpress",
+  tagline: "Your Trusted Express E-Commerce in Bangladesh",
+  phone: "+8801938812599",
+  whatsapp: "+8801938812599",
+  email: "support@banglaxpress.store",
+  address: "Banasree Project, East Rampura, Dhaka-1219, Bangladesh",
+  deliveryInsideDhaka: 60,
+  deliveryOutsideDhaka: 120,
+  freeDeliveryThreshold: 3e3,
+  estimatedDeliveryDhaka: "24 - 48 Hours",
+  estimatedDeliveryNationwide: "48 - 72 Hours",
+  bkashNumber: "01700-123456 (Merchant)",
+  nagadNumber: "01800-654321 (Merchant)",
+  rocketNumber: "01900-987654 (Merchant)"
+};
 var PRODUCTS = [
   {
     id: "prod-shopify-stand-881",
@@ -1448,6 +1464,52 @@ Product Type: Multi-Function Device Stand`,
       { name: "Sakura Pink", hex: "#f472b6" }
     ],
     tags: ["fan", "neck fan", "summer", "portable cooling"]
+  }
+];
+var VALID_COUPONS = [
+  {
+    code: "BANGLA10",
+    title: "10% off for Smart Gadgets and Accessories",
+    discountType: "percentage",
+    amount: 10,
+    minSpend: 1e3,
+    description: "10% instant discount on orders above \u09F31,000",
+    expiryDate: "2026-12-31",
+    status: "active",
+    usageCount: 89
+  },
+  {
+    code: "EXPRESS50",
+    title: "\u09F350 flat discount for first order",
+    discountType: "fixed",
+    amount: 50,
+    minSpend: 800,
+    description: "Flat \u09F350 discount on your order",
+    expiryDate: "2026-12-31",
+    status: "active",
+    usageCount: 142
+  },
+  {
+    code: "EID20",
+    title: "20% off Mega Festival Voucher",
+    discountType: "percentage",
+    amount: 20,
+    minSpend: 1500,
+    description: "20% special discount on orders above \u09F31,500",
+    expiryDate: "2026-06-30",
+    status: "active",
+    usageCount: 57
+  },
+  {
+    code: "FREESHIP",
+    title: "\u09F360 delivery subsidy on orders above \u09F32,000",
+    discountType: "fixed",
+    amount: 60,
+    minSpend: 2e3,
+    description: "\u09F360 off on delivery fee for orders above \u09F32,000",
+    expiryDate: "2026-06-30",
+    status: "active",
+    usageCount: 64
   }
 ];
 
@@ -6506,7 +6568,21 @@ function createDefaultState() {
     domain_config: createDefaultDomainConfig(),
     seo_marketing: createDefaultSeoMarketingState("https://banglaxpress.store"),
     cms: createDefaultCmsState(),
-    custom_products: [...PRODUCTS]
+    custom_products: [...PRODUCTS],
+    custom_coupons: [...VALID_COUPONS],
+    customers: [],
+    customer_addresses: [],
+    customer_payment_options: [],
+    customer_sessions: [],
+    customer_verifications: [],
+    customer_wishlists: [],
+    customer_reviews: [],
+    customer_returns: [],
+    customer_cancellations: [],
+    customer_activity_logs: [],
+    customer_admin_notes: [],
+    customer_audit_logs: [],
+    store_orders: []
   };
 }
 var inMemoryDbFallback = null;
@@ -6678,6 +6754,20 @@ function readDb() {
       processed_order_stock_ids: Array.isArray(parsed.processed_order_stock_ids) ? parsed.processed_order_stock_ids : [],
       restored_order_stock_ids: Array.isArray(parsed.restored_order_stock_ids) ? parsed.restored_order_stock_ids : [],
       custom_products: Array.isArray(parsed.custom_products) && parsed.custom_products.length > 0 ? parsed.custom_products : base.custom_products,
+      custom_coupons: Array.isArray(parsed.custom_coupons) && parsed.custom_coupons.length > 0 ? parsed.custom_coupons : base.custom_coupons,
+      customers: Array.isArray(parsed.customers) ? parsed.customers : [],
+      customer_addresses: Array.isArray(parsed.customer_addresses) ? parsed.customer_addresses : [],
+      customer_payment_options: Array.isArray(parsed.customer_payment_options) ? parsed.customer_payment_options : [],
+      customer_sessions: Array.isArray(parsed.customer_sessions) ? parsed.customer_sessions : [],
+      customer_verifications: Array.isArray(parsed.customer_verifications) ? parsed.customer_verifications : [],
+      customer_wishlists: Array.isArray(parsed.customer_wishlists) ? parsed.customer_wishlists : [],
+      customer_reviews: Array.isArray(parsed.customer_reviews) ? parsed.customer_reviews : [],
+      customer_returns: Array.isArray(parsed.customer_returns) ? parsed.customer_returns : [],
+      customer_cancellations: Array.isArray(parsed.customer_cancellations) ? parsed.customer_cancellations : [],
+      customer_activity_logs: Array.isArray(parsed.customer_activity_logs) ? parsed.customer_activity_logs : [],
+      customer_admin_notes: Array.isArray(parsed.customer_admin_notes) ? parsed.customer_admin_notes : [],
+      customer_audit_logs: Array.isArray(parsed.customer_audit_logs) ? parsed.customer_audit_logs : [],
+      store_orders: Array.isArray(parsed.store_orders) ? parsed.store_orders : [],
       domain_config: (() => {
         const saved = parsed.domain_config;
         if (!saved || !Array.isArray(saved.domains) || saved.domains.length === 0) {
@@ -12490,6 +12580,3194 @@ function registerCmsRoutes(app, getRequestActor2) {
   });
 }
 
+// server/customerRoutes.ts
+import crypto9 from "crypto";
+
+// src/utils/bulkPricing.ts
+function normalizeBulkTiers(tiers) {
+  if (!Array.isArray(tiers) || tiers.length === 0) return [];
+  const byMinQty = /* @__PURE__ */ new Map();
+  for (const tier of tiers) {
+    const minQuantity = Math.floor(Number(tier?.minQuantity));
+    const discountPercent = Number(tier?.discountPercent);
+    if (!Number.isFinite(minQuantity) || !Number.isFinite(discountPercent) || minQuantity < 2 || discountPercent <= 0 || discountPercent > 95) {
+      continue;
+    }
+    const existing = byMinQty.get(minQuantity);
+    if (!existing || discountPercent > existing.discountPercent) {
+      byMinQty.set(minQuantity, {
+        id: tier.id || `tier-${minQuantity}`,
+        minQuantity,
+        discountPercent: Math.round(discountPercent * 100) / 100,
+        label: tier.label?.trim() || void 0
+      });
+    }
+  }
+  return Array.from(byMinQty.values()).sort((a, b) => a.minQuantity - b.minQuantity);
+}
+function getApplicableBulkTier(product, quantity) {
+  if (!product) return null;
+  const tiers = normalizeBulkTiers(product.bulkPricingTiers);
+  if (tiers.length === 0 || quantity < 2) return null;
+  let matched = null;
+  for (const tier of tiers) {
+    if (quantity >= tier.minQuantity) {
+      matched = tier;
+    }
+  }
+  return matched;
+}
+function getNextBulkTier(product, quantity) {
+  if (!product) return null;
+  const tiers = normalizeBulkTiers(product.bulkPricingTiers);
+  if (tiers.length === 0) return null;
+  const next = tiers.find((t) => t.minQuantity > quantity);
+  if (!next) return null;
+  return {
+    tier: next,
+    unitsNeeded: Math.max(1, next.minQuantity - quantity)
+  };
+}
+function calculateItemBulkPricing(product, quantity, unitPriceOverride) {
+  const safeQty = Math.max(0, Math.floor(Number(quantity) || 0));
+  const unitPrice = Math.max(0, Number(unitPriceOverride ?? product.price) || 0);
+  const originalLineTotal = unitPrice * safeQty;
+  const activeTier = getApplicableBulkTier(product, safeQty);
+  const discountPercent = activeTier ? activeTier.discountPercent : 0;
+  const lineTotal = discountPercent > 0 ? Math.max(0, Math.round(originalLineTotal * (1 - discountPercent / 100))) : originalLineTotal;
+  const savings = Math.max(0, originalLineTotal - lineTotal);
+  const discountedUnitPrice = discountPercent > 0 ? Math.max(0, Math.round(unitPrice * (1 - discountPercent / 100))) : unitPrice;
+  const nextInfo = getNextBulkTier(product, safeQty);
+  return {
+    unitPrice,
+    originalLineTotal,
+    activeTier,
+    discountPercent,
+    discountedUnitPrice,
+    lineTotal,
+    savings,
+    nextTier: nextInfo ? nextInfo.tier : null,
+    unitsNeeded: nextInfo ? nextInfo.unitsNeeded : 0
+  };
+}
+
+// src/utils/deliveryZone.ts
+var OUTSIDE_DHAKA_DISTRICT_MATCHERS = [
+  { label: "Chattogram", tokens: ["chattogram", "chittagong", "\u099A\u099F\u09CD\u099F\u0997\u09CD\u09B0\u09BE\u09AE"] },
+  { label: "Sylhet", tokens: ["sylhet", "\u09B8\u09BF\u09B2\u09C7\u099F"] },
+  { label: "Khulna", tokens: ["khulna", "\u0996\u09C1\u09B2\u09A8\u09BE"] },
+  { label: "Rajshahi", tokens: ["rajshahi", "\u09B0\u09BE\u099C\u09B6\u09BE\u09B9\u09C0"] },
+  { label: "Barishal", tokens: ["barishal", "barisal", "\u09AC\u09B0\u09BF\u09B6\u09BE\u09B2"] },
+  { label: "Rangpur", tokens: ["rangpur", "\u09B0\u0982\u09AA\u09C1\u09B0"] },
+  { label: "Mymensingh", tokens: ["mymensingh", "\u09AE\u09AF\u09BC\u09AE\u09A8\u09B8\u09BF\u0982\u09B9", "\u09AE\u09DF\u09AE\u09A8\u09B8\u09BF\u0982\u09B9"] },
+  { label: "Gazipur", tokens: ["gazipur", "\u0997\u09BE\u099C\u09C0\u09AA\u09C1\u09B0"] },
+  { label: "Narayanganj", tokens: ["narayanganj", "\u09A8\u09BE\u09B0\u09BE\u09AF\u09BC\u09A3\u0997\u099E\u09CD\u099C", "\u09A8\u09BE\u09B0\u09BE\u09DF\u09A3\u0997\u099E\u09CD\u099C"] },
+  { label: "Cumilla", tokens: ["cumilla", "comilla", "\u0995\u09C1\u09AE\u09BF\u09B2\u09CD\u09B2\u09BE"] },
+  { label: "Bogura", tokens: ["bogura", "bogra", "\u09AC\u0997\u09C1\u09A1\u09BC\u09BE", "\u09AC\u0997\u09C1\u09DC\u09BE"] },
+  { label: "Cox's Bazar", tokens: ["cox's bazar", "coxs bazar", "coxsbazar", "\u0995\u0995\u09CD\u09B8\u09AC\u09BE\u099C\u09BE\u09B0"] },
+  { label: "Jessore", tokens: ["jessore", "jashore", "\u09AF\u09B6\u09CB\u09B0"] },
+  { label: "Narsingdi", tokens: ["narsingdi", "\u09A8\u09B0\u09B8\u09BF\u0982\u09A6\u09C0"] },
+  { label: "Tangail", tokens: ["tangail", "\u099F\u09BE\u0999\u09CD\u0997\u09BE\u0987\u09B2"] },
+  { label: "Feni", tokens: ["feni", "\u09AB\u09C7\u09A8\u09C0"] },
+  { label: "Noakhali", tokens: ["noakhali", "\u09A8\u09CB\u09AF\u09BC\u09BE\u0996\u09BE\u09B2\u09C0", "\u09A8\u09CB\u09DF\u09BE\u0996\u09BE\u09B2\u09C0"] },
+  { label: "Brahmanbaria", tokens: ["brahmanbaria", "\u09AC\u09CD\u09B0\u09BE\u09B9\u09CD\u09AE\u09A3\u09AC\u09BE\u09A1\u09BC\u09BF\u09AF\u09BC\u09BE"] },
+  { label: "Dinajpur", tokens: ["dinajpur", "\u09A6\u09BF\u09A8\u09BE\u099C\u09AA\u09C1\u09B0"] },
+  { label: "Pabna", tokens: ["pabna", "\u09AA\u09BE\u09AC\u09A8\u09BE"] },
+  { label: "Kushtia", tokens: ["kushtia", "\u0995\u09C1\u09B7\u09CD\u099F\u09BF\u09AF\u09BC\u09BE", "\u0995\u09C1\u09B7\u09CD\u099F\u09BF\u09DF\u09BE"] },
+  { label: "Faridpur", tokens: ["faridpur", "\u09AB\u09B0\u09BF\u09A6\u09AA\u09C1\u09B0"] },
+  { label: "Jamalpur", tokens: ["jamalpur", "\u099C\u09BE\u09AE\u09BE\u09B2\u09AA\u09C1\u09B0"] },
+  { label: "Kishoreganj", tokens: ["kishoreganj", "\u0995\u09BF\u09B6\u09CB\u09B0\u0997\u099E\u09CD\u099C"] },
+  { label: "Sirajganj", tokens: ["sirajganj", "\u09B8\u09BF\u09B0\u09BE\u099C\u0997\u099E\u09CD\u099C"] },
+  { label: "Natore", tokens: ["natore", "\u09A8\u09BE\u099F\u09CB\u09B0"] },
+  { label: "Naogaon", tokens: ["naogaon", "\u09A8\u0993\u0997\u09BE\u0981"] },
+  { label: "Satkhira", tokens: ["satkhira", "\u09B8\u09BE\u09A4\u0995\u09CD\u09B7\u09C0\u09B0\u09BE"] },
+  { label: "Bhola", tokens: ["bhola", "\u09AD\u09CB\u09B2\u09BE"] },
+  { label: "Patuakhali", tokens: ["patuakhali", "\u09AA\u099F\u09C1\u09AF\u09BC\u09BE\u0996\u09BE\u09B2\u09C0"] },
+  { label: "Habiganj", tokens: ["habiganj", "\u09B9\u09AC\u09BF\u0997\u099E\u09CD\u099C"] },
+  { label: "Moulvibazar", tokens: ["moulvibazar", "\u09AE\u09CC\u09B2\u09AD\u09C0\u09AC\u09BE\u099C\u09BE\u09B0"] },
+  { label: "Sunamganj", tokens: ["sunamganj", "\u09B8\u09C1\u09A8\u09BE\u09AE\u0997\u099E\u09CD\u099C"] },
+  { label: "Manikganj", tokens: ["manikganj", "\u09AE\u09BE\u09A8\u09BF\u0995\u0997\u099E\u09CD\u099C"] },
+  { label: "Munshiganj", tokens: ["munshiganj", "\u09AE\u09C1\u09A8\u09CD\u09B8\u09C0\u0997\u099E\u09CD\u099C"] },
+  { label: "Chandpur", tokens: ["chandpur", "\u099A\u09BE\u0981\u09A6\u09AA\u09C1\u09B0"] },
+  { label: "Lakshmipur", tokens: ["lakshmipur", "\u09B2\u0995\u09CD\u09B7\u09CD\u09AE\u09C0\u09AA\u09C1\u09B0"] },
+  { label: "Madaripur", tokens: ["madaripur", "\u09AE\u09BE\u09A6\u09BE\u09B0\u09C0\u09AA\u09C1\u09B0"] },
+  { label: "Gopalganj", tokens: ["gopalganj", "\u0997\u09CB\u09AA\u09BE\u09B2\u0997\u099E\u09CD\u099C"] },
+  { label: "Rajbari", tokens: ["rajbari", "\u09B0\u09BE\u099C\u09AC\u09BE\u09A1\u09BC\u09C0"] },
+  { label: "Shariatpur", tokens: ["shariatpur", "\u09B6\u09B0\u09C0\u09AF\u09BC\u09A4\u09AA\u09C1\u09B0"] },
+  { label: "Bagerhat", tokens: ["bagerhat", "\u09AC\u09BE\u0997\u09C7\u09B0\u09B9\u09BE\u099F"] },
+  { label: "Chuadanga", tokens: ["chuadanga", "\u099A\u09C1\u09AF\u09BC\u09BE\u09A1\u09BE\u0999\u09CD\u0997\u09BE"] },
+  { label: "Jhenaidah", tokens: ["jhenaidah", "\u099D\u09BF\u09A8\u09BE\u0987\u09A6\u09B9"] },
+  { label: "Magura", tokens: ["magura", "\u09AE\u09BE\u0997\u09C1\u09B0\u09BE"] },
+  { label: "Meherpur", tokens: ["meherpur", "\u09AE\u09C7\u09B9\u09C7\u09B0\u09AA\u09C1\u09B0"] },
+  { label: "Narail", tokens: ["narail", "\u09A8\u09A1\u09BC\u09BE\u0987\u09B2"] },
+  { label: "Chapainawabganj", tokens: ["chapainawabganj", "\u099A\u09BE\u0981\u09AA\u09BE\u0987\u09A8\u09AC\u09BE\u09AC\u0997\u099E\u09CD\u099C"] },
+  { label: "Joypurhat", tokens: ["joypurhat", "\u099C\u09AF\u09BC\u09AA\u09C1\u09B0\u09B9\u09BE\u099F"] },
+  { label: "Gaibandha", tokens: ["gaibandha", "\u0997\u09BE\u0987\u09AC\u09BE\u09A8\u09CD\u09A7\u09BE"] },
+  { label: "Kurigram", tokens: ["kurigram", "\u0995\u09C1\u09A1\u09BC\u09BF\u0997\u09CD\u09B0\u09BE\u09AE"] },
+  { label: "Lalmonirhat", tokens: ["lalmonirhat", "\u09B2\u09BE\u09B2\u09AE\u09A8\u09BF\u09B0\u09B9\u09BE\u099F"] },
+  { label: "Nilphamari", tokens: ["nilphamari", "\u09A8\u09C0\u09B2\u09AB\u09BE\u09AE\u09BE\u09B0\u09C0"] },
+  { label: "Panchagarh", tokens: ["panchagarh", "\u09AA\u099E\u09CD\u099A\u0997\u09A1\u09BC"] },
+  { label: "Thakurgaon", tokens: ["thakurgaon", "\u09A0\u09BE\u0995\u09C1\u09B0\u0997\u09BE\u0981\u0993"] },
+  { label: "Netrokona", tokens: ["netrokona", "\u09A8\u09C7\u09A4\u09CD\u09B0\u0995\u09CB\u09A3\u09BE"] },
+  { label: "Sherpur", tokens: ["sherpur", "\u09B6\u09C7\u09B0\u09AA\u09C1\u09B0"] },
+  { label: "Bandarban", tokens: ["bandarban", "\u09AC\u09BE\u09A8\u09CD\u09A6\u09B0\u09AC\u09BE\u09A8"] },
+  { label: "Khagrachari", tokens: ["khagrachari", "\u0996\u09BE\u0997\u09A1\u09BC\u09BE\u099B\u09A1\u09BC\u09BF"] },
+  { label: "Rangamati", tokens: ["rangamati", "\u09B0\u09BE\u0999\u09CD\u0997\u09BE\u09AE\u09BE\u099F\u09BF"] },
+  { label: "Barguna", tokens: ["barguna", "\u09AC\u09B0\u0997\u09C1\u09A8\u09BE"] },
+  { label: "Jhalokati", tokens: ["jhalokati", "\u099D\u09BE\u09B2\u0995\u09BE\u09A0\u09BF"] },
+  { label: "Pirojpur", tokens: ["pirojpur", "\u09AA\u09BF\u09B0\u09CB\u099C\u09AA\u09C1\u09B0"] }
+];
+var INSIDE_DHAKA_KEYWORDS = [
+  "dhaka",
+  "\u09A2\u09BE\u0995\u09BE",
+  "mirpur",
+  "\u09AE\u09BF\u09B0\u09AA\u09C1\u09B0",
+  "uttara",
+  "\u0989\u09A4\u09CD\u09A4\u09B0\u09BE",
+  "dhanmondi",
+  "\u09A7\u09BE\u09A8\u09AE\u09A8\u09CD\u09A1\u09BF",
+  "banani",
+  "\u09AC\u09A8\u09BE\u09A8\u09C0",
+  "gulshan",
+  "\u0997\u09C1\u09B2\u09B6\u09BE\u09A8",
+  "banasree",
+  "\u09AC\u09A8\u09B6\u09CD\u09B0\u09C0",
+  "rampura",
+  "\u09B0\u09BE\u09AE\u09AA\u09C1\u09B0\u09BE",
+  "mohammadpur",
+  "\u09AE\u09CB\u09B9\u09BE\u09AE\u09CD\u09AE\u09A6\u09AA\u09C1\u09B0",
+  "motijheel",
+  "\u09AE\u09A4\u09BF\u099D\u09BF\u09B2",
+  "badda",
+  "\u09AC\u09BE\u09A1\u09CD\u09A1\u09BE",
+  "khilgaon",
+  "\u0996\u09BF\u09B2\u0997\u09BE\u0981\u0993",
+  "bashundhara",
+  "\u09AC\u09B8\u09C1\u09A8\u09CD\u09A7\u09B0\u09BE",
+  "farmgate",
+  "\u09AB\u09BE\u09B0\u09CD\u09AE\u0997\u09C7\u099F",
+  "tejgaon",
+  "\u09A4\u09C7\u099C\u0997\u09BE\u0981\u0993",
+  "jatrabari",
+  "\u09AF\u09BE\u09A4\u09CD\u09B0\u09BE\u09AC\u09BE\u09A1\u09BC\u09C0",
+  "wari",
+  "\u0993\u09AF\u09BC\u09BE\u09B0\u09C0",
+  "mugda",
+  "\u09AE\u09C1\u0997\u09A6\u09BE",
+  "shyamoli",
+  "\u09B6\u09CD\u09AF\u09BE\u09AE\u09B2\u09C0",
+  "malibagh",
+  "\u09AE\u09BE\u09B2\u09BF\u09AC\u09BE\u0997",
+  "moghbazar",
+  "\u09AE\u0997\u09AC\u09BE\u099C\u09BE\u09B0",
+  "paltan",
+  "\u09AA\u09B2\u09CD\u099F\u09A8",
+  "baridhara",
+  "\u09AC\u09BE\u09B0\u09BF\u09A7\u09BE\u09B0\u09BE",
+  "aftabnagar",
+  "\u0986\u09AB\u09A4\u09BE\u09AC\u09A8\u0997\u09B0",
+  "nikunja",
+  "\u09A8\u09BF\u0995\u09C1\u099E\u09CD\u099C",
+  "khilkhet",
+  "\u0996\u09BF\u09B2\u0995\u09CD\u09B7\u09C7\u09A4",
+  "lalmatia",
+  "\u09B2\u09BE\u09B2\u09AE\u09BE\u099F\u09BF\u09AF\u09BC\u09BE",
+  "kalabagan",
+  "\u0995\u09B2\u09BE\u09AC\u09BE\u0997\u09BE\u09A8",
+  "adabor",
+  "\u0986\u09A6\u09BE\u09AC\u09B0",
+  "cantonment",
+  "\u0995\u09CD\u09AF\u09BE\u09A8\u09CD\u099F\u09A8\u09AE\u09C7\u09A8\u09CD\u099F"
+];
+function containsToken(haystackLower, token) {
+  if (/^[a-z0-9'\s]+$/i.test(token)) {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i");
+    return regex.test(haystackLower);
+  }
+  return haystackLower.includes(token);
+}
+function findOutsideDhakaDistrictInText(text) {
+  const lower = String(text || "").toLowerCase();
+  if (!lower.trim()) return null;
+  for (const entry of OUTSIDE_DHAKA_DISTRICT_MATCHERS) {
+    if (entry.tokens.some((tok) => containsToken(lower, tok))) {
+      return entry.label;
+    }
+  }
+  return null;
+}
+function hasInsideDhakaIndicator(text) {
+  const lower = String(text || "").toLowerCase();
+  if (!lower.trim()) return false;
+  return INSIDE_DHAKA_KEYWORDS.some((tok) => containsToken(lower, tok));
+}
+function validateDeliveryZoneConsistency(params) {
+  const zone = params.cityDivision === "Outside Dhaka" ? "Outside Dhaka" : "Inside Dhaka";
+  const rawDistrict = String(params.district || "").trim();
+  const rawAddress = String(params.address || "").trim();
+  const outsideFromDistrict = rawDistrict && rawDistrict.toLowerCase() !== "dhaka" && rawDistrict !== "\u09A2\u09BE\u0995\u09BE" && rawDistrict.toLowerCase() !== "other" ? findOutsideDhakaDistrictInText(rawDistrict) || rawDistrict : null;
+  const outsideFromAddress = findOutsideDhakaDistrictInText(rawAddress);
+  const insideFromAddress = hasInsideDhakaIndicator(rawAddress);
+  if (zone === "Inside Dhaka") {
+    if (outsideFromDistrict) {
+      return {
+        valid: false,
+        resolvedDistrict: outsideFromDistrict,
+        error: `Selected "Inside Dhaka" delivery does not match district "${outsideFromDistrict}". Please select "Outside Dhaka City".`
+      };
+    }
+    if (outsideFromAddress && !insideFromAddress) {
+      return {
+        valid: false,
+        resolvedDistrict: outsideFromAddress,
+        error: `Your delivery address appears to be in ${outsideFromAddress}. Please select "Outside Dhaka City" delivery.`
+      };
+    }
+    return { valid: true, resolvedDistrict: "Dhaka" };
+  }
+  return {
+    valid: true,
+    resolvedDistrict: outsideFromDistrict || outsideFromAddress || rawDistrict || "Outside Dhaka"
+  };
+}
+
+// server/customerEmailService.ts
+function resolveSiteBaseUrl(requestOrigin) {
+  const cleanOrigin = stripHeaderInjection(requestOrigin || "", 200);
+  if (cleanOrigin && /^https?:\/\//i.test(cleanOrigin)) {
+    return cleanOrigin.replace(/\/+$/, "");
+  }
+  const envUrl = process.env.APP_URL?.trim();
+  if (envUrl && /^https?:\/\//i.test(envUrl) && envUrl !== "MY_APP_URL") {
+    return envUrl.replace(/\/+$/, "");
+  }
+  return CONTACT_WEBSITE_URL;
+}
+function wrapBanglaXpressTemplate(title, subtitle, bodyHtml) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:24px;background:#F7F9F8;font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#222222;">
+  <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #DDE6E1;border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(0,79,45,0.06);">
+    <div style="background:#004F2D;padding:22px 24px;border-bottom:4px solid #E31B23;">
+      <div style="font-size:18px;font-weight:800;letter-spacing:0.03em;color:#FFFFFF;">BANGLA<span style="color:#ff8a8e;">XPRESS</span></div>
+      <div style="font-size:11px;color:#A7F3D0;letter-spacing:0.08em;text-transform:uppercase;margin-top:2px;">SHOP MORE, LIVE BETTER</div>
+      <h1 style="margin:12px 0 2px;font-size:18px;font-weight:700;color:#FFFFFF;">${escapeHtml(title)}</h1>
+      <p style="margin:0;font-size:12px;color:#D1FAE5;">${escapeHtml(subtitle)}</p>
+    </div>
+    <div style="padding:24px;font-size:14px;line-height:1.65;color:#222222;">
+      ${bodyHtml}
+      <div style="margin-top:24px;padding-top:16px;border-top:1px solid #DDE6E1;font-size:12px;color:#64748B;">
+        <strong>BanglaXpress Customer Care</strong><br />
+        Website: <a href="${CONTACT_WEBSITE_URL}" style="color:#006B3C;text-decoration:none;font-weight:600;">${CONTACT_WEBSITE_URL}</a> \xB7 Support: ${CONTACT_RECIPIENT_EMAIL}<br />
+        <span style="color:#94A3B8;">If you did not initiate this request, please contact support immediately.</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+async function sendCustomerWelcomeAndVerificationEmail(params) {
+  const status = getEmailTransportStatus();
+  if (!status.configured) {
+    return {
+      ok: false,
+      provider: "none",
+      error: status.missingEnvHint,
+      retryable: false
+    };
+  }
+  const baseUrl = resolveSiteBaseUrl(params.originUrl);
+  const verifyLink = `${baseUrl}/?verify_token=${encodeURIComponent(params.verificationToken)}`;
+  const safeName = stripHeaderInjection(params.fullName, 120);
+  const text = [
+    `Welcome to BanglaXpress, ${safeName}!`,
+    "",
+    `Your permanent Customer ID: ${params.customerId}`,
+    "",
+    "To verify your email address, use the 6-digit verification code below or click the verification link:",
+    `Verification Code: ${params.otpCode}`,
+    `Verification Link: ${verifyLink}`,
+    "",
+    "This verification code expires in 30 minutes.",
+    "",
+    "BanglaXpress Support",
+    CONTACT_WEBSITE_URL
+  ].join("\n");
+  const bodyHtml = `
+    <p style="margin-top:0;">Hello <strong>${escapeHtml(safeName)}</strong>,</p>
+    <p>Welcome to <strong>BanglaXpress</strong>! Your account has been created with Customer ID <strong style="font-family:monospace;color:#006B3C;">${escapeHtml(params.customerId)}</strong>.</p>
+    <p>Please verify your email address using the code below or by clicking the button:</p>
+    <div style="background:#F7F9F8;border:1px dashed #006B3C;border-radius:12px;padding:16px;text-align:center;margin:18px 0;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#64748B;font-weight:700;">Verification Code</div>
+      <div style="font-size:28px;font-weight:800;letter-spacing:0.25em;color:#004F2D;font-family:monospace;margin-top:4px;">${escapeHtml(params.otpCode)}</div>
+      <div style="font-size:11px;color:#64748B;margin-top:6px;">Valid for 30 minutes \xB7 Single-use code</div>
+    </div>
+    <div style="text-align:center;margin:20px 0;">
+      <a href="${escapeHtml(verifyLink)}" style="display:inline-block;background:#006B3C;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 26px;border-radius:10px;font-size:14px;">Verify Email Address</a>
+    </div>
+  `;
+  return sendTransactionalEmail({
+    to: params.toEmail,
+    subject: "Welcome to BanglaXpress \u2013 Verify Your Email Address",
+    text,
+    html: wrapBanglaXpressTemplate(
+      "Welcome to BanglaXpress!",
+      "Account Created & Email Verification",
+      bodyHtml
+    )
+  });
+}
+async function sendCustomerPasswordResetEmail(params) {
+  const status = getEmailTransportStatus();
+  if (!status.configured) {
+    return {
+      ok: false,
+      provider: "none",
+      error: status.missingEnvHint,
+      retryable: false
+    };
+  }
+  const baseUrl = resolveSiteBaseUrl(params.originUrl);
+  const resetLink = `${baseUrl}/?reset_token=${encodeURIComponent(params.resetToken)}`;
+  const safeName = stripHeaderInjection(params.fullName, 120);
+  const text = [
+    `Hello ${safeName},`,
+    "",
+    "We received a request to reset the password for your BanglaXpress customer account.",
+    "",
+    `Password Reset OTP Code: ${params.otpCode}`,
+    `Direct Reset Link: ${resetLink}`,
+    "",
+    "This single-use reset link and code expire in 15 minutes.",
+    "If you did not request a password reset, you can safely ignore this email.",
+    "",
+    "BanglaXpress Security Team",
+    CONTACT_WEBSITE_URL
+  ].join("\n");
+  const bodyHtml = `
+    <p style="margin-top:0;">Hello <strong>${escapeHtml(safeName)}</strong>,</p>
+    <p>We received a request to reset your BanglaXpress account password. Enter the single-use verification code below in the Customer Portal or click the button to set a new password:</p>
+    <div style="background:#FFF5F5;border:1px dashed #E31B23;border-radius:12px;padding:16px;text-align:center;margin:18px 0;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#64748B;font-weight:700;">Password Reset OTP</div>
+      <div style="font-size:28px;font-weight:800;letter-spacing:0.25em;color:#B9151B;font-family:monospace;margin-top:4px;">${escapeHtml(params.otpCode)}</div>
+      <div style="font-size:11px;color:#64748B;margin-top:6px;">Expires in 15 minutes \xB7 Single-use only</div>
+    </div>
+    <div style="text-align:center;margin:20px 0;">
+      <a href="${escapeHtml(resetLink)}" style="display:inline-block;background:#E31B23;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 26px;border-radius:10px;font-size:14px;">Reset Password Now</a>
+    </div>
+    <p style="font-size:12px;color:#64748B;">If you did not request this change, your account remains secure and you may ignore this message.</p>
+  `;
+  return sendTransactionalEmail({
+    to: params.toEmail,
+    subject: "BanglaXpress Password Reset Request",
+    text,
+    html: wrapBanglaXpressTemplate(
+      "Password Reset Request",
+      "Single-Use Recovery Link & Verification Code",
+      bodyHtml
+    )
+  });
+}
+async function sendCustomerPasswordChangedEmail(params) {
+  const status = getEmailTransportStatus();
+  if (!status.configured) {
+    return { ok: false, provider: "none", error: status.missingEnvHint, retryable: false };
+  }
+  const safeName = stripHeaderInjection(params.fullName, 120);
+  const when = (/* @__PURE__ */ new Date()).toLocaleString("en-US", { timeZone: "Asia/Dhaka" }) + " (BST)";
+  const text = [
+    `Hello ${safeName},`,
+    "",
+    "Your BanglaXpress account password was successfully changed.",
+    `Date & Time: ${when}`,
+    "",
+    "All previous sessions have been signed out for your security.",
+    "If you did not authorize this change, please contact support@banglaxpress.store immediately."
+  ].join("\n");
+  const bodyHtml = `
+    <p style="margin-top:0;">Hello <strong>${escapeHtml(safeName)}</strong>,</p>
+    <p>This is a confirmation that the password for your BanglaXpress account was successfully updated on <strong>${escapeHtml(when)}</strong>.</p>
+    <p style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:12px;color:#065F46;font-size:13px;">
+      For your protection, existing active sessions on other devices have been revoked.
+    </p>
+  `;
+  return sendTransactionalEmail({
+    to: params.toEmail,
+    subject: "BanglaXpress Security Alert \u2013 Password Changed",
+    text,
+    html: wrapBanglaXpressTemplate(
+      "Password Updated Successfully",
+      "Account Security Notification",
+      bodyHtml
+    )
+  });
+}
+async function sendCustomerContactUpdatedEmail(params) {
+  const status = getEmailTransportStatus();
+  if (!status.configured) {
+    return { ok: false, provider: "none", error: status.missingEnvHint, retryable: false };
+  }
+  const safeName = stripHeaderInjection(params.fullName, 120);
+  const bodyHtml = `
+    <p style="margin-top:0;">Hello <strong>${escapeHtml(safeName)}</strong>,</p>
+    <p>Your BanglaXpress customer profile contact information was updated:</p>
+    <div style="background:#F7F9F8;border:1px solid #DDE6E1;border-radius:10px;padding:12px;font-size:13px;">
+      ${escapeHtml(params.changeSummary)}
+    </div>
+  `;
+  return sendTransactionalEmail({
+    to: params.toEmail,
+    subject: "BanglaXpress Account Contact Details Updated",
+    text: `Hello ${safeName},
+
+Your BanglaXpress profile was updated: ${params.changeSummary}`,
+    html: wrapBanglaXpressTemplate("Profile Contact Updated", "Account Notification", bodyHtml)
+  });
+}
+async function sendCustomerOrderConfirmationEmail(params) {
+  const status = getEmailTransportStatus();
+  if (!status.configured) {
+    return { ok: false, provider: "none", error: status.missingEnvHint, retryable: false };
+  }
+  const { order } = params;
+  const itemsListHtml = order.items.map(
+    (it) => `<tr><td style="padding:8px 0;border-bottom:1px solid #F1F5F9;">${escapeHtml(it.name)} \xD7 ${it.quantity}</td><td style="padding:8px 0;text-align:right;font-weight:700;border-bottom:1px solid #F1F5F9;">\u09F3${(it.price * it.quantity).toLocaleString()}</td></tr>`
+  ).join("");
+  const bodyHtml = `
+    <p style="margin-top:0;">Hello <strong>${escapeHtml(order.customerName)}</strong>,</p>
+    <p>Thank you for shopping with BanglaXpress! Your order <strong style="color:#006B3C;">#${escapeHtml(order.id)}</strong> has been received.</p>
+    <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:13px;">
+      ${itemsListHtml}
+      <tr>
+        <td style="padding:10px 0;font-weight:700;">Total Payable</td>
+        <td style="padding:10px 0;text-align:right;font-weight:800;color:#E31B23;font-size:15px;">\u09F3${order.total.toLocaleString()}</td>
+      </tr>
+    </table>
+    <p style="font-size:12px;color:#64748B;">Shipping to: ${escapeHtml(order.address)}, ${escapeHtml(order.district)}</p>
+  `;
+  return sendTransactionalEmail({
+    to: params.toEmail,
+    subject: `Order Confirmation #${stripHeaderInjection(order.id, 40)} \u2013 BanglaXpress`,
+    text: `Thank you ${order.customerName}! Order #${order.id} confirmed. Total: BDT ${order.total}.`,
+    html: wrapBanglaXpressTemplate(
+      `Order Confirmed #${order.id}`,
+      "Thank you for shopping with BanglaXpress",
+      bodyHtml
+    )
+  });
+}
+async function sendCustomerAccountStatusEmail(params) {
+  const status = getEmailTransportStatus();
+  if (!status.configured) {
+    return { ok: false, provider: "none", error: status.missingEnvHint, retryable: false };
+  }
+  const safeName = stripHeaderInjection(params.fullName, 120);
+  const isSuspended = params.newStatus === "suspended";
+  const subject = isSuspended ? "Important Notice: Your BanglaXpress Account Has Been Suspended" : "Your BanglaXpress Account Has Been Reactivated";
+  const bodyHtml = isSuspended ? `<p style="margin-top:0;">Hello <strong>${escapeHtml(safeName)}</strong>,</p>
+       <p>Your BanglaXpress customer account has been temporarily suspended by our administration team.</p>
+       ${params.reason ? `<p style="background:#FFF5F5;border:1px solid #FECACA;padding:12px;border-radius:10px;color:#991B1B;"><strong>Reason:</strong> ${escapeHtml(params.reason)}</p>` : ""}
+       <p>Please reach out to ${CONTACT_RECIPIENT_EMAIL} if you believe this was a mistake.</p>` : `<p style="margin-top:0;">Hello <strong>${escapeHtml(safeName)}</strong>,</p>
+       <p>Good news! Your BanglaXpress customer account has been reactivated and you can now sign in normally.</p>`;
+  return sendTransactionalEmail({
+    to: params.toEmail,
+    subject,
+    text: isSuspended ? `Hello ${safeName}, your BanglaXpress account was suspended. Reason: ${params.reason || "Policy review"}` : `Hello ${safeName}, your BanglaXpress account has been reactivated.`,
+    html: wrapBanglaXpressTemplate(
+      isSuspended ? "Account Suspended" : "Account Reactivated",
+      "Account Status Update",
+      bodyHtml
+    )
+  });
+}
+
+// server/customerService.ts
+import crypto8 from "crypto";
+function normalizeBangladeshMobile(raw) {
+  const cleaned = String(raw || "").trim().replace(/[\s\-()]/g, "");
+  if (!cleaned) {
+    return { valid: false, e164: "", local: "", error: "Mobile number is required." };
+  }
+  let digits = cleaned.startsWith("+") ? cleaned.slice(1) : cleaned;
+  if (!/^\d+$/.test(digits)) {
+    return {
+      valid: false,
+      e164: "",
+      local: "",
+      error: "Mobile number must contain digits only."
+    };
+  }
+  if (digits.startsWith("8801") && digits.length === 13) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith("1") && digits.length === 10) {
+    digits = `0${digits}`;
+  }
+  if (!/^01[3-9]\d{8}$/.test(digits)) {
+    return {
+      valid: false,
+      e164: "",
+      local: "",
+      error: "Enter a valid Bangladesh mobile number (e.g., 017XXXXXXXX or +88017XXXXXXXX)."
+    };
+  }
+  return {
+    valid: true,
+    e164: `+88${digits}`,
+    local: digits
+  };
+}
+function normalizeEmail(raw) {
+  return stripHeaderInjection(String(raw || "").trim().toLowerCase(), 160);
+}
+function validateEmailStrict(raw) {
+  const email = normalizeEmail(raw);
+  if (!email) {
+    return { valid: false, email: "", error: "Email address is required." };
+  }
+  if (!isValidEmailAddress(email)) {
+    return { valid: false, email: "", error: "Please enter a valid email address." };
+  }
+  return { valid: true, email };
+}
+function validatePasswordStrength(password) {
+  const pw = String(password || "");
+  if (pw.length < 8) {
+    return { valid: false, error: "Password must be at least 8 characters long." };
+  }
+  if (pw.length > 128) {
+    return { valid: false, error: "Password must not exceed 128 characters." };
+  }
+  if (!/[a-z]/.test(pw)) {
+    return { valid: false, error: "Password must contain at least one lowercase letter." };
+  }
+  if (!/[A-Z]/.test(pw)) {
+    return { valid: false, error: "Password must contain at least one uppercase letter." };
+  }
+  if (!/\d/.test(pw)) {
+    return { valid: false, error: "Password must contain at least one number." };
+  }
+  return { valid: true };
+}
+function hashPassword(password) {
+  const salt = crypto8.randomBytes(16).toString("hex");
+  const derived = crypto8.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+function verifyPassword(password, storedHash) {
+  if (!storedHash || !storedHash.startsWith("scrypt$")) return false;
+  const parts = storedHash.split("$");
+  if (parts.length !== 3) return false;
+  const [, salt, hexDigest] = parts;
+  if (!salt || !hexDigest) return false;
+  try {
+    const derived = crypto8.scryptSync(password, salt, 64);
+    const storedBuf = Buffer.from(hexDigest, "hex");
+    if (derived.length !== storedBuf.length) return false;
+    return crypto8.timingSafeEqual(derived, storedBuf);
+  } catch {
+    return false;
+  }
+}
+function hashTokenOrOtp(raw) {
+  return crypto8.createHash("sha256").update(String(raw || "")).digest("hex");
+}
+function generateOpaqueToken(bytes = 32) {
+  return crypto8.randomBytes(bytes).toString("base64url");
+}
+function generateNumericOtp(digits = 6) {
+  const min = Math.pow(10, digits - 1);
+  const max = Math.pow(10, digits) - 1;
+  return String(crypto8.randomInt(min, max + 1));
+}
+function generatePermanentCustomerId(db) {
+  let candidate = "";
+  do {
+    const num = 1e4 + crypto8.randomInt(0, 9e4);
+    const suffix = crypto8.randomBytes(2).toString("hex").toUpperCase();
+    candidate = `BX-C-${num}${suffix}`;
+  } while (db.customers.some((c) => c.id === candidate));
+  return candidate;
+}
+function maskWalletNumber(raw) {
+  const clean = sanitizePlainText(raw, 40).trim();
+  if (!clean) return "N/A";
+  if (clean.length <= 4) return "\u2022\u2022\u2022\u2022";
+  return `${clean.slice(0, 3)}\u2022\u2022\u2022\u2022${clean.slice(-3)}`;
+}
+function toPublicCustomerProfile(rec) {
+  return {
+    id: rec.id,
+    fullName: rec.fullName,
+    mobile: rec.mobile,
+    mobileLocal: rec.mobileLocal,
+    email: rec.email,
+    emailVerified: Boolean(rec.emailVerified),
+    mobileVerified: Boolean(rec.mobileVerified),
+    isVerified: Boolean(rec.isVerified || rec.emailVerified || rec.mobileVerified),
+    status: rec.status,
+    suspendedReason: rec.suspendedReason,
+    receiveMarketingSms: Boolean(rec.receiveMarketingSms),
+    district: rec.district || "Dhaka",
+    termsAcceptedAt: rec.termsAcceptedAt,
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+    lastLoginAt: rec.lastLoginAt || null,
+    loginCount: Number(rec.loginCount || 0)
+  };
+}
+function appendCustomerActivity(db, entry) {
+  db.customer_activity_logs.unshift({
+    id: `cact-${Date.now()}-${crypto8.randomBytes(3).toString("hex")}`,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+    ...entry
+  });
+  if (db.customer_activity_logs.length > 5e3) {
+    db.customer_activity_logs = db.customer_activity_logs.slice(0, 5e3);
+  }
+}
+function appendCustomerAdminAudit(db, entry) {
+  db.customer_audit_logs.unshift({
+    id: `caud-${Date.now()}-${crypto8.randomBytes(3).toString("hex")}`,
+    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+    ...entry
+  });
+  if (db.customer_audit_logs.length > 5e3) {
+    db.customer_audit_logs = db.customer_audit_logs.slice(0, 5e3);
+  }
+}
+function findCustomerByLoginIdentifier(db, identifier) {
+  const clean = String(identifier || "").trim();
+  if (!clean) return void 0;
+  if (clean.includes("@")) {
+    const normEmail = normalizeEmail(clean);
+    return db.customers.find((c) => c.email === normEmail && c.status !== "archived");
+  }
+  const mob = normalizeBangladeshMobile(clean);
+  if (mob.valid) {
+    return db.customers.find(
+      (c) => (c.mobile === mob.e164 || c.mobileLocal === mob.local) && c.status !== "archived"
+    );
+  }
+  return void 0;
+}
+function buildCustomerPortalSnapshot(db, customer) {
+  const customerId = customer.id;
+  const addresses = db.customer_addresses.filter((a) => a.customerId === customerId);
+  const paymentOptions = db.customer_payment_options.filter((p) => p.customerId === customerId);
+  const orders = db.store_orders.filter((o) => o.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const returns = db.customer_returns.filter((r) => r.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const cancellations = db.customer_cancellations.filter((c) => c.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const reviews = db.customer_reviews.filter((rev) => rev.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const wishlistProductIds = db.customer_wishlists.filter((w) => w.customerId === customerId).map((w) => w.productId);
+  const pendingOrders = orders.filter(
+    (o) => o.status === "pending" || o.status === "confirmed"
+  ).length;
+  const toShipOrders = orders.filter((o) => o.status === "processing").length;
+  const toReceiveOrders = orders.filter((o) => o.status === "shipped").length;
+  const completedOrders = orders.filter((o) => o.status === "delivered").length;
+  const cancelledOrders = orders.filter((o) => o.status === "cancelled").length;
+  const returnedOrders = returns.length;
+  const lifetimeValue = orders.filter((o) => o.status !== "cancelled").reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+  const summary = {
+    allOrders: orders.length,
+    pendingOrders,
+    toShipOrders,
+    toReceiveOrders,
+    completedOrders,
+    cancelledOrders,
+    returnedOrders,
+    wishlistCount: wishlistProductIds.length,
+    reviewsCount: reviews.length,
+    addressesCount: addresses.length,
+    paymentMethodsCount: paymentOptions.length,
+    lifetimeValue
+  };
+  return {
+    customer: toPublicCustomerProfile(customer),
+    summary,
+    addresses,
+    paymentOptions,
+    orders,
+    returns,
+    cancellations,
+    reviews,
+    wishlistProductIds
+  };
+}
+function toAdminCustomerListItem(db, customer) {
+  const customerId = customer.id;
+  const custOrders = db.store_orders.filter((o) => o.customerId === customerId);
+  const validOrders = custOrders.filter((o) => o.status !== "cancelled");
+  const totalPurchaseValue = validOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+  const sortedOrders = [...custOrders].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  return {
+    ...toPublicCustomerProfile(customer),
+    totalOrders: custOrders.length,
+    totalPurchaseValue,
+    lastOrderDate: sortedOrders[0]?.createdAt || null,
+    addressesCount: db.customer_addresses.filter((a) => a.customerId === customerId).length,
+    reviewsCount: db.customer_reviews.filter((r) => r.customerId === customerId).length,
+    returnsCount: db.customer_returns.filter((r) => r.customerId === customerId).length,
+    wishlistCount: db.customer_wishlists.filter((w) => w.customerId === customerId).length
+  };
+}
+function buildAdminCustomerDetail(db, customer) {
+  const customerId = customer.id;
+  const listItem = toAdminCustomerListItem(db, customer);
+  const resetRecords = db.customer_verifications.filter((v) => v.customerId === customerId && v.purpose === "password_reset").sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const nowMs = Date.now();
+  const hasPendingToken = resetRecords.some(
+    (v) => !v.usedAt && new Date(v.expiresAt).getTime() > nowMs
+  );
+  return {
+    customer: listItem,
+    addresses: db.customer_addresses.filter((a) => a.customerId === customerId),
+    paymentOptions: db.customer_payment_options.filter((p) => p.customerId === customerId),
+    orders: db.store_orders.filter((o) => o.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    returns: db.customer_returns.filter((r) => r.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    cancellations: db.customer_cancellations.filter((c) => c.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    reviews: db.customer_reviews.filter((r) => r.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    wishlistProductIds: db.customer_wishlists.filter((w) => w.customerId === customerId).map((w) => w.productId),
+    activityLogs: db.customer_activity_logs.filter((a) => a.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    adminNotes: db.customer_admin_notes.filter((n) => n.customerId === customerId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    passwordResetStatus: {
+      hasPendingToken,
+      lastRequestedAt: resetRecords[0]?.createdAt || null
+    }
+  };
+}
+function computeAdminCustomerAnalytics(db, startDateIso, endDateIso) {
+  const now = /* @__PURE__ */ new Date();
+  const todayStr = now.toISOString().slice(0, 10);
+  const monthPrefix = now.toISOString().slice(0, 7);
+  const startMs = startDateIso ? new Date(startDateIso).getTime() : 0;
+  const endMs = endDateIso ? new Date(endDateIso).getTime() + 86399999 : Number.MAX_SAFE_INTEGER;
+  const allCustomers = db.customers;
+  const rangeCustomers = allCustomers.filter((c) => {
+    const t = new Date(c.createdAt).getTime();
+    return t >= startMs && t <= endMs;
+  });
+  const nonArchived = allCustomers.filter((c) => c.status !== "archived");
+  const verifiedCustomers = nonArchived.filter((c) => c.isVerified || c.emailVerified || c.mobileVerified).length;
+  const unverifiedCustomers = nonArchived.length - verifiedCustomers;
+  const activeCustomers = allCustomers.filter((c) => c.status === "active").length;
+  const suspendedCustomers = allCustomers.filter((c) => c.status === "suspended").length;
+  const archivedCustomers = allCustomers.filter((c) => c.status === "archived").length;
+  const newToday = nonArchived.filter((c) => c.createdAt.slice(0, 10) === todayStr).length;
+  const newThisMonth = nonArchived.filter((c) => c.createdAt.slice(0, 7) === monthPrefix).length;
+  const ordersByCustomer = /* @__PURE__ */ new Map();
+  let totalCustomerRevenue = 0;
+  for (const ord of db.store_orders) {
+    if (!ord.customerId) continue;
+    if (ord.status === "cancelled") continue;
+    ordersByCustomer.set(ord.customerId, (ordersByCustomer.get(ord.customerId) || 0) + 1);
+    totalCustomerRevenue += Number(ord.total) || 0;
+  }
+  let purchasingCustomers = 0;
+  let repeatCustomers = 0;
+  for (const cust of nonArchived) {
+    const count = ordersByCustomer.get(cust.id) || 0;
+    if (count >= 1) purchasingCustomers += 1;
+    if (count >= 2) repeatCustomers += 1;
+  }
+  const customersWithoutOrders = Math.max(0, nonArchived.length - purchasingCustomers);
+  const dayCounts = /* @__PURE__ */ new Map();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 864e5).toISOString().slice(0, 10);
+    dayCounts.set(d, 0);
+  }
+  for (const c of rangeCustomers) {
+    const d = c.createdAt.slice(0, 10);
+    dayCounts.set(d, (dayCounts.get(d) || 0) + 1);
+  }
+  const dailyRegistrations = Array.from(dayCounts.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([date, count]) => ({ date, count }));
+  const monthBuckets = /* @__PURE__ */ new Map();
+  for (let m = 5; m >= 0; m--) {
+    const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - m, 1));
+    monthBuckets.set(dt.toISOString().slice(0, 7), 0);
+  }
+  for (const c of nonArchived) {
+    const ym = c.createdAt.slice(0, 7);
+    if (monthBuckets.has(ym)) {
+      monthBuckets.set(ym, (monthBuckets.get(ym) || 0) + 1);
+    }
+  }
+  let cumulative = nonArchived.filter((c) => {
+    const firstMonth = Array.from(monthBuckets.keys())[0];
+    return firstMonth ? c.createdAt.slice(0, 7) < firstMonth : false;
+  }).length;
+  const monthlyGrowth = Array.from(monthBuckets.entries()).map(([month, count]) => {
+    cumulative += count;
+    return { month, newCustomers: count, cumulative };
+  });
+  const districtMap = /* @__PURE__ */ new Map();
+  for (const c of nonArchived) {
+    const dist = (c.district || "Dhaka").trim() || "Dhaka";
+    districtMap.set(dist, (districtMap.get(dist) || 0) + 1);
+  }
+  const districtDistribution = Array.from(districtMap.entries()).map(([district, customers]) => ({ district, customers })).sort((a, b) => b.customers - a.customers).slice(0, 8);
+  const purchaseActivityMap = /* @__PURE__ */ new Map();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 864e5).toISOString().slice(0, 10);
+    purchaseActivityMap.set(d, { orders: 0, revenue: 0 });
+  }
+  for (const ord of db.store_orders) {
+    if (!ord.customerId || ord.status === "cancelled") continue;
+    const d = new Date(ord.createdAt).toISOString().slice(0, 10);
+    if (purchaseActivityMap.has(d)) {
+      const prev = purchaseActivityMap.get(d);
+      purchaseActivityMap.set(d, {
+        orders: prev.orders + 1,
+        revenue: prev.revenue + (Number(ord.total) || 0)
+      });
+    }
+  }
+  const purchaseActivity = Array.from(purchaseActivityMap.entries()).map(([date, vals]) => ({
+    date,
+    orders: vals.orders,
+    revenue: vals.revenue
+  }));
+  const newPurchasing = Math.max(0, purchasingCustomers - repeatCustomers);
+  return {
+    metrics: {
+      totalRegistered: nonArchived.length,
+      newToday,
+      newThisMonth,
+      verifiedCustomers,
+      unverifiedCustomers,
+      activeCustomers,
+      suspendedCustomers,
+      archivedCustomers,
+      purchasingCustomers,
+      repeatCustomers,
+      customersWithoutOrders,
+      totalCustomerRevenue
+    },
+    charts: {
+      dailyRegistrations,
+      monthlyGrowth,
+      verificationBreakdown: [
+        { name: "Verified", value: verifiedCustomers, color: "#006B3C" },
+        { name: "Unverified", value: unverifiedCustomers, color: "#F59E0B" }
+      ],
+      purchasingBreakdown: [
+        { name: "New Buyers (1 Order)", value: newPurchasing, color: "#0284C7" },
+        { name: "Repeat Buyers (2+)", value: repeatCustomers, color: "#006B3C" },
+        { name: "No Orders Yet", value: customersWithoutOrders, color: "#94A3B8" }
+      ],
+      districtDistribution,
+      purchaseActivity
+    }
+  };
+}
+
+// server/customerRoutes.ts
+var CUSTOMER_SESSION_COOKIE = "bx_customer_session";
+var registerIpRateMap = /* @__PURE__ */ new Map();
+var loginIpRateMap = /* @__PURE__ */ new Map();
+var forgotIpRateMap = /* @__PURE__ */ new Map();
+function getClientIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || String(req.ip || "unknown");
+}
+function checkSlidingRateLimit(map, key, maxPerMinute, maxPerHour) {
+  const now = Date.now();
+  const prev = (map.get(key) || []).filter((ts) => now - ts < 36e5);
+  const lastMin = prev.filter((ts) => now - ts < 6e4);
+  if (lastMin.length >= maxPerMinute || prev.length >= maxPerHour) {
+    map.set(key, prev);
+    return false;
+  }
+  prev.push(now);
+  map.set(key, prev);
+  return true;
+}
+function parseCookies(req) {
+  const raw = String(req.headers.cookie || "");
+  const out = {};
+  if (!raw) return out;
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) {
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
+    }
+  }
+  return out;
+}
+function isHttpsRequest(req) {
+  if (req.secure) return true;
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  return proto === "https";
+}
+function setCustomerSessionCookie(req, res, rawToken, maxAgeSeconds) {
+  const secure = isHttpsRequest(req);
+  const parts = [
+    `${CUSTOMER_SESSION_COOKIE}=${encodeURIComponent(rawToken)}`,
+    "Path=/",
+    `Max-Age=${maxAgeSeconds}`,
+    "HttpOnly"
+  ];
+  if (secure) {
+    parts.push("SameSite=None", "Secure", "Partitioned");
+  } else {
+    parts.push("SameSite=Lax");
+  }
+  res.setHeader("Set-Cookie", parts.join("; "));
+}
+function clearCustomerSessionCookie(req, res) {
+  const secure = isHttpsRequest(req);
+  const parts = [
+    `${CUSTOMER_SESSION_COOKIE}=`,
+    "Path=/",
+    "Max-Age=0",
+    "HttpOnly"
+  ];
+  if (secure) {
+    parts.push("SameSite=None", "Secure", "Partitioned");
+  } else {
+    parts.push("SameSite=Lax");
+  }
+  res.setHeader("Set-Cookie", parts.join("; "));
+}
+function extractSessionToken(req) {
+  const authHeader = String(req.header("authorization") || "");
+  if (authHeader.toLowerCase().startsWith("bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return { token: bearer, viaCookie: false };
+  }
+  const cookies = parseCookies(req);
+  if (cookies[CUSTOMER_SESSION_COOKIE]) {
+    return { token: cookies[CUSTOMER_SESSION_COOKIE], viaCookie: true };
+  }
+  return { token: "", viaCookie: false };
+}
+function verifyCookieCsrf(req) {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return true;
+  if (req.header("x-requested-with")) return true;
+  const origin = String(req.header("origin") || "");
+  const host = String(req.header("x-forwarded-host") || req.header("host") || "");
+  if (!origin || !host) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+function resolveAuthenticatedCustomer(req) {
+  const { token, viaCookie } = extractSessionToken(req);
+  if (!token) {
+    return { customer: null, sessionId: null, errorStatus: 401, errorMessage: "Authentication required." };
+  }
+  if (viaCookie && !verifyCookieCsrf(req)) {
+    return {
+      customer: null,
+      sessionId: null,
+      errorStatus: 403,
+      errorMessage: "Cross-origin state mutation check failed."
+    };
+  }
+  const db = readDb();
+  const tokenHash = hashTokenOrOtp(token);
+  const nowMs = Date.now();
+  const session = db.customer_sessions.find(
+    (s) => s.tokenHash === tokenHash && !s.revokedAt && new Date(s.expiresAt).getTime() > nowMs
+  );
+  if (!session) {
+    return {
+      customer: null,
+      sessionId: null,
+      errorStatus: 401,
+      errorMessage: "Session expired or invalid. Please log in again."
+    };
+  }
+  const customer = db.customers.find((c) => c.id === session.customerId);
+  if (!customer || customer.status === "archived") {
+    return {
+      customer: null,
+      sessionId: null,
+      errorStatus: 401,
+      errorMessage: "Account is no longer active."
+    };
+  }
+  if (customer.status === "suspended") {
+    return {
+      customer: null,
+      sessionId: null,
+      errorStatus: 403,
+      errorMessage: customer.suspendedReason ? `Your account is suspended: ${customer.suspendedReason}` : "Your account has been suspended. Please contact support@banglaxpress.store."
+    };
+  }
+  return { customer, sessionId: session.id };
+}
+function requireCustomerAuth(req, res, next) {
+  const auth = resolveAuthenticatedCustomer(req);
+  if (!auth.customer) {
+    if (auth.errorStatus === 401 || auth.errorStatus === 403) {
+      clearCustomerSessionCookie(req, res);
+    }
+    return res.status(auth.errorStatus || 401).json({
+      ok: false,
+      code: auth.errorStatus === 403 ? "ACCOUNT_RESTRICTED" : "UNAUTHORIZED",
+      error: auth.errorMessage || "Authentication required."
+    });
+  }
+  req.authenticatedCustomerId = auth.customer.id;
+  req.authenticatedSessionId = auth.sessionId;
+  return next();
+}
+function getRequestOriginUrl(req) {
+  const origin = String(req.header("origin") || "").trim();
+  if (origin && /^https?:\/\//i.test(origin)) return origin;
+  const host = String(req.header("x-forwarded-host") || req.header("host") || "").trim();
+  if (host) {
+    const proto = isHttpsRequest(req) ? "https" : "http";
+    return `${proto}://${host}`;
+  }
+  return "https://banglaxpress.store";
+}
+function registerCustomerRoutes(app, getRequestActor2) {
+  app.get("/api/customer/auth/capabilities", (_req, res) => {
+    const emailStatus = getEmailTransportStatus();
+    return res.json({
+      ok: true,
+      emailConfigured: emailStatus.configured,
+      emailProvider: emailStatus.activeProvider,
+      smsOtpConfigured: Boolean(process.env.SMS_API_KEY?.trim()),
+      smsProviderHint: "SMS OTP gateway (e.g., SSLWireless / BulkSMSBD) is not configured in server environment secrets."
+    });
+  });
+  app.post("/api/customer/auth/register", async (req, res) => {
+    const body = req.body || {};
+    if (body.website && String(body.website).trim() !== "") {
+      return res.status(400).json({ ok: false, error: "Automated submission blocked." });
+    }
+    const formLoadedAt = Number(body.formLoadedAt);
+    if (Number.isFinite(formLoadedAt) && formLoadedAt > 0 && Date.now() - formLoadedAt < 500) {
+      return res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        error: "Please take a moment before submitting your registration."
+      });
+    }
+    const ip = getClientIp(req);
+    if (!checkSlidingRateLimit(registerIpRateMap, ip, 5, 25)) {
+      return res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        error: "Too many registration attempts from your network. Please try again later."
+      });
+    }
+    const fullName = stripHeaderInjection(sanitizePlainText(body.fullName || "", 120), 120);
+    if (fullName.length < 2) {
+      return res.status(400).json({
+        ok: false,
+        error: "Full name must be at least 2 characters."
+      });
+    }
+    const mobileCheck = normalizeBangladeshMobile(body.mobile || "");
+    if (!mobileCheck.valid) {
+      return res.status(400).json({ ok: false, error: mobileCheck.error });
+    }
+    const emailCheck = validateEmailStrict(body.email || "");
+    if (!emailCheck.valid) {
+      return res.status(400).json({ ok: false, error: emailCheck.error });
+    }
+    const password = String(body.password || "");
+    const confirmPassword = String(body.confirmPassword || "");
+    const pwCheck = validatePasswordStrength(password);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ ok: false, error: pwCheck.error });
+    }
+    if (password !== confirmPassword) {
+      return res.status(400).json({
+        ok: false,
+        error: "Password and Confirm Password do not match."
+      });
+    }
+    if (body.acceptTerms !== true) {
+      return res.status(400).json({
+        ok: false,
+        error: "You must accept the Terms & Conditions and Privacy Policy."
+      });
+    }
+    const district = stripHeaderInjection(sanitizePlainText(body.district || "Dhaka", 60), 60) || "Dhaka";
+    const db = readDb();
+    const existingEmail = db.customers.find(
+      (c) => c.email === emailCheck.email && c.status !== "archived"
+    );
+    if (existingEmail) {
+      return res.status(409).json({
+        ok: false,
+        code: "DUPLICATE_EMAIL",
+        error: "An account with this email address already exists. Please log in instead."
+      });
+    }
+    const existingMobile = db.customers.find(
+      (c) => (c.mobile === mobileCheck.e164 || c.mobileLocal === mobileCheck.local) && c.status !== "archived"
+    );
+    if (existingMobile) {
+      return res.status(409).json({
+        ok: false,
+        code: "DUPLICATE_MOBILE",
+        error: "An account with this mobile number already exists. Please log in instead."
+      });
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const customerId = generatePermanentCustomerId(db);
+    const newCustomer = {
+      id: customerId,
+      fullName,
+      mobile: mobileCheck.e164,
+      mobileLocal: mobileCheck.local,
+      email: emailCheck.email,
+      passwordHash: hashPassword(password),
+      emailVerified: false,
+      mobileVerified: false,
+      isVerified: false,
+      status: "active",
+      receiveMarketingSms: Boolean(body.receiveMarketingSms ?? true),
+      district,
+      termsAcceptedAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      lastLoginAt: nowIso,
+      loginCount: 1,
+      failedLoginAttempts: 0,
+      lockoutUntil: null
+    };
+    db.customers.unshift(newCustomer);
+    const rawVerifyToken = generateOpaqueToken(32);
+    const rawOtp = generateNumericOtp(6);
+    db.customer_verifications.unshift({
+      id: `ver-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId,
+      purpose: "email_verify",
+      email: emailCheck.email,
+      tokenHash: hashTokenOrOtp(rawVerifyToken),
+      otpHash: hashTokenOrOtp(rawOtp),
+      expiresAt: new Date(Date.now() + 30 * 60 * 1e3).toISOString(),
+      usedAt: null,
+      attempts: 0,
+      maxAttempts: 5,
+      lastSentAt: nowIso,
+      createdAt: nowIso
+    });
+    const sessionToken = generateOpaqueToken(32);
+    const ttlSec = 7 * 24 * 3600;
+    db.customer_sessions.unshift({
+      id: `sess-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId,
+      tokenHash: hashTokenOrOtp(sessionToken),
+      expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
+      createdAt: nowIso,
+      lastActiveAt: nowIso,
+      ipAddress: ip,
+      userAgent: String(req.header("user-agent") || "").slice(0, 200),
+      revokedAt: null
+    });
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "register",
+      description: `Registered new customer account (${emailCheck.email}, ${mobileCheck.e164})`,
+      ipAddress: ip
+    });
+    writeDb(db);
+    const emailResult = await sendCustomerWelcomeAndVerificationEmail({
+      toEmail: newCustomer.email,
+      fullName: newCustomer.fullName,
+      customerId: newCustomer.id,
+      verificationToken: rawVerifyToken,
+      otpCode: rawOtp,
+      originUrl: getRequestOriginUrl(req)
+    });
+    if (emailResult.ok) {
+      const dbAfter = readDb();
+      appendCustomerActivity(dbAfter, {
+        customerId,
+        eventType: "verification_sent",
+        description: `Welcome & verification email delivered via ${emailResult.provider}`,
+        ipAddress: ip
+      });
+      writeDb(dbAfter);
+    }
+    setCustomerSessionCookie(req, res, sessionToken, ttlSec);
+    const latestDb = readDb();
+    const freshCust = latestDb.customers.find((c) => c.id === customerId) || newCustomer;
+    return res.status(201).json({
+      ok: true,
+      sessionToken,
+      snapshot: buildCustomerPortalSnapshot(latestDb, freshCust),
+      emailDelivery: {
+        sent: emailResult.ok,
+        provider: emailResult.provider,
+        error: emailResult.ok ? null : emailResult.error || "Email delivery unavailable"
+      }
+    });
+  });
+  app.post("/api/customer/auth/login", (req, res) => {
+    const body = req.body || {};
+    const ip = getClientIp(req);
+    if (!checkSlidingRateLimit(loginIpRateMap, ip, 12, 60)) {
+      return res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        error: "Too many login attempts. Please wait a minute before trying again."
+      });
+    }
+    const identifier = String(body.identifier || body.phoneOrEmail || "").trim();
+    const password = String(body.password || "");
+    const rememberMe = Boolean(body.rememberMe ?? true);
+    if (!identifier || !password) {
+      return res.status(400).json({
+        ok: false,
+        error: "Please enter your phone number or email and password."
+      });
+    }
+    const db = readDb();
+    const customer = findCustomerByLoginIdentifier(db, identifier);
+    if (!customer) {
+      return res.status(401).json({
+        ok: false,
+        code: "INVALID_CREDENTIALS",
+        error: "Invalid phone number/email or password."
+      });
+    }
+    if (customer.lockoutUntil && new Date(customer.lockoutUntil).getTime() > Date.now()) {
+      const remainingMins = Math.max(
+        1,
+        Math.ceil((new Date(customer.lockoutUntil).getTime() - Date.now()) / 6e4)
+      );
+      return res.status(429).json({
+        ok: false,
+        code: "ACCOUNT_LOCKED",
+        error: `Too many failed login attempts. Try again in ${remainingMins} minute(s).`
+      });
+    }
+    if (customer.status === "suspended") {
+      return res.status(403).json({
+        ok: false,
+        code: "ACCOUNT_SUSPENDED",
+        error: customer.suspendedReason ? `Your account has been suspended: ${customer.suspendedReason}` : "Your account has been suspended. Please contact BanglaXpress support."
+      });
+    }
+    if (!verifyPassword(password, customer.passwordHash)) {
+      const fails = Number(customer.failedLoginAttempts || 0) + 1;
+      customer.failedLoginAttempts = fails;
+      if (fails >= 5) {
+        customer.lockoutUntil = new Date(Date.now() + 15 * 60 * 1e3).toISOString();
+      }
+      appendCustomerActivity(db, {
+        customerId: customer.id,
+        eventType: "login_failed",
+        description: `Failed login attempt (${fails} consecutive)`,
+        ipAddress: ip
+      });
+      writeDb(db);
+      return res.status(401).json({
+        ok: false,
+        code: "INVALID_CREDENTIALS",
+        error: fails >= 5 ? "Account temporarily locked for 15 minutes due to 5 failed login attempts." : "Invalid phone number/email or password."
+      });
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    customer.failedLoginAttempts = 0;
+    customer.lockoutUntil = null;
+    customer.lastLoginAt = nowIso;
+    customer.loginCount = Number(customer.loginCount || 0) + 1;
+    customer.updatedAt = nowIso;
+    const sessionToken = generateOpaqueToken(32);
+    const ttlSec = rememberMe ? 30 * 24 * 3600 : 24 * 3600;
+    db.customer_sessions.unshift({
+      id: `sess-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId: customer.id,
+      tokenHash: hashTokenOrOtp(sessionToken),
+      expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
+      createdAt: nowIso,
+      lastActiveAt: nowIso,
+      ipAddress: ip,
+      userAgent: String(req.header("user-agent") || "").slice(0, 200),
+      revokedAt: null
+    });
+    if (db.customer_sessions.length > 2e3) {
+      db.customer_sessions = db.customer_sessions.slice(0, 2e3);
+    }
+    appendCustomerActivity(db, {
+      customerId: customer.id,
+      eventType: "login_success",
+      description: "Customer signed in successfully",
+      ipAddress: ip
+    });
+    writeDb(db);
+    setCustomerSessionCookie(req, res, sessionToken, ttlSec);
+    return res.json({
+      ok: true,
+      sessionToken,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.get("/api/customer/auth/me", (req, res) => {
+    const auth = resolveAuthenticatedCustomer(req);
+    if (!auth.customer) {
+      return res.status(200).json({
+        ok: false,
+        authenticated: false,
+        snapshot: null
+      });
+    }
+    const db = readDb();
+    const sess = db.customer_sessions.find((s) => s.id === auth.sessionId);
+    if (sess) {
+      sess.lastActiveAt = (/* @__PURE__ */ new Date()).toISOString();
+      writeDb(db);
+    }
+    return res.json({
+      ok: true,
+      authenticated: true,
+      snapshot: buildCustomerPortalSnapshot(db, auth.customer)
+    });
+  });
+  app.post("/api/customer/auth/logout", (req, res) => {
+    const { token } = extractSessionToken(req);
+    if (token) {
+      const db = readDb();
+      const tokenHash = hashTokenOrOtp(token);
+      const sess = db.customer_sessions.find((s) => s.tokenHash === tokenHash && !s.revokedAt);
+      if (sess) {
+        sess.revokedAt = (/* @__PURE__ */ new Date()).toISOString();
+        appendCustomerActivity(db, {
+          customerId: sess.customerId,
+          eventType: "logout",
+          description: "Customer signed out securely",
+          ipAddress: getClientIp(req)
+        });
+        writeDb(db);
+      }
+    }
+    clearCustomerSessionCookie(req, res);
+    return res.json({ ok: true });
+  });
+  app.post("/api/customer/auth/verify-email/resend", requireCustomerAuth, async (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    if (customer.emailVerified) {
+      return res.json({
+        ok: true,
+        alreadyVerified: true,
+        message: "Your email address is already verified."
+      });
+    }
+    const emailStatus = getEmailTransportStatus();
+    if (!emailStatus.configured) {
+      return res.status(503).json({
+        ok: false,
+        code: "EMAIL_NOT_CONFIGURED",
+        error: emailStatus.missingEnvHint
+      });
+    }
+    const recent = db.customer_verifications.find(
+      (v) => v.customerId === customerId && v.purpose === "email_verify" && !v.usedAt && Date.now() - new Date(v.lastSentAt).getTime() < 6e4
+    );
+    if (recent) {
+      const waitSec = Math.ceil((6e4 - (Date.now() - new Date(recent.lastSentAt).getTime())) / 1e3);
+      return res.status(429).json({
+        ok: false,
+        code: "COOLDOWN",
+        retryAfterSeconds: waitSec,
+        error: `Please wait ${waitSec} seconds before requesting another verification email.`
+      });
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    for (const v of db.customer_verifications) {
+      if (v.customerId === customerId && v.purpose === "email_verify" && !v.usedAt) {
+        v.usedAt = nowIso;
+      }
+    }
+    const rawToken = generateOpaqueToken(32);
+    const rawOtp = generateNumericOtp(6);
+    db.customer_verifications.unshift({
+      id: `ver-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId,
+      purpose: "email_verify",
+      email: customer.email,
+      tokenHash: hashTokenOrOtp(rawToken),
+      otpHash: hashTokenOrOtp(rawOtp),
+      expiresAt: new Date(Date.now() + 30 * 60 * 1e3).toISOString(),
+      usedAt: null,
+      attempts: 0,
+      maxAttempts: 5,
+      lastSentAt: nowIso,
+      createdAt: nowIso
+    });
+    writeDb(db);
+    const delivery = await sendCustomerWelcomeAndVerificationEmail({
+      toEmail: customer.email,
+      fullName: customer.fullName,
+      customerId: customer.id,
+      verificationToken: rawToken,
+      otpCode: rawOtp,
+      originUrl: getRequestOriginUrl(req)
+    });
+    if (!delivery.ok) {
+      return res.status(502).json({
+        ok: false,
+        code: "EMAIL_DELIVERY_FAILED",
+        error: delivery.error || "Failed to deliver verification email."
+      });
+    }
+    const db2 = readDb();
+    appendCustomerActivity(db2, {
+      customerId,
+      eventType: "verification_sent",
+      description: `Verification email resent to ${customer.email}`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db2);
+    return res.json({
+      ok: true,
+      message: `Verification code and link sent to ${customer.email}.`
+    });
+  });
+  app.post("/api/customer/auth/verify-email/confirm", (req, res) => {
+    const body = req.body || {};
+    const rawToken = String(body.token || "").trim();
+    const rawOtp = String(body.otpCode || "").trim();
+    if (!rawToken && !rawOtp) {
+      return res.status(400).json({
+        ok: false,
+        error: "Provide a verification code or verification link token."
+      });
+    }
+    const db = readDb();
+    const nowMs = Date.now();
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    let matchedRecord = null;
+    if (rawToken) {
+      const tokenHash = hashTokenOrOtp(rawToken);
+      matchedRecord = db.customer_verifications.find(
+        (v) => v.purpose === "email_verify" && v.tokenHash === tokenHash
+      );
+    } else {
+      const auth = resolveAuthenticatedCustomer(req);
+      if (!auth.customer) {
+        return res.status(401).json({
+          ok: false,
+          error: "Please log in to verify your email with the 6-digit code."
+        });
+      }
+      matchedRecord = db.customer_verifications.find(
+        (v) => v.customerId === auth.customer.id && v.purpose === "email_verify" && !v.usedAt
+      );
+    }
+    if (!matchedRecord || matchedRecord.usedAt) {
+      return res.status(400).json({
+        ok: false,
+        error: "This verification code or link is invalid or has already been used."
+      });
+    }
+    if (new Date(matchedRecord.expiresAt).getTime() <= nowMs) {
+      return res.status(400).json({
+        ok: false,
+        error: "Verification link or code has expired. Please request a new one."
+      });
+    }
+    if (matchedRecord.attempts >= matchedRecord.maxAttempts) {
+      return res.status(429).json({
+        ok: false,
+        error: "Maximum verification attempts exceeded. Please request a new code."
+      });
+    }
+    if (!rawToken) {
+      const otpHash = hashTokenOrOtp(rawOtp);
+      if (otpHash !== matchedRecord.otpHash) {
+        matchedRecord.attempts += 1;
+        writeDb(db);
+        const remaining = Math.max(0, matchedRecord.maxAttempts - matchedRecord.attempts);
+        return res.status(400).json({
+          ok: false,
+          error: `Incorrect verification code. ${remaining} attempt(s) remaining.`
+        });
+      }
+    }
+    const customer = db.customers.find((c) => c.id === matchedRecord.customerId);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer account not found." });
+    }
+    matchedRecord.usedAt = nowIso;
+    customer.emailVerified = true;
+    customer.isVerified = true;
+    customer.updatedAt = nowIso;
+    appendCustomerActivity(db, {
+      customerId: customer.id,
+      eventType: "email_verified",
+      description: `Email address (${customer.email}) verified successfully`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.json({
+      ok: true,
+      message: "Your email address has been verified! Your account now has Verified status.",
+      customer: toPublicCustomerProfile(customer)
+    });
+  });
+  app.post("/api/customer/auth/forgot-password", async (req, res) => {
+    const body = req.body || {};
+    const identifier = String(body.identifier || body.email || "").trim();
+    const ip = getClientIp(req);
+    if (!checkSlidingRateLimit(forgotIpRateMap, ip, 5, 15)) {
+      return res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        error: "Too many password reset requests. Please wait before trying again."
+      });
+    }
+    if (!identifier) {
+      return res.status(400).json({
+        ok: false,
+        error: "Please enter your registered email address."
+      });
+    }
+    if (!identifier.includes("@")) {
+      const mob = normalizeBangladeshMobile(identifier);
+      if (mob.valid && !process.env.SMS_API_KEY?.trim()) {
+        return res.status(503).json({
+          ok: false,
+          code: "SMS_NOT_CONFIGURED",
+          error: "Mobile SMS OTP delivery is not currently configured on this server. Please enter your registered email address instead to receive a password reset link and verification code."
+        });
+      }
+      return res.status(400).json({
+        ok: false,
+        error: "Please enter a valid registered email address."
+      });
+    }
+    const emailCheck = validateEmailStrict(identifier);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ ok: false, error: emailCheck.error });
+    }
+    const emailStatus = getEmailTransportStatus();
+    if (!emailStatus.configured) {
+      return res.status(503).json({
+        ok: false,
+        code: "EMAIL_NOT_CONFIGURED",
+        error: "Email delivery is not configured on this server (RESEND_API_KEY missing). Password reset cannot be sent until email transport is configured."
+      });
+    }
+    const db = readDb();
+    const customer = db.customers.find(
+      (c) => c.email === emailCheck.email && c.status !== "archived"
+    );
+    if (!customer) {
+      return res.json({
+        ok: true,
+        cooldownSeconds: 60,
+        message: "If an active account is registered with that email address, a password reset link and verification code have been sent."
+      });
+    }
+    if (customer.status === "suspended") {
+      return res.json({
+        ok: true,
+        cooldownSeconds: 60,
+        message: "If an active account is registered with that email address, a password reset link and verification code have been sent."
+      });
+    }
+    const recentReset = db.customer_verifications.find(
+      (v) => v.customerId === customer.id && v.purpose === "password_reset" && !v.usedAt && Date.now() - new Date(v.lastSentAt).getTime() < 6e4
+    );
+    if (recentReset) {
+      const waitSec = Math.ceil(
+        (6e4 - (Date.now() - new Date(recentReset.lastSentAt).getTime())) / 1e3
+      );
+      return res.status(429).json({
+        ok: false,
+        code: "COOLDOWN",
+        retryAfterSeconds: waitSec,
+        error: `Please wait ${waitSec} seconds before requesting another password reset email.`
+      });
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    for (const v of db.customer_verifications) {
+      if (v.customerId === customer.id && v.purpose === "password_reset" && !v.usedAt) {
+        v.usedAt = nowIso;
+      }
+    }
+    const resetToken = generateOpaqueToken(32);
+    const otpCode = generateNumericOtp(6);
+    db.customer_verifications.unshift({
+      id: `rst-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId: customer.id,
+      purpose: "password_reset",
+      email: customer.email,
+      tokenHash: hashTokenOrOtp(resetToken),
+      otpHash: hashTokenOrOtp(otpCode),
+      expiresAt: new Date(Date.now() + 15 * 60 * 1e3).toISOString(),
+      usedAt: null,
+      attempts: 0,
+      maxAttempts: 5,
+      lastSentAt: nowIso,
+      createdAt: nowIso
+    });
+    appendCustomerActivity(db, {
+      customerId: customer.id,
+      eventType: "password_reset_requested",
+      description: `Password reset email requested for ${customer.email}`,
+      ipAddress: ip
+    });
+    writeDb(db);
+    const delivery = await sendCustomerPasswordResetEmail({
+      toEmail: customer.email,
+      fullName: customer.fullName,
+      resetToken,
+      otpCode,
+      originUrl: getRequestOriginUrl(req)
+    });
+    if (!delivery.ok) {
+      return res.status(502).json({
+        ok: false,
+        code: "EMAIL_DELIVERY_FAILED",
+        error: delivery.error || "Failed to send password reset email. Please try again shortly."
+      });
+    }
+    return res.json({
+      ok: true,
+      cooldownSeconds: 60,
+      message: "If an active account is registered with that email address, a password reset link and verification code have been sent."
+    });
+  });
+  app.post("/api/customer/auth/verify-reset-code", (req, res) => {
+    const body = req.body || {};
+    const rawToken = String(body.token || "").trim();
+    const rawEmail = String(body.email || "").trim();
+    const rawOtp = String(body.otpCode || "").trim();
+    const db = readDb();
+    const nowMs = Date.now();
+    let rec = null;
+    if (rawToken) {
+      const th = hashTokenOrOtp(rawToken);
+      rec = db.customer_verifications.find(
+        (v) => v.purpose === "password_reset" && v.tokenHash === th
+      );
+    } else if (rawEmail && rawOtp) {
+      const emailCheck = validateEmailStrict(rawEmail);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ ok: false, error: emailCheck.error });
+      }
+      rec = db.customer_verifications.find(
+        (v) => v.purpose === "password_reset" && v.email === emailCheck.email && !v.usedAt
+      );
+      if (rec) {
+        if (rec.attempts >= rec.maxAttempts) {
+          return res.status(429).json({
+            ok: false,
+            error: "Maximum verification attempts reached. Please request a new reset code."
+          });
+        }
+        if (hashTokenOrOtp(rawOtp) !== rec.otpHash) {
+          rec.attempts += 1;
+          writeDb(db);
+          return res.status(400).json({
+            ok: false,
+            error: `Invalid verification code. ${Math.max(0, rec.maxAttempts - rec.attempts)} attempt(s) remaining.`
+          });
+        }
+      }
+    }
+    if (!rec || rec.usedAt || new Date(rec.expiresAt).getTime() <= nowMs) {
+      return res.status(400).json({
+        ok: false,
+        error: "Reset link or verification code is invalid or expired."
+      });
+    }
+    return res.json({
+      ok: true,
+      email: rec.email
+    });
+  });
+  app.post("/api/customer/auth/reset-password", async (req, res) => {
+    const body = req.body || {};
+    const rawToken = String(body.token || "").trim();
+    const rawEmail = String(body.email || "").trim();
+    const rawOtp = String(body.otpCode || "").trim();
+    const newPassword = String(body.newPassword || "");
+    const confirmPassword = String(body.confirmPassword || "");
+    const pwCheck = validatePasswordStrength(newPassword);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ ok: false, error: pwCheck.error });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
+        ok: false,
+        error: "New password and Confirm Password do not match."
+      });
+    }
+    const db = readDb();
+    const nowMs = Date.now();
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    let rec = null;
+    if (rawToken) {
+      const th = hashTokenOrOtp(rawToken);
+      rec = db.customer_verifications.find(
+        (v) => v.purpose === "password_reset" && v.tokenHash === th
+      );
+    } else if (rawEmail && rawOtp) {
+      const emailCheck = validateEmailStrict(rawEmail);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ ok: false, error: emailCheck.error });
+      }
+      rec = db.customer_verifications.find(
+        (v) => v.purpose === "password_reset" && v.email === emailCheck.email && !v.usedAt
+      );
+      if (rec) {
+        if (rec.attempts >= rec.maxAttempts) {
+          return res.status(429).json({
+            ok: false,
+            error: "Maximum verification attempts reached. Please request a new reset code."
+          });
+        }
+        if (hashTokenOrOtp(rawOtp) !== rec.otpHash) {
+          rec.attempts += 1;
+          writeDb(db);
+          return res.status(400).json({
+            ok: false,
+            error: `Invalid verification code. ${Math.max(0, rec.maxAttempts - rec.attempts)} attempt(s) remaining.`
+          });
+        }
+      }
+    } else {
+      return res.status(400).json({
+        ok: false,
+        error: "Missing reset token or email + verification code."
+      });
+    }
+    if (!rec || rec.usedAt || new Date(rec.expiresAt).getTime() <= nowMs) {
+      return res.status(400).json({
+        ok: false,
+        error: "Password reset link or code is invalid or expired."
+      });
+    }
+    const customer = db.customers.find((c) => c.id === rec.customerId && c.status !== "archived");
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer account not found." });
+    }
+    customer.passwordHash = hashPassword(newPassword);
+    customer.failedLoginAttempts = 0;
+    customer.lockoutUntil = null;
+    customer.updatedAt = nowIso;
+    for (const v of db.customer_verifications) {
+      if (v.customerId === customer.id && v.purpose === "password_reset" && !v.usedAt) {
+        v.usedAt = nowIso;
+      }
+    }
+    for (const s of db.customer_sessions) {
+      if (s.customerId === customer.id && !s.revokedAt) {
+        s.revokedAt = nowIso;
+      }
+    }
+    appendCustomerActivity(db, {
+      customerId: customer.id,
+      eventType: "password_reset_completed",
+      description: "Password successfully reset and existing sessions revoked",
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    clearCustomerSessionCookie(req, res);
+    await sendCustomerPasswordChangedEmail({
+      toEmail: customer.email,
+      fullName: customer.fullName
+    }).catch(() => {
+    });
+    return res.json({
+      ok: true,
+      message: "Your password has been updated successfully. You can now log in with your new password."
+    });
+  });
+  app.get("/api/customer/portal", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    return res.json({
+      ok: true,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.put("/api/customer/profile", requireCustomerAuth, async (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const body = req.body || {};
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    const fullName = stripHeaderInjection(sanitizePlainText(body.fullName || customer.fullName, 120), 120);
+    if (fullName.length < 2) {
+      return res.status(400).json({ ok: false, error: "Full name must be at least 2 characters." });
+    }
+    const mobileCheck = normalizeBangladeshMobile(body.mobile || customer.mobile);
+    if (!mobileCheck.valid) {
+      return res.status(400).json({ ok: false, error: mobileCheck.error });
+    }
+    const emailCheck = validateEmailStrict(body.email || customer.email);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ ok: false, error: emailCheck.error });
+    }
+    const duplicateEmail = db.customers.find(
+      (c) => c.id !== customerId && c.email === emailCheck.email && c.status !== "archived"
+    );
+    if (duplicateEmail) {
+      return res.status(409).json({ ok: false, error: "This email is already used by another account." });
+    }
+    const duplicateMobile = db.customers.find(
+      (c) => c.id !== customerId && c.status !== "archived" && (c.mobile === mobileCheck.e164 || c.mobileLocal === mobileCheck.local)
+    );
+    if (duplicateMobile) {
+      return res.status(409).json({ ok: false, error: "This mobile number is already used by another account." });
+    }
+    const changes = [];
+    const oldEmail = customer.email;
+    const emailChanged = emailCheck.email !== customer.email;
+    const mobileChanged = mobileCheck.e164 !== customer.mobile;
+    if (fullName !== customer.fullName) changes.push(`Name updated to ${fullName}`);
+    if (emailChanged) {
+      changes.push(`Email changed to ${emailCheck.email}`);
+      customer.emailVerified = false;
+      customer.isVerified = false;
+    }
+    if (mobileChanged) {
+      changes.push(`Mobile changed to ${mobileCheck.e164}`);
+      customer.mobileVerified = false;
+    }
+    customer.fullName = fullName;
+    customer.email = emailCheck.email;
+    customer.mobile = mobileCheck.e164;
+    customer.mobileLocal = mobileCheck.local;
+    customer.district = stripHeaderInjection(sanitizePlainText(body.district || customer.district || "Dhaka", 60), 60) || "Dhaka";
+    if (typeof body.receiveMarketingSms === "boolean") {
+      customer.receiveMarketingSms = body.receiveMarketingSms;
+    }
+    customer.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "profile_updated",
+      description: changes.length > 0 ? changes.join("; ") : "Profile preferences updated",
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    if (emailChanged || mobileChanged) {
+      await sendCustomerContactUpdatedEmail({
+        toEmail: oldEmail,
+        fullName: customer.fullName,
+        changeSummary: changes.join(", ")
+      }).catch(() => {
+      });
+    }
+    return res.json({
+      ok: true,
+      message: emailChanged ? "Profile updated. Please verify your new email address." : "Profile updated successfully.",
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.post("/api/customer/password", requireCustomerAuth, async (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const currentSessionId = String(req.authenticatedSessionId);
+    const body = req.body || {};
+    const currentPassword = String(body.currentPassword || "");
+    const newPassword = String(body.newPassword || "");
+    const confirmPassword = String(body.confirmPassword || "");
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    if (!verifyPassword(currentPassword, customer.passwordHash)) {
+      return res.status(400).json({ ok: false, error: "Current password is incorrect." });
+    }
+    const pwCheck = validatePasswordStrength(newPassword);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ ok: false, error: pwCheck.error });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
+        ok: false,
+        error: "New password and confirmation do not match."
+      });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        ok: false,
+        error: "New password must be different from your current password."
+      });
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    customer.passwordHash = hashPassword(newPassword);
+    customer.updatedAt = nowIso;
+    for (const s of db.customer_sessions) {
+      if (s.customerId === customerId && s.id !== currentSessionId && !s.revokedAt) {
+        s.revokedAt = nowIso;
+      }
+    }
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "password_changed",
+      description: "Customer changed account password and signed out other sessions",
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    await sendCustomerPasswordChangedEmail({
+      toEmail: customer.email,
+      fullName: customer.fullName
+    }).catch(() => {
+    });
+    return res.json({
+      ok: true,
+      message: "Password changed successfully."
+    });
+  });
+  app.post("/api/customer/addresses", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const body = req.body || {};
+    const fullName = stripHeaderInjection(sanitizePlainText(body.fullName || "", 120), 120);
+    const addressLine = sanitizePlainText(body.address || "", 300);
+    const city = stripHeaderInjection(sanitizePlainText(body.city || "", 80), 80);
+    const division = stripHeaderInjection(sanitizePlainText(body.division || "", 80), 80);
+    const district = stripHeaderInjection(sanitizePlainText(body.district || city || "Dhaka", 80), 80);
+    const mobCheck = normalizeBangladeshMobile(body.phone || "");
+    if (!fullName || !addressLine || !city || !mobCheck.valid) {
+      return res.status(400).json({
+        ok: false,
+        error: !mobCheck.valid ? mobCheck.error : "Recipient name, valid mobile number, street address, and city are required."
+      });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const existingCount = db.customer_addresses.filter((a) => a.customerId === customerId).length;
+    if (existingCount >= 10) {
+      return res.status(400).json({ ok: false, error: "Maximum 10 saved addresses allowed." });
+    }
+    const makeDefaultShipping = existingCount === 0 || Boolean(body.isDefaultShipping);
+    const makeDefaultBilling = existingCount === 0 || Boolean(body.isDefaultBilling);
+    if (makeDefaultShipping) {
+      for (const a of db.customer_addresses) {
+        if (a.customerId === customerId) a.isDefaultShipping = false;
+      }
+    }
+    if (makeDefaultBilling) {
+      for (const a of db.customer_addresses) {
+        if (a.customerId === customerId) a.isDefaultBilling = false;
+      }
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const label = body.label === "Office" || body.label === "Other" ? body.label : "Home";
+    db.customer_addresses.unshift({
+      id: `addr-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId,
+      label,
+      fullName,
+      phone: mobCheck.e164,
+      address: addressLine,
+      city,
+      division: division || district,
+      district,
+      isDefaultShipping: makeDefaultShipping,
+      isDefaultBilling: makeDefaultBilling,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    });
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "address_added",
+      description: `Added ${label} address in ${city}`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.status(201).json({
+      ok: true,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.put("/api/customer/addresses/:id", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const addrId = String(req.params.id || "");
+    const body = req.body || {};
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const target = db.customer_addresses.find((a) => a.id === addrId);
+    if (!target || target.customerId !== customerId) {
+      return res.status(404).json({ ok: false, error: "Address not found." });
+    }
+    if (body.fullName !== void 0) {
+      const fn = stripHeaderInjection(sanitizePlainText(body.fullName, 120), 120);
+      if (fn.length < 2) return res.status(400).json({ ok: false, error: "Invalid recipient name." });
+      target.fullName = fn;
+    }
+    if (body.phone !== void 0) {
+      const mobCheck = normalizeBangladeshMobile(body.phone);
+      if (!mobCheck.valid) return res.status(400).json({ ok: false, error: mobCheck.error });
+      target.phone = mobCheck.e164;
+    }
+    if (body.address !== void 0) {
+      const addrText = sanitizePlainText(body.address, 300);
+      if (!addrText) return res.status(400).json({ ok: false, error: "Address is required." });
+      target.address = addrText;
+    }
+    if (body.city !== void 0) {
+      target.city = stripHeaderInjection(sanitizePlainText(body.city, 80), 80) || target.city;
+    }
+    if (body.division !== void 0) {
+      target.division = stripHeaderInjection(sanitizePlainText(body.division, 80), 80) || target.division;
+    }
+    if (body.district !== void 0) {
+      target.district = stripHeaderInjection(sanitizePlainText(body.district, 80), 80) || target.district;
+    }
+    if (body.label === "Home" || body.label === "Office" || body.label === "Other") {
+      target.label = body.label;
+    }
+    if (body.isDefaultShipping === true) {
+      for (const a of db.customer_addresses) {
+        if (a.customerId === customerId) a.isDefaultShipping = a.id === addrId;
+      }
+    }
+    if (body.isDefaultBilling === true) {
+      for (const a of db.customer_addresses) {
+        if (a.customerId === customerId) a.isDefaultBilling = a.id === addrId;
+      }
+    }
+    target.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "address_updated",
+      description: `Updated address (${target.label}, ${target.city})`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.json({
+      ok: true,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.delete("/api/customer/addresses/:id", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const addrId = String(req.params.id || "");
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const target = db.customer_addresses.find((a) => a.id === addrId);
+    if (!target || target.customerId !== customerId) {
+      return res.status(404).json({ ok: false, error: "Address not found." });
+    }
+    db.customer_addresses = db.customer_addresses.filter((a) => a.id !== addrId);
+    const remaining = db.customer_addresses.filter((a) => a.customerId === customerId);
+    if (remaining.length > 0 && !remaining.some((a) => a.isDefaultShipping)) {
+      remaining[0].isDefaultShipping = true;
+    }
+    if (remaining.length > 0 && !remaining.some((a) => a.isDefaultBilling)) {
+      remaining[0].isDefaultBilling = true;
+    }
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "address_deleted",
+      description: `Deleted address (${target.label}, ${target.city})`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.json({
+      ok: true,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.post("/api/customer/payments", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const body = req.body || {};
+    const type = body.type;
+    if (!["bkash", "nagad", "rocket", "card", "cod"].includes(type)) {
+      return res.status(400).json({ ok: false, error: "Unsupported payment method type." });
+    }
+    let maskedAccount = "Cash on Delivery";
+    if (type !== "cod") {
+      const rawAccount = String(body.accountNumber || "").trim();
+      if (!rawAccount || rawAccount.length < 4) {
+        return res.status(400).json({
+          ok: false,
+          error: "Please enter a valid wallet number or last 4 digits."
+        });
+      }
+      maskedAccount = maskWalletNumber(rawAccount);
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const existing = db.customer_payment_options.filter((p) => p.customerId === customerId);
+    const isDefault = existing.length === 0 || Boolean(body.isDefault);
+    if (isDefault) {
+      for (const p of db.customer_payment_options) {
+        if (p.customerId === customerId) p.isDefault = false;
+      }
+    }
+    const label = stripHeaderInjection(sanitizePlainText(body.label || "", 60), 60) || `${String(type).toUpperCase()} Option`;
+    db.customer_payment_options.unshift({
+      id: `pm-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId,
+      type,
+      label,
+      maskedAccount,
+      isDefault,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "payment_added",
+      description: `Added payment option (${String(type).toUpperCase()})`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.status(201).json({
+      ok: true,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.delete("/api/customer/payments/:id", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const pmId = String(req.params.id || "");
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const target = db.customer_payment_options.find((p) => p.id === pmId);
+    if (!target || target.customerId !== customerId) {
+      return res.status(404).json({ ok: false, error: "Payment option not found." });
+    }
+    db.customer_payment_options = db.customer_payment_options.filter((p) => p.id !== pmId);
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "payment_deleted",
+      description: `Removed payment option (${target.label})`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.json({
+      ok: true,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.post("/api/customer/wishlist/toggle", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const productId = stripHeaderInjection(String(req.body?.productId || ""), 100);
+    if (!productId) {
+      return res.status(400).json({ ok: false, error: "Product ID required." });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const existsIdx = db.customer_wishlists.findIndex(
+      (w) => w.customerId === customerId && w.productId === productId
+    );
+    let added = false;
+    if (existsIdx >= 0) {
+      db.customer_wishlists.splice(existsIdx, 1);
+    } else {
+      db.customer_wishlists.unshift({
+        customerId,
+        productId,
+        addedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      added = true;
+    }
+    writeDb(db);
+    return res.json({
+      ok: true,
+      added,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.post("/api/orders", async (req, res) => {
+    const { token: suppliedToken } = extractSessionToken(req);
+    const auth = resolveAuthenticatedCustomer(req);
+    if (suppliedToken && !auth.customer) {
+      clearCustomerSessionCookie(req, res);
+      return res.status(auth.errorStatus || 401).json({
+        ok: false,
+        code: "SESSION_EXPIRED",
+        error: auth.errorMessage || "Your login session has expired or is invalid. Please log in again or continue as guest."
+      });
+    }
+    const body = req.body || {};
+    const rawOrder = body.order || body;
+    if (!rawOrder || !rawOrder.id || !Array.isArray(rawOrder.items) || rawOrder.items.length === 0) {
+      return res.status(400).json({ ok: false, error: "Valid order payload with items is required." });
+    }
+    const db = readDb();
+    const cleanOrderId = sanitizePlainText(String(rawOrder.id || ""), 48).trim();
+    const cleanClientRequestId = rawOrder.clientRequestId ? sanitizePlainText(String(rawOrder.clientRequestId), 80).trim() : void 0;
+    if (!cleanOrderId) {
+      return res.status(400).json({ ok: false, error: "Order ID is required." });
+    }
+    const existing = db.store_orders.find(
+      (o) => o.id === cleanOrderId || cleanClientRequestId && o.clientRequestId === cleanClientRequestId
+    );
+    if (existing) {
+      return res.status(200).json({ ok: true, deduplicated: true, order: existing });
+    }
+    const recipientName = sanitizePlainText(rawOrder.customerName || "", 120).trim();
+    if (recipientName.length < 2) {
+      return res.status(400).json({ ok: false, error: "Recipient full name is required." });
+    }
+    const mobileCheck = normalizeBangladeshMobile(rawOrder.phone || "");
+    if (!mobileCheck.valid) {
+      return res.status(400).json({
+        ok: false,
+        code: "INVALID_MOBILE",
+        error: mobileCheck.error || "Enter a valid 11-digit Bangladesh mobile number (e.g., 017XXXXXXXX)."
+      });
+    }
+    const recipientAddress = sanitizePlainText(rawOrder.address || "", 400).trim();
+    if (recipientAddress.length < 5) {
+      return res.status(400).json({ ok: false, error: "Detailed delivery address is required." });
+    }
+    let recipientEmail;
+    const rawEmailTrimmed = String(rawOrder.customerEmail || "").trim();
+    if (rawEmailTrimmed) {
+      const emailCheck = validateEmailStrict(rawEmailTrimmed);
+      if (!emailCheck.valid) {
+        return res.status(400).json({
+          ok: false,
+          code: "INVALID_EMAIL",
+          error: emailCheck.error || "Please enter a valid email address."
+        });
+      }
+      recipientEmail = emailCheck.email;
+    }
+    const cityDivision = rawOrder.cityDivision === "Outside Dhaka" ? "Outside Dhaka" : "Inside Dhaka";
+    const rawDistrict = sanitizePlainText(rawOrder.district || "", 80).trim();
+    const zoneValidation = validateDeliveryZoneConsistency({
+      cityDivision,
+      district: rawDistrict,
+      address: recipientAddress
+    });
+    if (!zoneValidation.valid) {
+      return res.status(400).json({
+        ok: false,
+        code: "DELIVERY_ZONE_MISMATCH",
+        error: zoneValidation.error || "Selected delivery zone does not match the delivery district or address."
+      });
+    }
+    const paymentMethod = sanitizePlainText(String(rawOrder.paymentMethod || "cod"), 48).trim() || "cod";
+    const cleanTrxId = rawOrder.trxId ? sanitizePlainText(String(rawOrder.trxId), 80).trim() : "";
+    if (paymentMethod !== "cod" && !cleanTrxId) {
+      return res.status(400).json({
+        ok: false,
+        code: "TRX_ID_REQUIRED",
+        error: "Transaction ID (TrxID) is required for digital payment methods."
+      });
+    }
+    const catalog = Array.isArray(db.custom_products) && db.custom_products.length > 0 ? db.custom_products : PRODUCTS;
+    const requestedQtyByProduct = /* @__PURE__ */ new Map();
+    const validatedItems = [];
+    let computedRawSubtotal = 0;
+    let computedBulkDiscount = 0;
+    for (const rawItem of rawOrder.items) {
+      const productId = sanitizePlainText(String(rawItem?.productId || ""), 80).trim();
+      const qty = Math.floor(Number(rawItem?.quantity));
+      if (!productId || !Number.isFinite(qty) || qty < 1 || qty > 500) {
+        return res.status(400).json({ ok: false, error: "Invalid item quantity or product ID." });
+      }
+      const prod = catalog.find((p) => p.id === productId);
+      if (!prod || prod.status === "draft" || prod.status === "archived") {
+        return res.status(400).json({
+          ok: false,
+          code: "INVALID_PRODUCT",
+          error: `Product "${rawItem?.name || productId}" is unavailable.`
+        });
+      }
+      let authoritativeUnitPrice = Number(prod.price) || 0;
+      if (Array.isArray(prod.variants) && prod.variants.length > 0) {
+        const matchedVariant = prod.variants.find((v) => {
+          const opts = Object.values(v.options || {}).map((val) => String(val).toLowerCase());
+          const colorMatch = rawItem.color ? opts.includes(String(rawItem.color).toLowerCase()) : true;
+          const sizeMatch = rawItem.size ? opts.includes(String(rawItem.size).toLowerCase()) : true;
+          return (rawItem.color || rawItem.size) && colorMatch && sizeMatch;
+        });
+        if (matchedVariant && Number(matchedVariant.price) > 0) {
+          authoritativeUnitPrice = Number(matchedVariant.price);
+        }
+      }
+      const bulkCalc = calculateItemBulkPricing(prod, qty, authoritativeUnitPrice);
+      computedRawSubtotal += bulkCalc.originalLineTotal;
+      computedBulkDiscount += bulkCalc.savings;
+      validatedItems.push({
+        productId: prod.id,
+        name: prod.name,
+        image: prod.images?.[0] || rawItem.image || "",
+        price: bulkCalc.discountedUnitPrice,
+        originalUnitPrice: authoritativeUnitPrice,
+        bulkDiscountPercent: bulkCalc.discountPercent > 0 ? bulkCalc.discountPercent : void 0,
+        bulkSavings: bulkCalc.savings > 0 ? bulkCalc.savings : void 0,
+        quantity: qty,
+        color: rawItem.color ? sanitizePlainText(String(rawItem.color), 60) : void 0,
+        size: rawItem.size ? sanitizePlainText(String(rawItem.size), 60) : void 0
+      });
+      requestedQtyByProduct.set(prod.id, (requestedQtyByProduct.get(prod.id) || 0) + qty);
+    }
+    for (const [productId, totalQty] of requestedQtyByProduct.entries()) {
+      const prod = catalog.find((p) => p.id === productId);
+      const effectiveStock = typeof db.product_stock_ledger[productId] === "number" ? db.product_stock_ledger[productId] : Number(prod.stockCount ?? 25);
+      if (!prod.continueSellingWhenOutOfStock && (!prod.inStock || effectiveStock < totalQty)) {
+        return res.status(409).json({
+          ok: false,
+          code: "INSUFFICIENT_STOCK",
+          error: `Insufficient stock for "${prod.name}". Only ${effectiveStock} unit(s) available.`
+        });
+      }
+    }
+    const computedSubtotal = Math.max(0, computedRawSubtotal - computedBulkDiscount);
+    let computedDiscount = 0;
+    let verifiedCouponCode;
+    const rawCouponCode = rawOrder.couponCode ? sanitizePlainText(String(rawOrder.couponCode), 50).trim() : "";
+    if (rawCouponCode) {
+      const activeCoupons = Array.isArray(db.custom_coupons) && db.custom_coupons.length > 0 ? db.custom_coupons : VALID_COUPONS;
+      const matchedCoupon = activeCoupons.find(
+        (c) => c.code.toUpperCase() === rawCouponCode.toUpperCase()
+      );
+      if (!matchedCoupon) {
+        return res.status(400).json({
+          ok: false,
+          code: "INVALID_COUPON",
+          error: `Invalid coupon code "${rawCouponCode}".`
+        });
+      }
+      const todayIso = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+      if (matchedCoupon.status === "expired" || matchedCoupon.expiryDate && matchedCoupon.expiryDate < todayIso) {
+        return res.status(400).json({
+          ok: false,
+          code: "COUPON_EXPIRED",
+          error: `Coupon "${matchedCoupon.code}" has expired.`
+        });
+      }
+      if (computedSubtotal < matchedCoupon.minSpend) {
+        return res.status(400).json({
+          ok: false,
+          code: "COUPON_MIN_SPEND",
+          error: `Coupon "${matchedCoupon.code}" requires a minimum spend of \u09F3${matchedCoupon.minSpend}.`
+        });
+      }
+      verifiedCouponCode = matchedCoupon.code;
+      computedDiscount = matchedCoupon.discountType === "percentage" ? Math.round(computedSubtotal * matchedCoupon.amount / 100) : Math.min(computedSubtotal, matchedCoupon.amount);
+    }
+    const isFreeDelivery = computedSubtotal >= STORE_SETTINGS.freeDeliveryThreshold;
+    const computedDeliveryCharge = isFreeDelivery ? 0 : cityDivision === "Inside Dhaka" ? STORE_SETTINGS.deliveryInsideDhaka : STORE_SETTINGS.deliveryOutsideDhaka;
+    const computedTotal = Math.max(0, computedSubtotal - computedDiscount + computedDeliveryCharge);
+    if (rawOrder.subtotal !== void 0 && Math.abs(Number(rawOrder.subtotal) - computedSubtotal) > 1 || rawOrder.deliveryCharge !== void 0 && Math.abs(Number(rawOrder.deliveryCharge) - computedDeliveryCharge) > 1 || rawOrder.discount !== void 0 && Math.abs(Number(rawOrder.discount) - computedDiscount) > 1 || rawOrder.total !== void 0 && Math.abs(Number(rawOrder.total) - computedTotal) > 1) {
+      return res.status(400).json({
+        ok: false,
+        code: "PRICE_TAMPER_REJECTED",
+        error: "Order pricing, discount, or delivery fee mismatch detected. Please review your order and try again."
+      });
+    }
+    const authenticatedCustomer = auth.customer;
+    const authenticatedCustomerId = authenticatedCustomer ? authenticatedCustomer.id : void 0;
+    const persistedOrder = {
+      ...rawOrder,
+      id: cleanOrderId,
+      clientRequestId: cleanClientRequestId,
+      createdAt: rawOrder.createdAt || (/* @__PURE__ */ new Date()).toISOString(),
+      customerName: recipientName,
+      phone: mobileCheck.local,
+      customerEmail: recipientEmail,
+      address: recipientAddress,
+      cityDivision,
+      district: zoneValidation.resolvedDistrict,
+      items: validatedItems,
+      rawSubtotal: computedBulkDiscount > 0 ? computedRawSubtotal : void 0,
+      bulkDiscount: computedBulkDiscount > 0 ? computedBulkDiscount : void 0,
+      subtotal: computedSubtotal,
+      discount: computedDiscount,
+      couponCode: verifiedCouponCode,
+      deliveryCharge: computedDeliveryCharge,
+      total: computedTotal,
+      paymentMethod,
+      paymentStatus: paymentMethod === "cod" ? "unpaid" : "paid",
+      trxId: cleanTrxId || void 0,
+      status: "pending",
+      customerId: authenticatedCustomerId,
+      customerType: authenticatedCustomer ? "registered" : "guest",
+      registeredCustomerName: authenticatedCustomer ? authenticatedCustomer.fullName : void 0,
+      registeredCustomerEmail: authenticatedCustomer ? authenticatedCustomer.email : void 0,
+      registeredCustomerMobile: authenticatedCustomer ? authenticatedCustomer.mobileLocal : void 0
+    };
+    for (const [productId, totalQty] of requestedQtyByProduct.entries()) {
+      const prodIdx = Array.isArray(db.custom_products) ? db.custom_products.findIndex((p) => p.id === productId) : -1;
+      const baseProd = prodIdx >= 0 ? db.custom_products[prodIdx] : catalog.find((p) => p.id === productId);
+      const currentStock = typeof db.product_stock_ledger[productId] === "number" ? db.product_stock_ledger[productId] : Number(baseProd?.stockCount ?? 25);
+      const nextStock = Math.max(0, currentStock - totalQty);
+      db.product_stock_ledger[productId] = nextStock;
+      if (prodIdx >= 0 && db.custom_products) {
+        db.custom_products[prodIdx] = {
+          ...db.custom_products[prodIdx],
+          stockCount: nextStock,
+          inStock: nextStock > 0,
+          soldCount: (db.custom_products[prodIdx].soldCount || 0) + totalQty
+        };
+      }
+    }
+    if (!db.processed_order_stock_ids.includes(persistedOrder.id)) {
+      db.processed_order_stock_ids.push(persistedOrder.id);
+    }
+    db.store_orders.unshift(persistedOrder);
+    if (authenticatedCustomerId) {
+      appendCustomerActivity(db, {
+        customerId: authenticatedCustomerId,
+        eventType: "order_placed",
+        description: `Placed order #${persistedOrder.id} (\u09F3${persistedOrder.total})`,
+        ipAddress: getClientIp(req)
+      });
+    }
+    writeDb(db);
+    const notifyEmail = persistedOrder.customerEmail || authenticatedCustomer?.email;
+    if (notifyEmail) {
+      await sendCustomerOrderConfirmationEmail({
+        toEmail: notifyEmail,
+        order: persistedOrder
+      }).catch(() => {
+      });
+    }
+    return res.status(201).json({
+      ok: true,
+      order: persistedOrder
+    });
+  });
+  app.post("/api/customer/orders/:orderId/cancel", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const orderId = String(req.params.orderId || "");
+    const reason = sanitizePlainText(req.body?.reason || "Cancelled by customer", 300) || "Cancelled by customer";
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const order = db.store_orders.find((o) => o.id === orderId);
+    if (!order || order.customerId !== customerId) {
+      return res.status(404).json({ ok: false, error: "Order not found." });
+    }
+    if (order.status !== "pending" && order.status !== "confirmed") {
+      return res.status(400).json({
+        ok: false,
+        error: `Orders in "${order.status}" status can no longer be cancelled directly.`
+      });
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    order.status = "cancelled";
+    order.timeline = [
+      ...order.timeline || [],
+      {
+        status: "cancelled",
+        title: "Order Cancelled",
+        description: `Cancelled by customer. Reason: ${reason}`,
+        timestamp: nowIso,
+        completed: true
+      }
+    ];
+    db.customer_cancellations.unshift({
+      id: `can-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId,
+      orderId: order.id,
+      reason,
+      refundStatus: order.paymentStatus === "paid" ? "pending" : "not_required",
+      orderTotal: order.total,
+      createdAt: nowIso
+    });
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "order_cancelled",
+      description: `Cancelled order #${order.id} (${reason})`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.json({
+      ok: true,
+      order,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.post("/api/customer/returns", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const orderId = String(req.body?.orderId || "");
+    const reason = sanitizePlainText(req.body?.reason || "", 200);
+    const details = sanitizePlainText(req.body?.details || "", 1e3);
+    if (!orderId || !reason) {
+      return res.status(400).json({ ok: false, error: "Order ID and return reason are required." });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const order = db.store_orders.find((o) => o.id === orderId);
+    if (!order || order.customerId !== customerId) {
+      return res.status(404).json({ ok: false, error: "Order not found." });
+    }
+    if (order.status !== "delivered") {
+      return res.status(400).json({
+        ok: false,
+        error: "Return requests can only be submitted for delivered orders."
+      });
+    }
+    if (db.customer_returns.some((r) => r.orderId === orderId && r.customerId === customerId)) {
+      return res.status(409).json({
+        ok: false,
+        error: "A return request already exists for this order."
+      });
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    db.customer_returns.unshift({
+      id: `ret-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId,
+      orderId,
+      reason,
+      details,
+      refundAmount: order.total,
+      status: "requested",
+      createdAt: nowIso,
+      updatedAt: nowIso
+    });
+    order.isReturned = true;
+    order.returnReason = reason;
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "return_requested",
+      description: `Submitted return request for order #${orderId}`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.status(201).json({
+      ok: true,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.post("/api/customer/reviews", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const orderId = String(req.body?.orderId || "");
+    const productId = String(req.body?.productId || "");
+    const rating = Math.min(5, Math.max(1, Number(req.body?.rating || 5)));
+    const comment = sanitizePlainText(req.body?.comment || "", 1500);
+    if (!orderId || !productId || !comment) {
+      return res.status(400).json({
+        ok: false,
+        error: "Order ID, product ID, rating, and review comment are required."
+      });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    const order = db.store_orders.find((o) => o.id === orderId);
+    if (!order || order.customerId !== customerId) {
+      return res.status(404).json({ ok: false, error: "Order not found." });
+    }
+    if (order.status !== "delivered") {
+      return res.status(400).json({
+        ok: false,
+        error: "You can review products once your order has been delivered."
+      });
+    }
+    const orderItem = order.items.find((it) => it.productId === productId);
+    if (!orderItem) {
+      return res.status(400).json({ ok: false, error: "Product was not found in this order." });
+    }
+    if (db.customer_reviews.some(
+      (r) => r.customerId === customerId && r.orderId === orderId && r.productId === productId
+    )) {
+      return res.status(409).json({
+        ok: false,
+        error: "You have already reviewed this product for this order."
+      });
+    }
+    db.customer_reviews.unshift({
+      id: `rev-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId,
+      customerName: customer.fullName,
+      orderId,
+      productId,
+      productName: orderItem.name,
+      productImage: orderItem.image,
+      rating,
+      comment,
+      verifiedPurchase: true,
+      status: "published",
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "review_submitted",
+      description: `Submitted ${rating}-star review for ${orderItem.name}`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    return res.status(201).json({
+      ok: true,
+      snapshot: buildCustomerPortalSnapshot(db, customer)
+    });
+  });
+  app.get("/api/admin/orders", (req, res) => {
+    const { role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "order_manager" && role !== "finance_manager" && role !== "product_manager") {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to view all orders.`
+      });
+    }
+    const db = readDb();
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      orders: db.store_orders
+    });
+  });
+  app.get("/api/orders", (req, res) => {
+    const db = readDb();
+    res.setHeader("Cache-Control", "no-store");
+    if (req.header("x-admin-role")) {
+      const { role, permissions } = getRequestActor2(req);
+      if (role !== "super_admin" && role !== "order_manager" && role !== "finance_manager" && role !== "product_manager") {
+        return res.status(403).json({
+          ok: false,
+          error: `Role "${permissions.label}" is not authorized to list all orders.`
+        });
+      }
+      return res.json({
+        ok: true,
+        orders: db.store_orders
+      });
+    }
+    const auth = resolveAuthenticatedCustomer(req);
+    if (!auth.customer) {
+      return res.status(auth.errorStatus || 401).json({
+        ok: false,
+        code: "UNAUTHORIZED",
+        error: auth.errorMessage || "Authentication required to view order history."
+      });
+    }
+    return res.json({
+      ok: true,
+      orders: db.store_orders.filter((o) => o.customerId === auth.customer.id)
+    });
+  });
+  app.patch("/api/admin/orders/:id/status", (req, res) => {
+    const orderId = String(req.params.id || "");
+    const newStatus = String(req.body?.status || "");
+    const validStatuses = [
+      "pending",
+      "confirmed",
+      "processing",
+      "shipped",
+      "delivered",
+      "cancelled"
+    ];
+    if (!validStatuses.includes(newStatus)) {
+      return res.status(400).json({ ok: false, error: "Invalid order status." });
+    }
+    const db = readDb();
+    const order = db.store_orders.find((o) => o.id === orderId);
+    if (!order) {
+      return res.json({ ok: true, updated: false });
+    }
+    order.status = newStatus;
+    if (Array.isArray(order.timeline)) {
+      order.timeline = order.timeline.map(
+        (step) => step.status === newStatus ? { ...step, completed: true, timestamp: "Updated Just Now" } : step
+      );
+    }
+    if (newStatus === "delivered" && !order.deliveredAt) {
+      order.deliveredAt = (/* @__PURE__ */ new Date()).toISOString();
+    }
+    writeDb(db);
+    return res.json({ ok: true, updated: true, order });
+  });
+  app.get("/api/admin/customers/analytics", (req, res) => {
+    const startDate = req.query.startDate ? String(req.query.startDate) : void 0;
+    const endDate = req.query.endDate ? String(req.query.endDate) : void 0;
+    const db = readDb();
+    const analytics = computeAdminCustomerAnalytics(db, startDate, endDate);
+    const emailStatus = getEmailTransportStatus();
+    return res.json({
+      ok: true,
+      analytics,
+      emailConfigured: emailStatus.configured,
+      emailProvider: emailStatus.activeProvider,
+      smsOtpConfigured: Boolean(process.env.SMS_API_KEY?.trim())
+    });
+  });
+  app.get("/api/admin/customers", (req, res) => {
+    const db = readDb();
+    const q = String(req.query.q || "").trim().toLowerCase();
+    const segment = String(req.query.segment || "all").toLowerCase();
+    const verification = String(req.query.verification || "all").toLowerCase();
+    const statusFilter = String(req.query.status || "all").toLowerCase();
+    const districtFilter = String(req.query.district || "all").trim().toLowerCase();
+    const minOrders = req.query.minOrders !== void 0 && req.query.minOrders !== "" ? Number(req.query.minOrders) : null;
+    const minSpent = req.query.minSpent !== void 0 && req.query.minSpent !== "" ? Number(req.query.minSpent) : null;
+    const dateFrom = req.query.dateFrom ? String(req.query.dateFrom) : "";
+    const dateTo = req.query.dateTo ? String(req.query.dateTo) : "";
+    const sortBy = String(req.query.sortBy || "createdAt");
+    const sortDir = String(req.query.sortDir || "desc") === "asc" ? 1 : -1;
+    const page = Math.max(1, Number(req.query.page || 1));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)));
+    let list = db.customers.map((c) => toAdminCustomerListItem(db, c));
+    if (segment === "verified") list = list.filter((c) => c.isVerified && c.status !== "archived");
+    else if (segment === "unverified") list = list.filter((c) => !c.isVerified && c.status !== "archived");
+    else if (segment === "active") list = list.filter((c) => c.status === "active");
+    else if (segment === "suspended") list = list.filter((c) => c.status === "suspended");
+    else if (segment === "archived") list = list.filter((c) => c.status === "archived");
+    else list = list.filter((c) => c.status !== "archived");
+    if (verification === "verified") list = list.filter((c) => c.isVerified);
+    if (verification === "unverified") list = list.filter((c) => !c.isVerified);
+    if (statusFilter !== "all") {
+      list = list.filter((c) => c.status === statusFilter);
+    }
+    if (districtFilter && districtFilter !== "all") {
+      list = list.filter((c) => (c.district || "").toLowerCase() === districtFilter);
+    }
+    if (minOrders !== null && !Number.isNaN(minOrders)) {
+      list = list.filter((c) => c.totalOrders >= minOrders);
+    }
+    if (minSpent !== null && !Number.isNaN(minSpent)) {
+      list = list.filter((c) => c.totalPurchaseValue >= minSpent);
+    }
+    if (dateFrom) {
+      const fromMs = new Date(dateFrom).getTime();
+      if (!Number.isNaN(fromMs)) {
+        list = list.filter((c) => new Date(c.createdAt).getTime() >= fromMs);
+      }
+    }
+    if (dateTo) {
+      const toMs = new Date(dateTo).getTime() + 86399999;
+      if (!Number.isNaN(toMs)) {
+        list = list.filter((c) => new Date(c.createdAt).getTime() <= toMs);
+      }
+    }
+    if (q) {
+      list = list.filter(
+        (c) => c.id.toLowerCase().includes(q) || c.fullName.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || c.mobile.toLowerCase().includes(q) || c.mobileLocal.toLowerCase().includes(q) || (c.district || "").toLowerCase().includes(q)
+      );
+    }
+    list.sort((a, b) => {
+      if (sortBy === "fullName") return a.fullName.localeCompare(b.fullName) * sortDir;
+      if (sortBy === "totalOrders") return (a.totalOrders - b.totalOrders) * sortDir;
+      if (sortBy === "totalPurchaseValue") return (a.totalPurchaseValue - b.totalPurchaseValue) * sortDir;
+      if (sortBy === "lastLoginAt") {
+        const ta = a.lastLoginAt ? new Date(a.lastLoginAt).getTime() : 0;
+        const tb = b.lastLoginAt ? new Date(b.lastLoginAt).getTime() : 0;
+        return (ta - tb) * sortDir;
+      }
+      return (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) * sortDir;
+    });
+    const total = list.length;
+    const startIdx = (page - 1) * limit;
+    const paged = list.slice(startIdx, startIdx + limit);
+    const availableDistricts = Array.from(
+      new Set(db.customers.map((c) => c.district).filter(Boolean))
+    ).sort();
+    return res.json({
+      ok: true,
+      customers: paged,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      availableDistricts
+    });
+  });
+  app.get("/api/admin/customers/export", (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "order_manager" && role !== "finance_manager") {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to export customer records.`
+      });
+    }
+    const db = readDb();
+    const segment = String(req.query.segment || "all").toLowerCase();
+    let list = db.customers.map((c) => toAdminCustomerListItem(db, c));
+    if (segment === "verified") list = list.filter((c) => c.isVerified && c.status !== "archived");
+    else if (segment === "unverified") list = list.filter((c) => !c.isVerified && c.status !== "archived");
+    else if (segment === "active") list = list.filter((c) => c.status === "active");
+    else if (segment === "suspended") list = list.filter((c) => c.status === "suspended");
+    const rows = list.map((c) => ({
+      CustomerID: c.id,
+      FullName: c.fullName,
+      MobileNumber: c.mobile,
+      EmailAddress: c.email,
+      District: c.district,
+      RegistrationDate: c.createdAt,
+      VerificationStatus: c.isVerified ? "Verified" : "Unverified",
+      AccountStatus: c.status,
+      TotalOrders: c.totalOrders,
+      TotalPurchaseValueBDT: c.totalPurchaseValue,
+      LastLogin: c.lastLoginAt || "Never"
+    }));
+    appendCustomerAdminAudit(db, {
+      adminId: actor,
+      adminName: actor,
+      customerId: "BULK_EXPORT",
+      action: "EXPORT_CUSTOMERS",
+      details: `Exported ${rows.length} sanitized customer rows (segment: ${segment})`
+    });
+    writeDb(db);
+    return res.json({ ok: true, rows });
+  });
+  app.get("/api/admin/customers/activity", (req, res) => {
+    const db = readDb();
+    const q = String(req.query.q || "").trim().toLowerCase();
+    const customerMap = new Map(db.customers.map((c) => [c.id, c]));
+    let activities = db.customer_activity_logs.slice(0, 250).map((act) => {
+      const cust = customerMap.get(act.customerId);
+      return {
+        ...act,
+        customerName: cust?.fullName || "Deleted/Unknown",
+        customerEmail: cust?.email || ""
+      };
+    });
+    let audits = db.customer_audit_logs.slice(0, 250);
+    if (q) {
+      activities = activities.filter(
+        (a) => a.customerId.toLowerCase().includes(q) || a.customerName.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || a.eventType.toLowerCase().includes(q)
+      );
+      audits = audits.filter(
+        (a) => a.customerId.toLowerCase().includes(q) || a.adminName.toLowerCase().includes(q) || a.action.toLowerCase().includes(q) || a.details.toLowerCase().includes(q)
+      );
+    }
+    return res.json({
+      ok: true,
+      activities,
+      audits
+    });
+  });
+  app.get("/api/admin/customers/:id", (req, res) => {
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === req.params.id);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    return res.json({
+      ok: true,
+      detail: buildAdminCustomerDetail(db, customer)
+    });
+  });
+  app.patch("/api/admin/customers/:id", (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "order_manager") {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" cannot modify customer profiles.`
+      });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === req.params.id);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    const body = req.body || {};
+    const changes = [];
+    if (body.fullName !== void 0) {
+      const fn = stripHeaderInjection(sanitizePlainText(body.fullName, 120), 120);
+      if (fn.length < 2) return res.status(400).json({ ok: false, error: "Invalid full name." });
+      if (fn !== customer.fullName) {
+        changes.push(`Name: "${customer.fullName}" -> "${fn}"`);
+        customer.fullName = fn;
+      }
+    }
+    if (body.mobile !== void 0) {
+      const mobCheck = normalizeBangladeshMobile(body.mobile);
+      if (!mobCheck.valid) return res.status(400).json({ ok: false, error: mobCheck.error });
+      const dupMob = db.customers.find(
+        (c) => c.id !== customer.id && c.status !== "archived" && (c.mobile === mobCheck.e164 || c.mobileLocal === mobCheck.local)
+      );
+      if (dupMob) return res.status(409).json({ ok: false, error: "Mobile already assigned to another customer." });
+      if (mobCheck.e164 !== customer.mobile) {
+        changes.push(`Mobile: ${customer.mobile} -> ${mobCheck.e164}`);
+        customer.mobile = mobCheck.e164;
+        customer.mobileLocal = mobCheck.local;
+      }
+    }
+    if (body.email !== void 0) {
+      const emailCheck = validateEmailStrict(body.email);
+      if (!emailCheck.valid) return res.status(400).json({ ok: false, error: emailCheck.error });
+      const dupEmail = db.customers.find(
+        (c) => c.id !== customer.id && c.status !== "archived" && c.email === emailCheck.email
+      );
+      if (dupEmail) return res.status(409).json({ ok: false, error: "Email already assigned to another customer." });
+      if (emailCheck.email !== customer.email) {
+        changes.push(`Email: ${customer.email} -> ${emailCheck.email}`);
+        customer.email = emailCheck.email;
+        customer.emailVerified = false;
+        customer.isVerified = false;
+      }
+    }
+    if (body.district !== void 0) {
+      const dist = stripHeaderInjection(sanitizePlainText(body.district, 60), 60) || "Dhaka";
+      if (dist !== customer.district) {
+        changes.push(`District: ${customer.district} -> ${dist}`);
+        customer.district = dist;
+      }
+    }
+    if (typeof body.receiveMarketingSms === "boolean" && body.receiveMarketingSms !== customer.receiveMarketingSms) {
+      changes.push(`Marketing SMS: ${body.receiveMarketingSms}`);
+      customer.receiveMarketingSms = body.receiveMarketingSms;
+    }
+    customer.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    appendCustomerActivity(db, {
+      customerId: customer.id,
+      eventType: "admin_edit",
+      description: `Admin updated profile (${changes.join("; ") || "No field changes"})`
+    });
+    appendCustomerAdminAudit(db, {
+      adminId: actor,
+      adminName: actor,
+      customerId: customer.id,
+      action: "EDIT_CUSTOMER_PROFILE",
+      details: changes.join("; ") || "No changes"
+    });
+    writeDb(db);
+    return res.json({
+      ok: true,
+      detail: buildAdminCustomerDetail(db, customer)
+    });
+  });
+  app.post("/api/admin/customers/:id/status", async (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "order_manager") {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to change customer account status.`
+      });
+    }
+    const newStatus = String(req.body?.status || "");
+    if (!["active", "suspended", "archived"].includes(newStatus)) {
+      return res.status(400).json({ ok: false, error: "Invalid target account status." });
+    }
+    const reason = sanitizePlainText(req.body?.reason || "", 300);
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === req.params.id);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    const prevStatus = customer.status;
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    customer.status = newStatus;
+    customer.suspendedReason = newStatus === "suspended" ? reason || "Suspended by administrator" : void 0;
+    customer.updatedAt = nowIso;
+    if (newStatus === "suspended" || newStatus === "archived") {
+      for (const s of db.customer_sessions) {
+        if (s.customerId === customer.id && !s.revokedAt) {
+          s.revokedAt = nowIso;
+        }
+      }
+    }
+    appendCustomerActivity(db, {
+      customerId: customer.id,
+      eventType: "status_changed",
+      description: `Account status changed from ${prevStatus} to ${newStatus}${reason ? ` (${reason})` : ""}`
+    });
+    appendCustomerAdminAudit(db, {
+      adminId: actor,
+      adminName: actor,
+      customerId: customer.id,
+      action: `STATUS_${newStatus.toUpperCase()}`,
+      details: `Changed status ${prevStatus} -> ${newStatus}${reason ? `: ${reason}` : ""}`
+    });
+    writeDb(db);
+    if (newStatus === "suspended" || prevStatus === "suspended" && newStatus === "active") {
+      await sendCustomerAccountStatusEmail({
+        toEmail: customer.email,
+        fullName: customer.fullName,
+        newStatus,
+        reason
+      }).catch(() => {
+      });
+    }
+    return res.json({
+      ok: true,
+      detail: buildAdminCustomerDetail(db, customer)
+    });
+  });
+  app.post("/api/admin/customers/:id/send-reset", async (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "order_manager") {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to send password reset links.`
+      });
+    }
+    const emailStatus = getEmailTransportStatus();
+    if (!emailStatus.configured) {
+      return res.status(503).json({
+        ok: false,
+        code: "EMAIL_NOT_CONFIGURED",
+        error: emailStatus.missingEnvHint
+      });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === req.params.id);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    for (const v of db.customer_verifications) {
+      if (v.customerId === customer.id && v.purpose === "password_reset" && !v.usedAt) {
+        v.usedAt = nowIso;
+      }
+    }
+    const resetToken = generateOpaqueToken(32);
+    const otpCode = generateNumericOtp(6);
+    db.customer_verifications.unshift({
+      id: `rst-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId: customer.id,
+      purpose: "password_reset",
+      email: customer.email,
+      tokenHash: hashTokenOrOtp(resetToken),
+      otpHash: hashTokenOrOtp(otpCode),
+      expiresAt: new Date(Date.now() + 15 * 60 * 1e3).toISOString(),
+      usedAt: null,
+      attempts: 0,
+      maxAttempts: 5,
+      lastSentAt: nowIso,
+      createdAt: nowIso
+    });
+    appendCustomerActivity(db, {
+      customerId: customer.id,
+      eventType: "password_reset_requested",
+      description: `Admin (${actor}) initiated password reset email`
+    });
+    appendCustomerAdminAudit(db, {
+      adminId: actor,
+      adminName: actor,
+      customerId: customer.id,
+      action: "SEND_PASSWORD_RESET",
+      details: `Sent password reset email to ${customer.email}`
+    });
+    writeDb(db);
+    const delivery = await sendCustomerPasswordResetEmail({
+      toEmail: customer.email,
+      fullName: customer.fullName,
+      resetToken,
+      otpCode,
+      originUrl: getRequestOriginUrl(req)
+    });
+    if (!delivery.ok) {
+      return res.status(502).json({
+        ok: false,
+        error: delivery.error || "Failed to send password reset email."
+      });
+    }
+    return res.json({
+      ok: true,
+      message: `Password reset email sent to ${customer.email}.`,
+      detail: buildAdminCustomerDetail(db, customer)
+    });
+  });
+  app.post("/api/admin/customers/:id/notes", (req, res) => {
+    const { actor } = getRequestActor2(req);
+    const noteText = sanitizePlainText(req.body?.note || "", 2e3);
+    if (!noteText) {
+      return res.status(400).json({ ok: false, error: "Note text is required." });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === req.params.id);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    db.customer_admin_notes.unshift({
+      id: `cnote-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      customerId: customer.id,
+      adminId: actor,
+      adminName: actor,
+      note: noteText,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    appendCustomerAdminAudit(db, {
+      adminId: actor,
+      adminName: actor,
+      customerId: customer.id,
+      action: "ADD_ADMIN_NOTE",
+      details: `Added internal support note (${noteText.slice(0, 60)})`
+    });
+    writeDb(db);
+    return res.status(201).json({
+      ok: true,
+      detail: buildAdminCustomerDetail(db, customer)
+    });
+  });
+  app.patch("/api/admin/customers/returns/:returnId", (req, res) => {
+    const { actor } = getRequestActor2(req);
+    const status = req.body?.status;
+    if (!["requested", "approved", "rejected", "refunded"].includes(status)) {
+      return res.status(400).json({ ok: false, error: "Invalid return status." });
+    }
+    const db = readDb();
+    const ret = db.customer_returns.find((r) => r.id === req.params.returnId);
+    if (!ret) {
+      return res.status(404).json({ ok: false, error: "Return request not found." });
+    }
+    ret.status = status;
+    ret.adminNote = sanitizePlainText(req.body?.adminNote || "", 300) || ret.adminNote;
+    ret.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    appendCustomerActivity(db, {
+      customerId: ret.customerId,
+      eventType: "return_updated",
+      description: `Return request for #${ret.orderId} marked as ${status}`
+    });
+    appendCustomerAdminAudit(db, {
+      adminId: actor,
+      adminName: actor,
+      customerId: ret.customerId,
+      action: "UPDATE_RETURN_STATUS",
+      details: `Return ${ret.id} (#${ret.orderId}) -> ${status}`
+    });
+    writeDb(db);
+    const customer = db.customers.find((c) => c.id === ret.customerId);
+    return res.json({
+      ok: true,
+      detail: customer ? buildAdminCustomerDetail(db, customer) : null
+    });
+  });
+  app.delete("/api/admin/customers/:id", (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin") {
+      return res.status(403).json({
+        ok: false,
+        error: `Only Super Admin is authorized to delete customer accounts (current role: "${permissions.label}").`
+      });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === req.params.id);
+    if (!customer) {
+      return res.status(404).json({ ok: false, error: "Customer not found." });
+    }
+    const hasOrders = db.store_orders.some((o) => o.customerId === customer.id);
+    if (hasOrders) {
+      return res.status(409).json({
+        ok: false,
+        code: "RETENTION_POLICY_BLOCK",
+        error: "This customer has order/invoice transaction records and cannot be permanently deleted under data-retention requirements. Please Archive or Suspend the account instead."
+      });
+    }
+    db.customers = db.customers.filter((c) => c.id !== customer.id);
+    db.customer_addresses = db.customer_addresses.filter((a) => a.customerId !== customer.id);
+    db.customer_payment_options = db.customer_payment_options.filter((p) => p.customerId !== customer.id);
+    db.customer_sessions = db.customer_sessions.filter((s) => s.customerId !== customer.id);
+    db.customer_verifications = db.customer_verifications.filter((v) => v.customerId !== customer.id);
+    db.customer_wishlists = db.customer_wishlists.filter((w) => w.customerId !== customer.id);
+    appendCustomerAdminAudit(db, {
+      adminId: actor,
+      adminName: actor,
+      customerId: customer.id,
+      action: "DELETE_CUSTOMER",
+      details: `Permanently deleted customer without order history (${customer.email})`
+    });
+    writeDb(db);
+    return res.json({ ok: true });
+  });
+}
+
 // server.ts
 var PORT = Number(process.env.PORT || 3e3);
 function getRequestActor(req) {
@@ -14437,8 +17715,33 @@ async function startServer() {
       list.unshift(product);
     }
     db.custom_products = list;
+    if (typeof product.stockCount === "number" && Number.isFinite(product.stockCount)) {
+      db.product_stock_ledger[product.id] = Math.max(0, Math.floor(product.stockCount));
+    }
     writeDb(db);
     return res.json({ ok: true, product });
+  });
+  app.get("/api/coupons", (_req, res) => {
+    const db = readDb();
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      coupons: Array.isArray(db.custom_coupons) ? db.custom_coupons : null
+    });
+  });
+  app.post("/api/coupons/sync", (req, res) => {
+    const incoming = req.body?.coupons;
+    if (!Array.isArray(incoming)) {
+      return res.status(400).json({ ok: false, error: "coupons array is required." });
+    }
+    const db = readDb();
+    db.custom_coupons = incoming;
+    writeDb(db);
+    return res.json({
+      ok: true,
+      count: db.custom_coupons.length,
+      coupons: db.custom_coupons
+    });
   });
   app.delete("/api/products/reset", (_req, res) => {
     const db = readDb();
@@ -14994,12 +18297,15 @@ async function startServer() {
         importedProductsCount: db.imported_products.length,
         supplierOrdersCount: db.supplier_orders.length,
         exchangeRatesCount: db.exchange_rates.length,
-        pricingRulesCount: db.pricing_rules.length
+        pricingRulesCount: db.pricing_rules.length,
+        customersCount: db.customers.length,
+        storeOrdersCount: db.store_orders.length
       }
     });
   });
   registerSeoMarketingRoutes(app, getRequestActor);
   registerCmsRoutes(app, getRequestActor);
+  registerCustomerRoutes(app, getRequestActor);
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
