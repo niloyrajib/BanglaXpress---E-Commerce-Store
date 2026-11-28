@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
+import compression from 'compression';
 import path from 'path';
 import fs from 'fs';
 import type { Coupon, DropshipPlatform, HostingProviderType, Order, Product, StoreDomainRecord } from './src/types.ts';
@@ -101,6 +102,7 @@ function sendError(res: Response, err: unknown, fallbackStatus = 400) {
 async function startServer() {
   const app = express();
   app.set('trust proxy', true);
+  app.use(compression());
   app.use(express.json({ limit: '30mb' }));
 
   // Loop-safe HTTPS Enforcement, Secondary Domain Redirect & Dynamic 301/302 Redirect Middleware

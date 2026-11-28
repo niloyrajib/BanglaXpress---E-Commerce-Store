@@ -1301,6 +1301,8 @@ function ensureAllSuppliersConfigured(db: DropshipDatabaseState): boolean {
   return mutated;
 }
 
+let lastFileMtimeMs = 0;
+
 export function readDb(): DropshipDatabaseState {
   try {
     if (!fs.existsSync(DATA_DIR)) {
@@ -1310,10 +1312,16 @@ export function readDb(): DropshipDatabaseState {
       const initial = inMemoryDbFallback || createDefaultState();
       ensureAllSuppliersConfigured(initial);
       inMemoryDbFallback = initial;
+      lastFileMtimeMs = Date.now();
       fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf8');
       return initial;
     }
+    const stats = fs.statSync(DB_FILE);
+    if (inMemoryDbFallback && stats.mtimeMs <= lastFileMtimeMs) {
+      return inMemoryDbFallback;
+    }
     const raw = fs.readFileSync(DB_FILE, 'utf8');
+    lastFileMtimeMs = stats.mtimeMs;
     const parsed = JSON.parse(raw) as Partial<DropshipDatabaseState>;
     const base = createDefaultState();
     const merged: DropshipDatabaseState = {
@@ -1688,6 +1696,9 @@ export function writeDb(state: DropshipDatabaseState): void {
     const tmpFile = `${DB_FILE}.tmp`;
     fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf8');
     fs.renameSync(tmpFile, DB_FILE);
+    if (fs.existsSync(DB_FILE)) {
+      lastFileMtimeMs = fs.statSync(DB_FILE).mtimeMs;
+    }
   } catch {
     // Keep in-memory state updated if container filesystem is read-only
   }

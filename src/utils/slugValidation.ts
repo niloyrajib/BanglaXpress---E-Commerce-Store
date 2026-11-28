@@ -1,15 +1,33 @@
 /**
- * Shared Product Handle / Slug Normalization, Auto-Suggestion & Validation
- * Pure TypeScript module (no DOM/browser globals) shared by Admin Product Editor & Express API.
+ * Product URL Slug Validation & Collision Detection Utilities for BanglaXpress
  */
 
-export const MAX_PRODUCT_SLUG_LENGTH = 140;
-export const AUTO_SUGGEST_MAX_LENGTH = 85;
+export function slugifyUnicodeSegment(text: string): string {
+  if (!text) return '';
+  return text
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/&/g, '-and-')
+    .replace(/['"“”‘’`]/g, '')
+    .replace(/[^\w\u0980-\u09FF-]+/g, '-')
+    .replace(/--+/g, '-')
+    .replace(/^-+/, '')
+    .replace(/-+$/, '');
+}
 
-export const DUPLICATE_SLUG_ERROR =
-  'This URL handle is already in use. Please choose another unique handle.';
+export function suggestProductSlugFromTitle(title: string): string {
+  return slugifyUnicodeSegment(title || 'product');
+}
 
-export const RESERVED_PRODUCT_SLUGS = new Set<string>([
+export interface SlugFormatResult {
+  valid: boolean;
+  normalizedSlug: string;
+  formattedSuggestion: string;
+  error?: string;
+}
+
+const RESERVED_SLUGS = new Set([
   'admin',
   'login',
   'register',
@@ -24,331 +42,119 @@ export const RESERVED_PRODUCT_SLUGS = new Set<string>([
   'search',
   'api',
   'assets',
-  'cms-media',
   'collections',
-  'collection',
   'all-products',
   'flash-deals',
   'about-us',
-  'contact-us',
   'return-policy',
   'terms',
   'privacy-policy',
   'delivery-guide',
-  'delivery-and-returns',
-  'faq',
-  'blog',
-  'products',
-  'product',
-  'category',
-  'categories',
-  'brands',
-  'brand',
-  'sitemap.xml',
-  'sitemap-products.xml',
-  'sitemap-collections.xml',
-  'sitemap-pages.xml',
-  'sitemap-blogs.xml',
-  'robots.txt',
-  'index.html',
-  'favicon.ico',
-  'favicon.svg',
-  'manifest.json',
-  'site.webmanifest',
-  'null',
-  'undefined',
-  'new',
-  'edit',
-  'create',
-  'delete'
+  'contact-us',
+  'faq'
 ]);
 
-const SUGGEST_STOP_WORDS = new Set([
-  'for',
-  'with',
-  'and',
-  'the',
-  'in',
-  'on',
-  'of',
-  'to',
-  'a',
-  'an',
-  'by',
-  'at',
-  'from'
-]);
-
-/**
- * Converts any string (English or Bangla Unicode) into a clean, single-segment URL slug.
- */
-export function slugifyUnicodeSegment(value: string): string {
-  if (!value) return '';
-  return value
-    .toString()
-    .normalize('NFC')
-    .toLowerCase()
-    .trim()
-    .replace(/&/g, '-and-')
-    .replace(/['"“”‘’`]/g, '')
-    .replace(/[^a-z0-9\u0980-\u09FF-]+/g, '-')
-    .replace(/--+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '');
-}
-
-/**
- * Generates an SEO-friendly product handle from a product title.
- * Preserves model numbers & technical keywords, supports Bangla Unicode,
- * trims lightweight filler words on long titles, and caps length on word boundaries.
- */
-export function suggestProductSlugFromTitle(title: string): string {
-  const cleanTitle = String(title || '').trim();
-  if (!cleanTitle) return '';
-
-  // Direct slug without "&" -> "-and-" expansion when generating compact SEO handles for long titles
-  const compactBase = cleanTitle
-    .normalize('NFC')
-    .toLowerCase()
-    .replace(/['"“”‘’`]/g, '')
-    .replace(/&/g, ' ')
-    .replace(/[^a-z0-9\u0980-\u09FF-]+/g, '-')
-    .replace(/--+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '');
-
-  let tokens = compactBase.split('-').filter(Boolean);
-  if (compactBase.length > 50 && tokens.length > 4) {
-    const filtered = tokens.filter((tok, idx) => idx === 0 || !SUGGEST_STOP_WORDS.has(tok));
-    if (filtered.length >= 3) {
-      tokens = filtered;
-    }
-  }
-
-  let result = tokens.join('-');
-  if (result.length > AUTO_SUGGEST_MAX_LENGTH) {
-    const sliced = result.slice(0, AUTO_SUGGEST_MAX_LENGTH);
-    const lastDash = sliced.lastIndexOf('-');
-    result = (lastDash > 20 ? sliced.slice(0, lastDash) : sliced).replace(/-+$/, '');
-  }
-
-  if (!result) {
-    result = slugifyUnicodeSegment(cleanTitle).slice(0, AUTO_SUGGEST_MAX_LENGTH).replace(/-+$/, '');
-  }
-
-  if (RESERVED_PRODUCT_SLUGS.has(result)) {
-    result = `${result}-item`;
-  }
-
-  return result;
-}
-
-export interface SlugValidationResult {
-  valid: boolean;
-  normalizedSlug: string;
-  error?: string;
-  canAutoFormat?: boolean;
-  formattedSuggestion?: string;
-}
-
-/**
- * Strictly validates a manual or API-submitted product handle / slug.
- * Prevents empty slugs, traversal, slashes, uppercase/whitespace/invalid chars,
- * leading/trailing/duplicate hyphens, reserved route names, and oversized slugs.
- */
-export function validateProductSlugFormat(rawInput: string): SlugValidationResult {
-  const raw = typeof rawInput === 'string' ? rawInput : '';
-  const trimmed = raw.trim();
-
-  if (!trimmed) {
+export function validateProductSlugFormat(slugInput: string): SlugFormatResult {
+  const normalized = slugifyUnicodeSegment(slugInput);
+  if (!normalized) {
     return {
       valid: false,
       normalizedSlug: '',
+      formattedSuggestion: 'product-handle',
       error: 'URL handle cannot be empty.'
     };
   }
 
-  if (
-    raw.includes('..') ||
-    raw.includes('/') ||
-    raw.includes('\\') ||
-    raw.includes('?') ||
-    raw.includes('#') ||
-    raw.includes('%') ||
-    raw.includes('<') ||
-    raw.includes('>') ||
-    raw.includes('\0')
-  ) {
-    const suggestion = slugifyUnicodeSegment(trimmed.replace(/\.\./g, ' '));
+  if (RESERVED_SLUGS.has(normalized)) {
     return {
       valid: false,
-      normalizedSlug: '',
-      error: 'Invalid characters or path traversal detected. Use only lowercase letters, numbers, Bangla text, and single hyphens.',
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
+      normalizedSlug: normalized,
+      formattedSuggestion: `${normalized}-item`,
+      error: `"${normalized}" is a reserved system URL and cannot be used as a product handle.`
     };
   }
 
-  const suggestion = slugifyUnicodeSegment(trimmed).slice(0, MAX_PRODUCT_SLUG_LENGTH).replace(/-+$/, '');
-
-  if (raw !== trimmed || /\s/.test(trimmed)) {
+  if (normalized.length > 120) {
+    const truncated = normalized.slice(0, 120).replace(/-+$/, '');
     return {
       valid: false,
-      normalizedSlug: '',
-      error: 'Spaces are not allowed in a URL handle. Use hyphens (-) between words.',
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-
-  if (/[A-Z]/.test(trimmed)) {
-    return {
-      valid: false,
-      normalizedSlug: '',
-      error: 'URL handle must be lowercase.',
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-
-  if (trimmed.startsWith('-') || trimmed.endsWith('-')) {
-    return {
-      valid: false,
-      normalizedSlug: '',
-      error: 'URL handle cannot start or end with a hyphen (-).',
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-
-  if (trimmed.includes('--')) {
-    return {
-      valid: false,
-      normalizedSlug: '',
-      error: 'URL handle cannot contain consecutive hyphens (--).',
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-
-  if (!/^[a-z0-9\u0980-\u09FF-]+$/.test(trimmed)) {
-    return {
-      valid: false,
-      normalizedSlug: '',
-      error: 'Only lowercase English letters, numbers, Bangla characters, and single hyphens (-) are allowed.',
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-
-  if (trimmed.length > MAX_PRODUCT_SLUG_LENGTH) {
-    return {
-      valid: false,
-      normalizedSlug: '',
-      error: `URL handle is too long (${trimmed.length}/${MAX_PRODUCT_SLUG_LENGTH} characters max).`,
-      canAutoFormat: true,
-      formattedSuggestion: trimmed.slice(0, MAX_PRODUCT_SLUG_LENGTH).replace(/-+$/, '')
-    };
-  }
-
-  if (RESERVED_PRODUCT_SLUGS.has(trimmed)) {
-    return {
-      valid: false,
-      normalizedSlug: '',
-      error: `"${trimmed}" is a reserved route name. Please choose another unique handle.`
+      normalizedSlug: truncated,
+      formattedSuggestion: truncated,
+      error: 'URL handle cannot exceed 120 characters.'
     };
   }
 
   return {
     valid: true,
-    normalizedSlug: trimmed
+    normalizedSlug: normalized,
+    formattedSuggestion: normalized
   };
 }
 
-export interface ProductSlugCandidateCheckInput {
+export interface SlugCollisionCheckParams {
   slug: string;
   category: string;
   excludeProductId?: string;
-  products: Array<{
-    id: string;
-    name: string;
-    slug?: string;
-    category: string;
-    previousSlugs?: string[];
-    previousPaths?: string[];
-    seo?: { handle?: string; url?: string };
-  }>;
-  redirects?: Array<{
-    fromPath: string;
-    toPath: string;
-    enabled: boolean;
-  }>;
+  products: Array<{ id: string; category: string; slug?: string; seo?: { handle?: string }; name?: string; previousSlugs?: string[]; previousPaths?: string[] }>;
+  redirects?: Array<{ fromPath: string; enabled: boolean }>;
   cmsPages?: Array<{ slug: string; slugBn?: string }>;
 }
 
-/**
- * Checks uniqueness of a candidate product handle and canonical path against all products,
- * historical product URLs, active redirect rules, and CMS page routes.
- */
-export function checkProductSlugCollision(
-  input: ProductSlugCandidateCheckInput
-): { unique: boolean; error?: string } {
-  const prodSlug = input.slug.toLowerCase();
-  const catSlug = slugifyUnicodeSegment(input.category || 'products') || 'products';
-  const candidatePath = `/${catSlug}/${prodSlug}`.toLowerCase();
+export interface SlugCollisionResult {
+  unique: boolean;
+  error?: string;
+}
 
-  const currentProduct = input.excludeProductId
-    ? input.products.find((p) => p.id === input.excludeProductId)
-    : undefined;
-  const currentOwnPrevPaths = new Set(
-    (currentProduct?.previousPaths || []).map((p) => p.toLowerCase())
-  );
+export function checkProductSlugCollision(params: SlugCollisionCheckParams): SlugCollisionResult {
+  const targetSlug = slugifyUnicodeSegment(params.slug);
+  const targetCat = slugifyUnicodeSegment(params.category || 'products');
+  const targetPath = `/${targetCat}/${targetSlug}`;
 
-  for (const other of input.products) {
-    if (input.excludeProductId && other.id === input.excludeProductId) continue;
-
-    const otherSlug = slugifyUnicodeSegment(
-      other.seo?.handle || other.slug || other.name || ''
-    ).toLowerCase();
-    const otherCatSlug = slugifyUnicodeSegment(other.category || 'products') || 'products';
-    const otherPath = `/${otherCatSlug}/${otherSlug}`.toLowerCase();
-
-    if (otherPath === candidatePath || (otherSlug && otherSlug === prodSlug)) {
-      return { unique: false, error: DUPLICATE_SLUG_ERROR };
-    }
-
-    if (Array.isArray(other.previousPaths)) {
-      if (other.previousPaths.some((pp) => pp.toLowerCase() === candidatePath)) {
-        return { unique: false, error: DUPLICATE_SLUG_ERROR };
-      }
-    }
-    if (Array.isArray(other.previousSlugs)) {
-      if (other.previousSlugs.some((ps) => ps.toLowerCase() === prodSlug)) {
-        return { unique: false, error: DUPLICATE_SLUG_ERROR };
-      }
+  // Check CMS pages
+  if (Array.isArray(params.cmsPages)) {
+    const hitsCms = params.cmsPages.some((p) => {
+      const pSlug = (p.slug || '').toLowerCase().replace(/^\/+/, '');
+      const pSlugBn = (p.slugBn || '').toLowerCase().replace(/^\/+/, '');
+      return pSlug === targetSlug || pSlugBn === targetSlug || pSlug === `/${targetSlug}` || `/${pSlug}` === targetPath;
+    });
+    if (hitsCms) {
+      return { unique: false, error: `URL handle "${targetSlug}" conflicts with an existing CMS page URL.` };
     }
   }
 
-  if (Array.isArray(input.redirects)) {
-    const conflictingRedirect = input.redirects.find(
-      (r) =>
-        r.enabled &&
-        r.fromPath.toLowerCase() === candidatePath &&
-        !currentOwnPrevPaths.has(candidatePath)
+  // Check active redirects
+  if (Array.isArray(params.redirects)) {
+    const hitsRedirect = params.redirects.some(
+      (r) => r.enabled && r.fromPath.toLowerCase().replace(/\/+$/, '') === targetPath.toLowerCase()
     );
-    if (conflictingRedirect) {
-      return { unique: false, error: DUPLICATE_SLUG_ERROR };
+    if (hitsRedirect) {
+      return { unique: false, error: `URL handle "${targetSlug}" matches an active redirect source path.` };
     }
   }
 
-  if (Array.isArray(input.cmsPages)) {
-    const conflictingCms = input.cmsPages.find(
-      (pg) =>
-        pg.slug?.toLowerCase() === candidatePath ||
-        pg.slugBn?.toLowerCase() === candidatePath
-    );
-    if (conflictingCms) {
-      return { unique: false, error: DUPLICATE_SLUG_ERROR };
+  // Check existing products
+  if (Array.isArray(params.products)) {
+    const collision = params.products.some((p) => {
+      if (params.excludeProductId && p.id === params.excludeProductId) return false;
+      const pSlug = slugifyUnicodeSegment(p.seo?.handle || p.slug || p.name || p.id);
+      const pCat = slugifyUnicodeSegment(p.category || 'products');
+      const pPath = `/${pCat}/${pSlug}`;
+
+      if (pPath.toLowerCase() === targetPath.toLowerCase()) return true;
+      if (pSlug === targetSlug && pCat === targetCat) return true;
+
+      // Check previous slugs or previous paths history
+      if (Array.isArray(p.previousSlugs) && p.previousSlugs.some((ps) => slugifyUnicodeSegment(ps) === targetSlug)) {
+        return true;
+      }
+      if (Array.isArray(p.previousPaths) && p.previousPaths.some((pp) => pp.toLowerCase().replace(/\/+$/, '') === targetPath.toLowerCase())) {
+        return true;
+      }
+      return false;
+    });
+
+    if (collision) {
+      return { unique: false, error: `URL handle "${targetSlug}" in category "${params.category}" is already in use by another product.` };
     }
   }
 

@@ -85,6 +85,8 @@ export interface Product {
   collectionIds?: string[];
   taxonomyCategory?: string;
   needsCollectionReview?: boolean;
+  previousSlugs?: string[];
+  previousPaths?: string[];
   themeTemplate?: string;
   costPerItem?: number;
   chargeTax?: boolean;
