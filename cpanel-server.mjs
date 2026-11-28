@@ -1,6 +1,7 @@
 // server.ts
 import "dotenv/config";
 import express2 from "express";
+import compression from "compression";
 import path5 from "path";
 import fs5 from "fs";
 
@@ -732,244 +733,6 @@ async function performLiveSslCheck(domain, autoRenewSupported) {
 // server/seoMarketingService.ts
 import crypto3 from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
-
-// src/utils/slugValidation.ts
-var MAX_PRODUCT_SLUG_LENGTH = 140;
-var AUTO_SUGGEST_MAX_LENGTH = 85;
-var DUPLICATE_SLUG_ERROR = "This URL handle is already in use. Please choose another unique handle.";
-var RESERVED_PRODUCT_SLUGS = /* @__PURE__ */ new Set([
-  "admin",
-  "login",
-  "register",
-  "signin",
-  "signup",
-  "account",
-  "orders",
-  "cart",
-  "checkout",
-  "wishlist",
-  "compare",
-  "search",
-  "api",
-  "assets",
-  "cms-media",
-  "collections",
-  "collection",
-  "all-products",
-  "flash-deals",
-  "about-us",
-  "contact-us",
-  "return-policy",
-  "terms",
-  "privacy-policy",
-  "delivery-guide",
-  "delivery-and-returns",
-  "faq",
-  "blog",
-  "products",
-  "product",
-  "category",
-  "categories",
-  "brands",
-  "brand",
-  "sitemap.xml",
-  "sitemap-products.xml",
-  "sitemap-collections.xml",
-  "sitemap-pages.xml",
-  "sitemap-blogs.xml",
-  "robots.txt",
-  "index.html",
-  "favicon.ico",
-  "favicon.svg",
-  "manifest.json",
-  "site.webmanifest",
-  "null",
-  "undefined",
-  "new",
-  "edit",
-  "create",
-  "delete"
-]);
-var SUGGEST_STOP_WORDS = /* @__PURE__ */ new Set([
-  "for",
-  "with",
-  "and",
-  "the",
-  "in",
-  "on",
-  "of",
-  "to",
-  "a",
-  "an",
-  "by",
-  "at",
-  "from"
-]);
-function slugifyUnicodeSegment(value) {
-  if (!value) return "";
-  return value.toString().normalize("NFC").toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^a-z0-9\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
-}
-function suggestProductSlugFromTitle(title) {
-  const cleanTitle = String(title || "").trim();
-  if (!cleanTitle) return "";
-  const compactBase = cleanTitle.normalize("NFC").toLowerCase().replace(/['"“”‘’`]/g, "").replace(/&/g, " ").replace(/[^a-z0-9\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
-  let tokens = compactBase.split("-").filter(Boolean);
-  if (compactBase.length > 50 && tokens.length > 4) {
-    const filtered = tokens.filter((tok, idx) => idx === 0 || !SUGGEST_STOP_WORDS.has(tok));
-    if (filtered.length >= 3) {
-      tokens = filtered;
-    }
-  }
-  let result = tokens.join("-");
-  if (result.length > AUTO_SUGGEST_MAX_LENGTH) {
-    const sliced = result.slice(0, AUTO_SUGGEST_MAX_LENGTH);
-    const lastDash = sliced.lastIndexOf("-");
-    result = (lastDash > 20 ? sliced.slice(0, lastDash) : sliced).replace(/-+$/, "");
-  }
-  if (!result) {
-    result = slugifyUnicodeSegment(cleanTitle).slice(0, AUTO_SUGGEST_MAX_LENGTH).replace(/-+$/, "");
-  }
-  if (RESERVED_PRODUCT_SLUGS.has(result)) {
-    result = `${result}-item`;
-  }
-  return result;
-}
-function validateProductSlugFormat(rawInput) {
-  const raw = typeof rawInput === "string" ? rawInput : "";
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: "URL handle cannot be empty."
-    };
-  }
-  if (raw.includes("..") || raw.includes("/") || raw.includes("\\") || raw.includes("?") || raw.includes("#") || raw.includes("%") || raw.includes("<") || raw.includes(">") || raw.includes("\0")) {
-    const suggestion2 = slugifyUnicodeSegment(trimmed.replace(/\.\./g, " "));
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: "Invalid characters or path traversal detected. Use only lowercase letters, numbers, Bangla text, and single hyphens.",
-      canAutoFormat: Boolean(suggestion2),
-      formattedSuggestion: suggestion2
-    };
-  }
-  const suggestion = slugifyUnicodeSegment(trimmed).slice(0, MAX_PRODUCT_SLUG_LENGTH).replace(/-+$/, "");
-  if (raw !== trimmed || /\s/.test(trimmed)) {
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: "Spaces are not allowed in a URL handle. Use hyphens (-) between words.",
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-  if (/[A-Z]/.test(trimmed)) {
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: "URL handle must be lowercase.",
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-  if (trimmed.startsWith("-") || trimmed.endsWith("-")) {
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: "URL handle cannot start or end with a hyphen (-).",
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-  if (trimmed.includes("--")) {
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: "URL handle cannot contain consecutive hyphens (--).",
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-  if (!/^[a-z0-9\u0980-\u09FF-]+$/.test(trimmed)) {
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: "Only lowercase English letters, numbers, Bangla characters, and single hyphens (-) are allowed.",
-      canAutoFormat: Boolean(suggestion),
-      formattedSuggestion: suggestion
-    };
-  }
-  if (trimmed.length > MAX_PRODUCT_SLUG_LENGTH) {
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: `URL handle is too long (${trimmed.length}/${MAX_PRODUCT_SLUG_LENGTH} characters max).`,
-      canAutoFormat: true,
-      formattedSuggestion: trimmed.slice(0, MAX_PRODUCT_SLUG_LENGTH).replace(/-+$/, "")
-    };
-  }
-  if (RESERVED_PRODUCT_SLUGS.has(trimmed)) {
-    return {
-      valid: false,
-      normalizedSlug: "",
-      error: `"${trimmed}" is a reserved route name. Please choose another unique handle.`
-    };
-  }
-  return {
-    valid: true,
-    normalizedSlug: trimmed
-  };
-}
-function checkProductSlugCollision(input) {
-  const prodSlug = input.slug.toLowerCase();
-  const catSlug = slugifyUnicodeSegment(input.category || "products") || "products";
-  const candidatePath = `/${catSlug}/${prodSlug}`.toLowerCase();
-  const currentProduct = input.excludeProductId ? input.products.find((p) => p.id === input.excludeProductId) : void 0;
-  const currentOwnPrevPaths = new Set(
-    (currentProduct?.previousPaths || []).map((p) => p.toLowerCase())
-  );
-  for (const other of input.products) {
-    if (input.excludeProductId && other.id === input.excludeProductId) continue;
-    const otherSlug = slugifyUnicodeSegment(
-      other.seo?.handle || other.slug || other.name || ""
-    ).toLowerCase();
-    const otherCatSlug = slugifyUnicodeSegment(other.category || "products") || "products";
-    const otherPath = `/${otherCatSlug}/${otherSlug}`.toLowerCase();
-    if (otherPath === candidatePath || otherSlug && otherSlug === prodSlug) {
-      return { unique: false, error: DUPLICATE_SLUG_ERROR };
-    }
-    if (Array.isArray(other.previousPaths)) {
-      if (other.previousPaths.some((pp) => pp.toLowerCase() === candidatePath)) {
-        return { unique: false, error: DUPLICATE_SLUG_ERROR };
-      }
-    }
-    if (Array.isArray(other.previousSlugs)) {
-      if (other.previousSlugs.some((ps) => ps.toLowerCase() === prodSlug)) {
-        return { unique: false, error: DUPLICATE_SLUG_ERROR };
-      }
-    }
-  }
-  if (Array.isArray(input.redirects)) {
-    const conflictingRedirect = input.redirects.find(
-      (r) => r.enabled && r.fromPath.toLowerCase() === candidatePath && !currentOwnPrevPaths.has(candidatePath)
-    );
-    if (conflictingRedirect) {
-      return { unique: false, error: DUPLICATE_SLUG_ERROR };
-    }
-  }
-  if (Array.isArray(input.cmsPages)) {
-    const conflictingCms = input.cmsPages.find(
-      (pg) => pg.slug?.toLowerCase() === candidatePath || pg.slugBn?.toLowerCase() === candidatePath
-    );
-    if (conflictingCms) {
-      return { unique: false, error: DUPLICATE_SLUG_ERROR };
-    }
-  }
-  return { unique: true };
-}
-
-// server/seoMarketingService.ts
 var DEFAULT_PRIMARY_SITE_URL = "https://banglaxpress.store";
 var META_STANDARD_EVENTS = [
   "PageView",
@@ -1010,7 +773,7 @@ function clearProviderCache(prefix) {
   }
 }
 function slugifyStoreSegment(input) {
-  return slugifyUnicodeSegment(input) || "page";
+  return String(input || "").toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^\w\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "") || "page";
 }
 function slugifyText(input) {
   return slugifyStoreSegment(input);
@@ -1532,9 +1295,9 @@ function buildUnifiedPagesList(state, products, collections, cmsPages = []) {
     const key = `product:${prod.id}`;
     const saved = savedMap.get(key);
     const catSlug = slugifyStoreSegment(prod.category || "all");
-    const prodSlug = slugifyStoreSegment(prod.seo?.handle || prod.slug || prod.name || prod.id);
+    const prodSlug = slugifyStoreSegment(prod.slug || prod.name || prod.id);
     const path6 = `/${catSlug}/${prodSlug}`;
-    const effectivePath = path6;
+    const effectivePath = saved?.path ? saved.path.startsWith("/") ? saved.path : `/${saved.path}` : path6;
     const bodyText = stripHtml(prod.description || prod.shortDescription || prod.banglaDescription || "");
     const defaultTitle = prod.seo?.title?.trim() || `${prod.name.trim().slice(0, 44)} | BanglaXpress`;
     const defaultDesc = prod.seo?.description?.trim() || (bodyText ? `${bodyText.slice(0, 128)} Price \u09F3${prod.price} in Bangladesh.` : `Buy ${prod.name} at \u09F3${prod.price} from BanglaXpress. Fast Cash on Delivery across Bangladesh.`);
@@ -1544,13 +1307,13 @@ function buildUnifiedPagesList(state, products, collections, cmsPages = []) {
       pageType: "product",
       entityId: prod.id,
       entityName: prod.name,
-      slug: prodSlug,
+      slug: saved?.slug || prodSlug,
       path: effectivePath,
       seoTitle: saved?.seoTitle ?? defaultTitle,
       metaDescription: saved?.metaDescription ?? defaultDesc.slice(0, 160),
       focusKeyword: saved?.focusKeyword ?? `${prod.name.split(" ").slice(0, 3).join(" ").toLowerCase()} price in bd`,
       secondaryKeywords: saved?.secondaryKeywords ?? Array.from(new Set([prod.category, prod.brand, ...prod.tags || []].filter(Boolean))).slice(0, 6),
-      canonicalUrl: normalizeCanonicalHref(`${site}${effectivePath}`, site),
+      canonicalUrl: normalizeCanonicalHref(saved?.canonicalUrl || `${site}${effectivePath}`, site),
       ogTitle: saved?.ogTitle || prod.seo?.ogTitle || defaultTitle,
       ogDescription: saved?.ogDescription || prod.seo?.ogDescription || defaultDesc.slice(0, 160),
       ogImage: saved?.ogImage || prod.seo?.ogImage || prod.images?.[0] || "",
@@ -2036,7 +1799,6 @@ function buildSitemapBundle(state, products, collections, cmsPages = [], bypassC
     redirects: redirects.filter((r) => r.enabled).map((r) => [r.fromPath, r.toPath]),
     products: (products || []).map((p) => [
       p.id,
-      p.seo?.handle,
       p.slug,
       p.category,
       p.status,
@@ -7335,6 +7097,7 @@ function ensureAllSuppliersConfigured(db) {
   }
   return mutated;
 }
+var lastFileMtimeMs = 0;
 function readDb() {
   try {
     if (!fs3.existsSync(DATA_DIR2)) {
@@ -7344,10 +7107,16 @@ function readDb() {
       const initial = inMemoryDbFallback || createDefaultState();
       ensureAllSuppliersConfigured(initial);
       inMemoryDbFallback = initial;
+      lastFileMtimeMs = Date.now();
       fs3.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
       return initial;
     }
+    const stats = fs3.statSync(DB_FILE);
+    if (inMemoryDbFallback && stats.mtimeMs <= lastFileMtimeMs) {
+      return inMemoryDbFallback;
+    }
     const raw = fs3.readFileSync(DB_FILE, "utf8");
+    lastFileMtimeMs = stats.mtimeMs;
     const parsed = JSON.parse(raw);
     const base = createDefaultState();
     const merged = {
@@ -7611,6 +7380,9 @@ function writeDb(state) {
     const tmpFile = `${DB_FILE}.tmp`;
     fs3.writeFileSync(tmpFile, JSON.stringify(state, null, 2), "utf8");
     fs3.renameSync(tmpFile, DB_FILE);
+    if (fs3.existsSync(DB_FILE)) {
+      lastFileMtimeMs = fs3.statSync(DB_FILE).mtimeMs;
+    }
   } catch {
   }
 }
@@ -16612,6 +16384,118 @@ function registerCustomerRoutes(app, getRequestActor2) {
   });
 }
 
+// src/utils/slugValidation.ts
+function slugifyUnicodeSegment(text) {
+  if (!text) return "";
+  return text.toString().toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^\w\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
+}
+function suggestProductSlugFromTitle(title) {
+  return slugifyUnicodeSegment(title || "product");
+}
+var RESERVED_SLUGS = /* @__PURE__ */ new Set([
+  "admin",
+  "login",
+  "register",
+  "signin",
+  "signup",
+  "account",
+  "orders",
+  "cart",
+  "checkout",
+  "wishlist",
+  "compare",
+  "search",
+  "api",
+  "assets",
+  "collections",
+  "all-products",
+  "flash-deals",
+  "about-us",
+  "return-policy",
+  "terms",
+  "privacy-policy",
+  "delivery-guide",
+  "contact-us",
+  "faq"
+]);
+function validateProductSlugFormat(slugInput) {
+  const normalized = slugifyUnicodeSegment(slugInput);
+  if (!normalized) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      formattedSuggestion: "product-handle",
+      error: "URL handle cannot be empty."
+    };
+  }
+  if (RESERVED_SLUGS.has(normalized)) {
+    return {
+      valid: false,
+      normalizedSlug: normalized,
+      formattedSuggestion: `${normalized}-item`,
+      error: `"${normalized}" is a reserved system URL and cannot be used as a product handle.`
+    };
+  }
+  if (normalized.length > 120) {
+    const truncated = normalized.slice(0, 120).replace(/-+$/, "");
+    return {
+      valid: false,
+      normalizedSlug: truncated,
+      formattedSuggestion: truncated,
+      error: "URL handle cannot exceed 120 characters."
+    };
+  }
+  return {
+    valid: true,
+    normalizedSlug: normalized,
+    formattedSuggestion: normalized
+  };
+}
+function checkProductSlugCollision(params) {
+  const targetSlug = slugifyUnicodeSegment(params.slug);
+  const targetCat = slugifyUnicodeSegment(params.category || "products");
+  const targetPath = `/${targetCat}/${targetSlug}`;
+  if (Array.isArray(params.cmsPages)) {
+    const hitsCms = params.cmsPages.some((p) => {
+      const pSlug = (p.slug || "").toLowerCase().replace(/^\/+/, "");
+      const pSlugBn = (p.slugBn || "").toLowerCase().replace(/^\/+/, "");
+      return pSlug === targetSlug || pSlugBn === targetSlug || pSlug === `/${targetSlug}` || `/${pSlug}` === targetPath;
+    });
+    if (hitsCms) {
+      return { unique: false, error: `URL handle "${targetSlug}" conflicts with an existing CMS page URL.` };
+    }
+  }
+  if (Array.isArray(params.redirects)) {
+    const hitsRedirect = params.redirects.some(
+      (r) => r.enabled && r.fromPath.toLowerCase().replace(/\/+$/, "") === targetPath.toLowerCase()
+    );
+    if (hitsRedirect) {
+      return { unique: false, error: `URL handle "${targetSlug}" matches an active redirect source path.` };
+    }
+  }
+  if (Array.isArray(params.products)) {
+    const collision = params.products.some((p) => {
+      if (params.excludeProductId && p.id === params.excludeProductId) return false;
+      const pSlug = slugifyUnicodeSegment(p.seo?.handle || p.slug || p.name || p.id);
+      const pCat = slugifyUnicodeSegment(p.category || "products");
+      const pPath = `/${pCat}/${pSlug}`;
+      if (pPath.toLowerCase() === targetPath.toLowerCase()) return true;
+      if (pSlug === targetSlug && pCat === targetCat) return true;
+      if (Array.isArray(p.previousSlugs) && p.previousSlugs.some((ps) => slugifyUnicodeSegment(ps) === targetSlug)) {
+        return true;
+      }
+      if (Array.isArray(p.previousPaths) && p.previousPaths.some((pp) => pp.toLowerCase().replace(/\/+$/, "") === targetPath.toLowerCase())) {
+        return true;
+      }
+      return false;
+    });
+    if (collision) {
+      return { unique: false, error: `URL handle "${targetSlug}" in category "${params.category}" is already in use by another product.` };
+    }
+  }
+  return { unique: true };
+}
+
 // server.ts
 var PORT = Number(process.env.PORT || 3e3);
 function getRequestActor(req) {
@@ -16646,6 +16530,7 @@ function sendError(res, err, fallbackStatus = 400) {
 async function startServer() {
   const app = express2();
   app.set("trust proxy", true);
+  app.use(compression());
   app.use(express2.json({ limit: "30mb" }));
   app.use((req, res, next) => {
     if (req.path.startsWith("/api/") || req.method !== "GET" && req.method !== "HEAD") return next();
