@@ -74,9 +74,16 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
   }, [categoryName]);
 
   // All products belonging to this category/collection
+  const isAllProductsView = categoryName.toLowerCase().trim() === 'all';
+  const isFlashDealsView = categoryName.toLowerCase().trim() === 'flash deals';
   const collectionProducts = useMemo(() => {
+    if (isAllProductsView) return products;
+    if (isFlashDealsView) {
+      const deals = products.filter((p) => (p.discountPercent || 0) > 0 || p.isFeatured);
+      return deals.length > 0 ? deals : products;
+    }
     return products.filter((p) => matchesCategory(p, categoryName, categoryObj));
-  }, [products, categoryName, categoryObj]);
+  }, [products, categoryName, categoryObj, isAllProductsView, isFlashDealsView]);
 
   // Subcategories derived from matched products + category metadata
   const availableSubcategories = useMemo(() => {
@@ -136,7 +143,11 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
       });
   }, [collectionProducts, localSearch, activeSubcategory, activeTab, inStockOnly, priceRange, sortBy]);
 
-  const resolvedTitle = categoryObj
+  const resolvedTitle = isAllProductsView
+    ? lang === 'en'
+      ? 'All Products'
+      : 'সকল পণ্য'
+    : categoryObj
     ? getCategoryDisplayName(categoryObj, lang)
     : categoryName;
 
@@ -168,7 +179,9 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
   };
 
   const handleCopyCollectionLink = async () => {
-    const url = generateCategoryUrl(categoryName);
+    const url = isAllProductsView
+      ? `${generateCategoryUrl('all').replace(/\/+$/, '')}/all-products`
+      : generateCategoryUrl(categoryName);
     try {
       await navigator.clipboard.writeText(url);
       setCopiedUrl(true);

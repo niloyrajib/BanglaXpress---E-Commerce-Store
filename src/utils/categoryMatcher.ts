@@ -3,12 +3,14 @@ import { getCategorySlug, slugify } from './productUrl';
 
 export interface CollectionRuleInput {
   id?: string;
+  collectionId?: string;
   title?: string;
   name?: string;
   slug?: string;
   description?: string;
   image?: string;
   published?: boolean;
+  status?: 'active' | 'archived';
   channels?: {
     onlineStore?: boolean;
     pos?: boolean;
@@ -98,13 +100,28 @@ export const doesProductBelongToCollection = (
   const colTitle = (col.title || col.name || '').trim();
   const colTitleLower = colTitle.toLowerCase();
   const colSlug = getCategorySlug(col.slug || colTitle);
+  const candidateColIds = new Set<string>(
+    [col.collectionId, col.id]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .flatMap((v) => (v.startsWith('cat-col-') ? [v, v.slice(4)] : [v]))
+  );
 
-  // 1. Explicit manual product selection
+  // 1. Canonical Collection ID assignment on product record
+  if (
+    candidateColIds.size > 0 &&
+    ((product.collectionId && candidateColIds.has(product.collectionId)) ||
+      (Array.isArray(product.collectionIds) &&
+        product.collectionIds.some((cid) => candidateColIds.has(cid))))
+  ) {
+    return true;
+  }
+
+  // 2. Explicit manual product selection on collection record
   if (Array.isArray(col.productIds) && col.productIds.includes(product.id)) {
     return true;
   }
 
-  // 2. Explicit collection assignment on product record
+  // 3. Explicit collection name assignment on product record
   const productCols = Array.isArray(product.collections) ? product.collections : [];
   if (
     colTitle &&

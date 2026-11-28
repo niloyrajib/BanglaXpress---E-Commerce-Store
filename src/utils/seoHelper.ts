@@ -1,5 +1,10 @@
 import { Product, SEOConfig } from '../types';
-import { generateProductUrl, getProductSlug } from './productUrl';
+import {
+  generateProductUrl,
+  getCategoryPath,
+  getProductSlug,
+  getStoreBaseUrl
+} from './productUrl';
 import { stripHtmlToText } from './richText';
 
 function upsertMetaTag(
@@ -16,6 +21,11 @@ function upsertMetaTag(
   element.setAttribute('content', content);
 }
 
+export function upsertRobotsMeta(directives: string): void {
+  if (typeof document === 'undefined' || !directives) return;
+  upsertMetaTag('name', 'robots', directives);
+}
+
 function upsertCanonicalLink(href: string) {
   if (!href) return;
   let linkCanonical = document.querySelector('link[rel="canonical"]');
@@ -27,7 +37,12 @@ function upsertCanonicalLink(href: string) {
   linkCanonical.setAttribute('href', href);
 }
 
-function upsertJsonLd(data: Record<string, unknown>) {
+function removeCanonicalLink() {
+  const linkCanonical = document.querySelector('link[rel="canonical"]');
+  if (linkCanonical) linkCanonical.remove();
+}
+
+function upsertJsonLd(data: Record<string, unknown> | Record<string, unknown>[]) {
   const scriptId = 'bx-schema-org-jsonld';
   let scriptTag = document.getElementById(scriptId) as HTMLScriptElement | null;
   if (!scriptTag) {
@@ -39,9 +54,18 @@ function upsertJsonLd(data: Record<string, unknown>) {
   scriptTag.textContent = JSON.stringify(data, null, 2);
 }
 
+export function buildCanonicalUrlForPath(pathname = '/'): string {
+  const base = getStoreBaseUrl().replace(/\/+$/, '');
+  const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  if (cleanPath === '/') return `${base}/`;
+  return `${base}${cleanPath.replace(/\/+$/, '')}`;
+}
+
 export function applySEOMetaTags(seo: SEOConfig | undefined, fallbackStoreName = 'BanglaXpress') {
   if (typeof document === 'undefined') return;
 
+  const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const storeBase = getStoreBaseUrl().replace(/\/+$/, '');
   const title = seo?.metaTitle?.trim() || `${fallbackStoreName} - E-Commerce Store`;
   const description =
     seo?.metaDescription?.trim() ||
@@ -54,13 +78,14 @@ export function applySEOMetaTags(seo: SEOConfig | undefined, fallbackStoreName =
   const ogType = seo?.ogType || 'website';
   const twitterCard = seo?.twitterCard || 'summary_large_image';
   const twitterCreator = seo?.twitterCreator || '';
-  const canonicalUrl =
-    seo?.canonicalUrl ||
-    (typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '');
+  const canonicalUrl = seo?.canonicalUrl
+    ? seo.canonicalUrl.replace(/^https?:\/\/www\.banglaxpress\.store/i, 'https://banglaxpress.store')
+    : buildCanonicalUrlForPath(currentPath);
   const keywords = seo?.metaKeywords || '';
   const author = seo?.author || fallbackStoreName;
 
   document.title = title;
+  upsertRobotsMeta('index, follow');
 
   upsertMetaTag('name', 'title', title);
   upsertMetaTag('name', 'description', description);
@@ -94,10 +119,10 @@ export function applySEOMetaTags(seo: SEOConfig | undefined, fallbackStoreName =
       '@context': 'https://schema.org',
       '@type': seo?.structuredDataType || 'OnlineStore',
       name: fallbackStoreName,
-      url: canonicalUrl || (typeof window !== 'undefined' ? window.location.origin : ''),
+      url: storeBase,
       description,
       image: ogImg,
-      telephone: '+8801800000000',
+      telephone: '+8801938812599',
       priceRange: '৳৳',
       address: {
         '@type': 'PostalAddress',
@@ -106,7 +131,7 @@ export function applySEOMetaTags(seo: SEOConfig | undefined, fallbackStoreName =
       },
       potentialAction: {
         '@type': 'SearchAction',
-        target: `${canonicalUrl || ''}/?search={search_term_string}`,
+        target: `${storeBase}/?search={search_term_string}`,
         'query-input': 'required name=search_term_string'
       }
     });
@@ -164,10 +189,11 @@ export function buildDefaultProductSeo(
     product.images?.[0] ||
     'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=1200&auto=format&fit=crop&q=80';
 
-  const url =
+  const rawUrl =
     product.seo?.url ||
     product.url ||
     generateProductUrl(product.category, product.slug || product.name);
+  const url = rawUrl.replace(/^https?:\/\/www\.banglaxpress\.store/i, 'https://banglaxpress.store');
 
   return {
     title,
@@ -186,6 +212,7 @@ export function applyProductSEOMetaTags(
 ) {
   if (typeof document === 'undefined' || !product) return;
 
+  const storeBase = getStoreBaseUrl().replace(/\/+$/, '');
   const defaults = buildDefaultProductSeo(product, fallbackStoreName);
   const seoTitle = product.seo?.title?.trim() || defaults.title;
   const seoDescription = product.seo?.description?.trim() || defaults.description;
@@ -194,12 +221,12 @@ export function applyProductSEOMetaTags(
   const ogDescription = product.seo?.ogDescription?.trim() || seoDescription;
   const ogImage = product.seo?.ogImage?.trim() || defaults.ogImage;
 
-  const dynamicCanonical =
-    typeof window !== 'undefined' && window.location?.origin
-      ? `${window.location.origin}${window.location.pathname}`
-      : product.seo?.url || defaults.url;
+  const dynamicCanonical = generateProductUrl(product.category, product.slug || product.name);
+  const categoryCanonical = buildCanonicalUrlForPath(getCategoryPath(product.category));
+  const isDraftOrArchived = product.status === 'draft' || product.status === 'archived';
 
   document.title = seoTitle;
+  upsertRobotsMeta(isDraftOrArchived ? 'noindex, nofollow' : 'index, follow');
 
   upsertMetaTag('name', 'title', seoTitle);
   upsertMetaTag('name', 'description', seoDescription);
@@ -257,5 +284,101 @@ export function applyProductSEOMetaTags(
     };
   }
 
-  upsertJsonLd(productSchema);
+  const breadcrumbSchema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: 'Home',
+        item: `${storeBase}/`
+      },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: product.category,
+        item: categoryCanonical
+      },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: product.name,
+        item: dynamicCanonical
+      }
+    ]
+  };
+
+  upsertJsonLd([productSchema, breadcrumbSchema]);
 }
+
+export function applyCollectionOrPageSEOMetaTags(params: {
+  title: string;
+  description: string;
+  path: string;
+  schemaType?: 'CollectionPage' | 'WebPage' | 'Article';
+  breadcrumbName?: string;
+  robots?: string;
+  ogImage?: string;
+  fallbackStoreName?: string;
+}): void {
+  if (typeof document === 'undefined') return;
+  const storeName = params.fallbackStoreName || 'BanglaXpress';
+  const storeBase = getStoreBaseUrl().replace(/\/+$/, '');
+  const canonicalUrl = buildCanonicalUrlForPath(params.path);
+  const fullTitle = params.title.includes(storeName) ? params.title : `${params.title} | ${storeName}`;
+  const robotsValue = params.robots || 'index, follow';
+
+  document.title = fullTitle;
+  upsertRobotsMeta(robotsValue);
+  upsertMetaTag('name', 'title', fullTitle);
+  upsertMetaTag('name', 'description', params.description);
+  upsertMetaTag('property', 'og:type', params.schemaType === 'Article' ? 'article' : 'website');
+  upsertMetaTag('property', 'og:title', fullTitle);
+  upsertMetaTag('property', 'og:description', params.description);
+  upsertMetaTag('property', 'og:url', canonicalUrl);
+  upsertMetaTag('property', 'og:site_name', storeName);
+  if (params.ogImage) {
+    upsertMetaTag('property', 'og:image', params.ogImage);
+    upsertMetaTag('name', 'twitter:image', params.ogImage);
+  }
+  upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+  upsertMetaTag('name', 'twitter:title', fullTitle);
+  upsertMetaTag('name', 'twitter:description', params.description);
+
+  if (robotsValue.includes('noindex')) {
+    removeCanonicalLink();
+  } else {
+    upsertCanonicalLink(canonicalUrl);
+  }
+
+  const pageSchema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': params.schemaType || 'WebPage',
+    name: params.title,
+    description: params.description,
+    url: canonicalUrl
+  };
+
+  const breadcrumbSchema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: 'Home',
+        item: `${storeBase}/`
+      },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: params.breadcrumbName || params.title,
+        item: canonicalUrl
+      }
+    ]
+  };
+
+  upsertJsonLd([pageSchema, breadcrumbSchema]);
+}
+

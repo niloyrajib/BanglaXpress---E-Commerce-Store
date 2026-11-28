@@ -16,12 +16,14 @@ import { getCollectionProducts } from '../../../utils/categoryMatcher';
 import { ShopifyAddCollectionView } from './ShopifyAddCollectionView';
 
 export const BX_COLLECTIONS_UPDATED_EVENT = 'bx_collections_updated';
+export const BX_PRODUCTS_UPDATED_EVENT = 'bx_products_updated';
 
 interface ShopifyCollectionsViewProps {
   products: Product[];
   onNavigateToProducts?: () => void;
   onOpenNewProduct?: () => void;
   onUpdateProduct?: (product: Product) => void;
+  onProductsSynced?: (products: Product[]) => void;
   onOpenStorefrontCategory?: (categoryName: string) => void;
   themeConfig?: ThemeConfig;
   onSaveTheme?: (theme: ThemeConfig) => void;
@@ -32,7 +34,8 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
   products,
   onNavigateToProducts = () => {},
   onOpenNewProduct,
-  onUpdateProduct,
+  onUpdateProduct: _onUpdateProduct,
+  onProductsSynced,
   onOpenStorefrontCategory,
   themeConfig,
   onSaveTheme,
@@ -120,14 +123,32 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
     return getCollectionProducts(products, col).length;
   };
 
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived'>('all');
+
+  const notifySyncedProducts = (nextProducts?: Product[]) => {
+    if (!Array.isArray(nextProducts)) return;
+    if (onProductsSynced) {
+      onProductsSynced(nextProducts);
+    }
+    window.dispatchEvent(
+      new CustomEvent(BX_PRODUCTS_UPDATED_EVENT, {
+        detail: { products: nextProducts }
+      })
+    );
+  };
+
   // Filtered and Sorted Collections
   const filteredCollections = collections
-    .filter(
-      (c) =>
+    .filter((c) => {
+      const isColActive = c.published !== false && c.status !== 'archived';
+      if (statusFilter === 'active' && !isColActive) return false;
+      if (statusFilter === 'archived' && isColActive) return false;
+      return (
         c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.conditions.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (c.description && c.description.toLowerCase().includes(searchQuery.toLowerCase()))
-    )
+      );
+    })
     .sort((a, b) =>
       sortAsc ? a.title.localeCompare(b.title) : b.title.localeCompare(a.title)
     );
@@ -152,7 +173,9 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
   ) => {
     e.stopPropagation();
     const currentlyVisible =
-      col.published !== false && (col.channels ? col.channels.onlineStore !== false : true);
+      col.status !== 'archived' &&
+      col.published !== false &&
+      (col.channels ? col.channels.onlineStore !== false : true);
     const nextVisible = !currentlyVisible;
     const baseChannels = col.channels || {
       onlineStore: true,
@@ -166,6 +189,7 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           published: nextVisible,
+          status: nextVisible ? 'active' : 'archived',
           channels: {
             ...baseChannels,
             onlineStore: nextVisible
@@ -181,10 +205,11 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
         ? data.collections
         : collections.map((c) => (c.id === col.id ? data.collection : c));
       persistCollectionsLocallyAndNotify(nextCollections);
+      notifySyncedProducts(data.products);
       showToast(
         nextVisible
-          ? `"${col.title}" is now visible on the storefront.`
-          : `"${col.title}" is now hidden from the storefront.`
+          ? `"${col.title}" is now active and visible on storefront.`
+          : `"${col.title}" is now archived/hidden from storefront & product dropdowns.`
       );
     } catch {
       showToast('Failed to update collection visibility.');
@@ -198,7 +223,6 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
     excludedProductIds?: string[]
   ) => {
     const isExisting = collections.some((c) => c.id === savedCol.id);
-    const previousCol = collections.find((c) => c.id === savedCol.id);
 
     const payload: CollectionItem = {
       ...savedCol,
@@ -230,52 +254,12 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
       : [persistedCol, ...collections];
 
     persistCollectionsLocallyAndNotify(nextCollections);
-
-    // Update product-collection relationships if products were modified
-    if (onUpdateProduct && Array.isArray(selectedProductIds)) {
-      const includedSet = new Set(selectedProductIds);
-      const excludedSet = new Set(excludedProductIds || []);
-      const colTitle = persistedCol.title;
-      const oldTitle = previousCol?.title;
-
-      products.forEach((prod) => {
-        const currentCols = Array.isArray(prod.collections) ? [...prod.collections] : [];
-        const hasCol = currentCols.some(
-          (c) =>
-            c.toLowerCase() === colTitle.toLowerCase() ||
-            (oldTitle && c.toLowerCase() === oldTitle.toLowerCase())
-        );
-        const shouldHaveCol = includedSet.has(prod.id) && !excludedSet.has(prod.id);
-
-        if (shouldHaveCol && !hasCol) {
-          onUpdateProduct({
-            ...prod,
-            collections: [...currentCols, colTitle]
-          });
-        } else if (!shouldHaveCol && hasCol) {
-          onUpdateProduct({
-            ...prod,
-            collections: currentCols.filter(
-              (c) =>
-                c.toLowerCase() !== colTitle.toLowerCase() &&
-                (!oldTitle || c.toLowerCase() !== oldTitle.toLowerCase())
-            )
-          });
-        } else if (shouldHaveCol && oldTitle && oldTitle !== colTitle) {
-          onUpdateProduct({
-            ...prod,
-            collections: currentCols.map((c) =>
-              c.toLowerCase() === oldTitle.toLowerCase() ? colTitle : c
-            )
-          });
-        }
-      });
-    }
+    notifySyncedProducts(data.products);
 
     setActiveCollectionDetail(null);
     showToast(
       isExisting
-        ? `Collection "${persistedCol.title}" updated and saved to database!`
+        ? `Collection "${persistedCol.title}" updated and synced across linked products!`
         : `Collection "${persistedCol.title}" created and saved to database!`
     );
   };
@@ -298,6 +282,7 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
         : collections.filter((c) => c.id !== id);
 
       persistCollectionsLocallyAndNotify(updated);
+      notifySyncedProducts(data?.products);
       setSelectedIds((prev) => prev.filter((item) => item !== id));
       setConfirmDeleteId(null);
 
@@ -305,7 +290,12 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
         setActiveCollectionDetail(null);
       }
 
-      showToast(`Collection "${target?.title || id}" deleted without removing any products.`);
+      const affected = Number(data?.affectedProductsCount || 0);
+      showToast(
+        affected > 0
+          ? `Collection "${target?.title || id}" deleted safely. ${affected} product(s) kept intact and flagged for category review.`
+          : `Collection "${target?.title || id}" deleted without removing any products.`
+      );
     } catch {
       showToast('Failed to delete collection from server.');
     }
@@ -358,9 +348,36 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              className="px-3 py-1 rounded-md bg-[#f1f2f3] text-[#202223] font-semibold text-xs cursor-pointer"
+              onClick={() => setStatusFilter('all')}
+              className={`px-3 py-1 rounded-md text-xs cursor-pointer transition-colors ${
+                statusFilter === 'all'
+                  ? 'bg-[#f1f2f3] text-[#202223] font-semibold'
+                  : 'text-[#5c5f62] hover:bg-[#f6f6f7]'
+              }`}
             >
               All ({collections.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('active')}
+              className={`px-3 py-1 rounded-md text-xs cursor-pointer transition-colors ${
+                statusFilter === 'active'
+                  ? 'bg-emerald-50 text-emerald-800 font-semibold'
+                  : 'text-[#5c5f62] hover:bg-[#f6f6f7]'
+              }`}
+            >
+              Active ({collections.filter((c) => c.published !== false && c.status !== 'archived').length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('archived')}
+              className={`px-3 py-1 rounded-md text-xs cursor-pointer transition-colors ${
+                statusFilter === 'archived'
+                  ? 'bg-amber-50 text-amber-800 font-semibold'
+                  : 'text-[#5c5f62] hover:bg-[#f6f6f7]'
+              }`}
+            >
+              Archived ({collections.filter((c) => c.published === false || c.status === 'archived').length})
             </button>
             <button
               type="button"
@@ -442,6 +459,7 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
                   const isSelected = selectedIds.includes(col.id);
                   const count = getDynamicProductCount(col);
                   const isStorefrontVisible =
+                    col.status !== 'archived' &&
                     col.published !== false &&
                     (col.channels ? col.channels.onlineStore !== false : true);
                   return (
@@ -514,12 +532,14 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
                             isStorefrontVisible
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                              : col.status === 'archived'
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
                               : 'bg-gray-100 text-gray-500 border border-gray-200 hover:bg-gray-200'
                           }`}
                           title={
                             isStorefrontVisible
-                              ? 'Visible on storefront — click to hide'
-                              : 'Hidden from storefront — click to publish'
+                              ? 'Visible on storefront — click to archive/hide'
+                              : 'Archived/Hidden from storefront — click to publish'
                           }
                         >
                           {isStorefrontVisible ? (
@@ -530,7 +550,7 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
                           ) : (
                             <>
                               <EyeOff className="w-3 h-3" />
-                              <span>Hidden</span>
+                              <span>{col.status === 'archived' ? 'Archived' : 'Hidden'}</span>
                             </>
                           )}
                         </button>

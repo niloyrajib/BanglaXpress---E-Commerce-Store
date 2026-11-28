@@ -32,14 +32,15 @@ import type {
   SeoPageType,
   SeoSyncLogEntry,
   SiteSeoAuditSummary,
+  SitemapStatusReport,
   SpeedBackupSnapshot,
   SpeedOptimizationConfig,
   TechnicalSeoBackupSnapshot,
   TechnicalSeoConfig
 } from '../src/types/seoMarketing.ts';
+import type { CmsPageRecord } from '../src/types/cms.ts';
+import type { StoreCollectionRecord } from './db.ts';
 import { decryptSecret, encryptSecret, maskSecret } from './crypto.ts';
-import { PRODUCTS as DEFAULT_PRODUCTS } from '../src/data/mockData.ts';
-import { OFFICIAL_CATEGORIES } from '../src/utils/categoryTaxonomy.ts';
 
 export interface StoredIntegrationCredential {
   provider: IntegrationProviderId;
@@ -134,15 +135,63 @@ export function clearProviderCache(prefix?: string): void {
   }
 }
 
-export function slugifyText(input: string): string {
+export function slugifyStoreSegment(input: string): string {
   return (
     String(input || '')
       .toLowerCase()
       .trim()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/[\s_-]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'page'
+      .replace(/&/g, '-and-')
+      .replace(/['"“”‘’`]/g, '')
+      .replace(/[^\w\u0980-\u09FF-]+/g, '-')
+      .replace(/--+/g, '-')
+      .replace(/^-+/, '')
+      .replace(/-+$/, '') || 'page'
   );
+}
+
+export function slugifyText(input: string): string {
+  return slugifyStoreSegment(input);
+}
+
+export function normalizeCanonicalSiteUrl(rawUrl?: string): string {
+  const raw = String(rawUrl || '').trim();
+  if (!raw) return DEFAULT_PRIMARY_SITE_URL;
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const u = new URL(withProto);
+    u.protocol = 'https:';
+    if (u.hostname.toLowerCase() === 'www.banglaxpress.store') {
+      u.hostname = 'banglaxpress.store';
+    }
+    return `https://${u.host.toLowerCase()}`;
+  } catch {
+    return DEFAULT_PRIMARY_SITE_URL;
+  }
+}
+
+export function normalizeCanonicalHref(rawUrl: string, siteOrigin: string): string {
+  const cleanSite = normalizeCanonicalSiteUrl(siteOrigin);
+  const raw = String(rawUrl || '').trim();
+  if (!raw) return `${cleanSite}/`;
+  if (raw.startsWith('/')) {
+    return `${cleanSite}${raw}`;
+  }
+  try {
+    const parsed = new URL(raw);
+    const siteHost = new URL(cleanSite).hostname.toLowerCase();
+    const parsedHost = parsed.hostname.toLowerCase();
+    if (
+      parsedHost === siteHost ||
+      parsedHost === `www.${siteHost}` ||
+      parsedHost === 'www.banglaxpress.store' ||
+      parsedHost === 'banglaxpress.store'
+    ) {
+      return `${cleanSite}${parsed.pathname || '/'}`;
+    }
+    return `${cleanSite}${parsed.pathname || '/'}`;
+  } catch {
+    return `${cleanSite}/${raw.replace(/^\/+/, '')}`;
+  }
 }
 
 function stripHtml(raw: string | undefined): string {
@@ -153,13 +202,25 @@ function stripHtml(raw: string | undefined): string {
 }
 
 export function buildDefaultRobotsTxt(siteUrl: string): string {
-  const cleanSite = siteUrl.replace(/\/+$/, '');
+  const cleanSite = normalizeCanonicalSiteUrl(siteUrl);
   return [
     'User-agent: *',
     'Allow: /',
     'Disallow: /api/',
     'Disallow: /admin',
+    'Disallow: /login',
+    'Disallow: /register',
+    'Disallow: /signin',
+    'Disallow: /signup',
+    'Disallow: /account',
+    'Disallow: /orders',
     'Disallow: /checkout',
+    'Disallow: /cart',
+    'Disallow: /wishlist',
+    'Disallow: /compare',
+    'Disallow: /search',
+    'Disallow: /*?search=',
+    'Disallow: /*?q=',
     '',
     `Sitemap: ${cleanSite}/sitemap.xml`
   ].join('\n');
@@ -167,11 +228,7 @@ export function buildDefaultRobotsTxt(siteUrl: string): string {
 
 export function createDefaultSeoMarketingState(primaryDomain?: string): SeoMarketingState {
   const now = new Date().toISOString();
-  const normalizedSite = primaryDomain
-    ? primaryDomain.startsWith('http')
-      ? primaryDomain.replace(/\/+$/, '')
-      : `https://${primaryDomain.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`
-    : DEFAULT_PRIMARY_SITE_URL;
+  const normalizedSite = normalizeCanonicalSiteUrl(primaryDomain || DEFAULT_PRIMARY_SITE_URL);
 
   const defaultEnabledEvents = META_STANDARD_EVENTS.reduce((acc, ev) => {
     acc[ev] = true;
@@ -355,6 +412,8 @@ export function createDefaultSeoMarketingState(primaryDomain?: string): SeoMarke
       sitemapIncludeCollections: true,
       sitemapIncludeStaticPages: true,
       sitemapChangeFreq: 'daily',
+      sitemapUseIndex: false,
+      sitemapMaxUrlsPerFile: 50000,
       enforceTrailingSlash: false,
       enforceLowercaseUrls: true,
       defaultCanonicalEnforced: true,
@@ -523,42 +582,170 @@ export function appendSeoSyncLog(
   }
 }
 
+const PRIVATE_DISALLOWED_PREFIXES = [
+  '/admin',
+  '/login',
+  '/register',
+  '/signin',
+  '/signup',
+  '/account',
+  '/orders',
+  '/checkout',
+  '/cart',
+  '/wishlist',
+  '/compare',
+  '/search',
+  '/api'
+];
+
+export function isPrivateOrNonIndexablePath(rawPath: string): boolean {
+  const clean = String(rawPath || '').trim().toLowerCase();
+  if (!clean) return true;
+  if (clean.includes('?') || clean.includes('#')) return true;
+  const normalized = clean.startsWith('/') ? clean : `/${clean}`;
+  return PRIVATE_DISALLOWED_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  );
+}
+
+export function isProductPublicAndIndexable(prod: Product | null | undefined): boolean {
+  if (!prod || !prod.id) return false;
+  if (prod.status === 'draft' || prod.status === 'archived') return false;
+  if (
+    prod.dropshipApprovalStatus === 'draft' ||
+    prod.dropshipApprovalStatus === 'pending_approval'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function isCollectionPublicAndIndexable(
+  col: StoreCollectionRecord | null | undefined
+): boolean {
+  if (!col || !col.title) return false;
+  if (col.published === false || col.status === 'archived') return false;
+  if (col.channels && col.channels.onlineStore === false) return false;
+  return true;
+}
+
+function normalizeValidTimestamp(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return undefined;
+  return new Date(ms).toISOString();
+}
+
 export function buildUnifiedPagesList(
   state: SeoMarketingState,
   products: Product[],
-  collections: Array<{ id: string; title: string; slug: string; description: string; image: string }>
+  collections: StoreCollectionRecord[],
+  cmsPages: CmsPageRecord[] = []
 ): SeoPageMetadataRecord[] {
-  const site = (state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL).replace(
-    /\/+$/,
-    ''
+  const site = normalizeCanonicalSiteUrl(
+    state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL
   );
   const savedMap = new Map<string, SeoPageMetadataRecord>();
   for (const row of state.pagesMetadata) {
     savedMap.set(row.pageKey, row);
   }
 
+  const cmsById = new Map<string, CmsPageRecord>();
+  const cmsBySlug = new Map<string, CmsPageRecord>();
+  for (const cp of cmsPages) {
+    cmsById.set(cp.id, cp);
+    if (cp.slug) cmsBySlug.set(cp.slug.toLowerCase(), cp);
+  }
+
   const allPages: SeoPageMetadataRecord[] = [];
-  const activeProducts = products.length > 0 ? products : DEFAULT_PRODUCTS;
+  const activeProducts = (Array.isArray(products) ? products : []).filter(isProductPublicAndIndexable);
 
   // 1. Static / Blog / Landing pages from persisted metadata
+  let hasAllProductsPage = false;
   for (const rec of state.pagesMetadata) {
     if (rec.pageType === 'static' || rec.pageType === 'blog' || rec.pageType === 'landing') {
+      const cleanPath = rec.path.startsWith('/') ? rec.path : `/${rec.path}`;
+      if (isPrivateOrNonIndexablePath(cleanPath)) continue;
+
+      let effectiveRobotsIndex = rec.robotsIndex;
+      let effectiveUpdatedAt = normalizeValidTimestamp(rec.updatedAt);
+
+      if (rec.pageKey.startsWith('cms:') && cmsPages.length > 0) {
+        const cmsId = rec.pageKey.slice(4);
+        const linkedCms = cmsById.get(cmsId) || cmsBySlug.get(cleanPath.toLowerCase());
+        if (!linkedCms || linkedCms.status !== 'published') {
+          effectiveRobotsIndex = 'noindex';
+        } else {
+          effectiveRobotsIndex = linkedCms.seo?.robotsIndex === 'noindex' ? 'noindex' : 'index';
+          effectiveUpdatedAt = normalizeValidTimestamp(linkedCms.updatedAt) || effectiveUpdatedAt;
+        }
+      }
+
+      if (cleanPath.toLowerCase() === '/all-products') {
+        hasAllProductsPage = true;
+      }
+
       allPages.push({
         ...rec,
-        canonicalUrl: rec.canonicalUrl || `${site}${rec.path.startsWith('/') ? rec.path : `/${rec.path}`}`
+        path: cleanPath,
+        robotsIndex: effectiveRobotsIndex,
+        canonicalUrl: normalizeCanonicalHref(rec.canonicalUrl || `${site}${cleanPath}`, site),
+        sitemapLastMod: effectiveUpdatedAt,
+        updatedAt: effectiveUpdatedAt || rec.updatedAt || ''
       });
     }
   }
 
-  // 2. Product pages
-  const brandSet = new Set<string>();
+  // Ensure /all-products catalog page is always represented
+  if (!hasAllProductsPage) {
+    const savedAll = savedMap.get('static:all-products');
+    const latestProdTs = activeProducts
+      .map((p) => normalizeValidTimestamp(p.updatedAt || p.createdAt))
+      .filter((d): d is string => Boolean(d))
+      .sort()
+      .pop();
+    const allLastMod = normalizeValidTimestamp(savedAll?.updatedAt) || latestProdTs;
+    allPages.push({
+      pageKey: 'static:all-products',
+      pageType: 'static',
+      entityId: 'all-products',
+      entityName: 'All Products Catalog',
+      slug: 'all-products',
+      path: '/all-products',
+      seoTitle: savedAll?.seoTitle || 'All Products in Bangladesh | BanglaXpress',
+      metaDescription:
+        savedAll?.metaDescription ||
+        `Browse ${activeProducts.length} authentic products on BanglaXpress with fast Cash on Delivery across Bangladesh.`,
+      focusKeyword: savedAll?.focusKeyword || 'all products bangladesh',
+      secondaryKeywords: savedAll?.secondaryKeywords || ['banglaxpress products', 'online shopping bd'],
+      canonicalUrl: normalizeCanonicalHref(savedAll?.canonicalUrl || `${site}/all-products`, site),
+      ogTitle: savedAll?.ogTitle || 'All Products — BanglaXpress',
+      ogDescription:
+        savedAll?.ogDescription ||
+        'Explore our complete catalog of gadgets, electronics, kitchen appliances, and lifestyle essentials.',
+      ogImage: savedAll?.ogImage || '',
+      robotsIndex: savedAll?.robotsIndex || 'index',
+      robotsFollow: savedAll?.robotsFollow || 'follow',
+      h1Heading: savedAll?.h1Heading || 'All Products',
+      bodyContent:
+        savedAll?.bodyContent ||
+        'Explore all active products across BanglaXpress collections with fast nationwide Cash on Delivery.',
+      sitemapLastMod: allLastMod,
+      updatedAt: allLastMod || '',
+      updatedBy: savedAll?.updatedBy || 'Catalog Auto-Sync'
+    });
+  }
+
+  // 2. Product pages (strictly real active public products — zero demo/fallback products)
   for (const prod of activeProducts) {
-    if (prod.brand?.trim()) brandSet.add(prod.brand.trim());
     const key = `product:${prod.id}`;
     const saved = savedMap.get(key);
-    const catSlug = slugifyText(prod.category);
-    const prodSlug = prod.slug ? slugifyText(prod.slug) : slugifyText(prod.name);
+    const catSlug = slugifyStoreSegment(prod.category || 'all');
+    const prodSlug = slugifyStoreSegment(prod.slug || prod.name || prod.id);
     const path = `/${catSlug}/${prodSlug}`;
+    const effectivePath = saved?.path ? (saved.path.startsWith('/') ? saved.path : `/${saved.path}`) : path;
     const bodyText = stripHtml(prod.description || prod.shortDescription || prod.banglaDescription || '');
     const defaultTitle =
       prod.seo?.title?.trim() || `${prod.name.trim().slice(0, 44)} | BanglaXpress`;
@@ -568,20 +755,25 @@ export function buildUnifiedPagesList(
         ? `${bodyText.slice(0, 128)} Price ৳${prod.price} in Bangladesh.`
         : `Buy ${prod.name} at ৳${prod.price} from BanglaXpress. Fast Cash on Delivery across Bangladesh.`);
 
+    const realLastMod =
+      normalizeValidTimestamp(saved?.updatedAt) ||
+      normalizeValidTimestamp(prod.updatedAt) ||
+      normalizeValidTimestamp(prod.createdAt);
+
     allPages.push({
       pageKey: key,
       pageType: 'product',
       entityId: prod.id,
       entityName: prod.name,
       slug: saved?.slug || prodSlug,
-      path: saved?.path || path,
+      path: effectivePath,
       seoTitle: saved?.seoTitle ?? defaultTitle,
       metaDescription: saved?.metaDescription ?? defaultDesc.slice(0, 160),
       focusKeyword: saved?.focusKeyword ?? `${prod.name.split(' ').slice(0, 3).join(' ').toLowerCase()} price in bd`,
       secondaryKeywords:
         saved?.secondaryKeywords ??
         Array.from(new Set([prod.category, prod.brand, ...(prod.tags || [])].filter(Boolean))).slice(0, 6),
-      canonicalUrl: saved?.canonicalUrl || `${site}${saved?.path || path}`,
+      canonicalUrl: normalizeCanonicalHref(saved?.canonicalUrl || `${site}${effectivePath}`, site),
       ogTitle: saved?.ogTitle || prod.seo?.ogTitle || defaultTitle,
       ogDescription: saved?.ogDescription || prod.seo?.ogDescription || defaultDesc.slice(0, 160),
       ogImage: saved?.ogImage || prod.seo?.ogImage || prod.images?.[0] || '',
@@ -595,71 +787,46 @@ export function buildUnifiedPagesList(
           url,
           alt: idx === 0 ? `${prod.name} — BanglaXpress` : ''
         })),
-      updatedAt: saved?.updatedAt || new Date().toISOString(),
+      sitemapLastMod: realLastMod,
+      updatedAt: realLastMod || '',
       updatedBy: saved?.updatedBy || 'Catalog Auto-Sync'
     });
   }
 
-  // 3. Category pages
-  for (const cat of OFFICIAL_CATEGORIES) {
-    const slug = slugifyText(cat.name);
-    const key = `category:${slug}`;
-    const saved = savedMap.get(key);
-    const path = `/${slug}`;
-    const catCount = activeProducts.filter(
-      (p) => p.category.toLowerCase() === cat.name.toLowerCase()
-    ).length;
-
-    allPages.push({
-      pageKey: key,
-      pageType: 'category',
-      entityId: slug,
-      entityName: cat.name,
-      slug: saved?.slug || slug,
-      path: saved?.path || path,
-      seoTitle: saved?.seoTitle ?? `${cat.name} Price in Bangladesh | BanglaXpress`,
-      metaDescription:
-        saved?.metaDescription ??
-        `Explore ${catCount > 0 ? catCount : 'authentic'} ${cat.name} products at BanglaXpress with best BDT prices, warranty support, and fast Cash on Delivery across Bangladesh.`,
-      focusKeyword: saved?.focusKeyword ?? `${cat.name.toLowerCase()} price in bangladesh`,
-      secondaryKeywords: saved?.secondaryKeywords ?? [cat.name.toLowerCase(), `${cat.name.toLowerCase()} dhaka`],
-      canonicalUrl: saved?.canonicalUrl || `${site}${saved?.path || path}`,
-      ogTitle: saved?.ogTitle || `${cat.name} — BanglaXpress Bangladesh`,
-      ogDescription:
-        saved?.ogDescription ||
-        `Shop ${cat.name} online at BanglaXpress with fast delivery across Bangladesh.`,
-      ogImage: saved?.ogImage || '',
-      robotsIndex: saved?.robotsIndex || 'index',
-      robotsFollow: saved?.robotsFollow || 'follow',
-      h1Heading: saved?.h1Heading || `${cat.name} Collection`,
-      bodyContent:
-        saved?.bodyContent ??
-        `Browse our curated ${cat.name} catalog available for Cash on Delivery, bKash, and Nagad across Dhaka and nationwide.`,
-      updatedAt: saved?.updatedAt || new Date().toISOString(),
-      updatedBy: saved?.updatedBy || 'Catalog Auto-Sync'
-    });
-  }
-
-  // 4. Collection pages
-  for (const col of collections) {
-    const slug = slugifyText(col.slug || col.title);
+  // 3. Published Backend Collection / Category Pages (authoritative DB collections only)
+  const publicCollections = (Array.isArray(collections) ? collections : []).filter(
+    isCollectionPublicAndIndexable
+  );
+  for (const col of publicCollections) {
+    const storeSlug = slugifyStoreSegment(col.title);
     const key = `collection:${col.id}`;
     const saved = savedMap.get(key);
-    const path = `/collections/${slug}`;
+    const defaultPath = `/${storeSlug}`;
+    const effectivePath = saved?.path
+      ? saved.path.startsWith('/')
+        ? saved.path
+        : `/${saved.path}`
+      : defaultPath;
+    const realLastMod =
+      normalizeValidTimestamp(saved?.updatedAt) ||
+      normalizeValidTimestamp(col.updatedAt) ||
+      normalizeValidTimestamp(col.createdAt);
+
     allPages.push({
       pageKey: key,
       pageType: 'collection',
       entityId: col.id,
       entityName: col.title,
-      slug: saved?.slug || slug,
-      path: saved?.path || path,
-      seoTitle: saved?.seoTitle ?? `${col.title} | Curated Collection — BanglaXpress`,
+      slug: saved?.slug || storeSlug,
+      path: effectivePath,
+      seoTitle: saved?.seoTitle ?? `${col.title} Price in Bangladesh | BanglaXpress`,
       metaDescription:
         saved?.metaDescription ??
-        (col.description || `Shop the ${col.title} collection online at BanglaXpress with fast Cash on Delivery.`),
+        (col.description ||
+          `Shop ${col.title} online at BanglaXpress with transparent BDT pricing and fast Cash on Delivery across Bangladesh.`),
       focusKeyword: saved?.focusKeyword ?? `${col.title.toLowerCase()} bangladesh`,
       secondaryKeywords: saved?.secondaryKeywords ?? [col.title.toLowerCase(), 'banglaxpress collection'],
-      canonicalUrl: saved?.canonicalUrl || `${site}${saved?.path || path}`,
+      canonicalUrl: normalizeCanonicalHref(saved?.canonicalUrl || `${site}${effectivePath}`, site),
       ogTitle: saved?.ogTitle || `${col.title} — BanglaXpress`,
       ogDescription: saved?.ogDescription || col.description || '',
       ogImage: saved?.ogImage || col.image || '',
@@ -667,40 +834,9 @@ export function buildUnifiedPagesList(
       robotsFollow: saved?.robotsFollow || 'follow',
       h1Heading: saved?.h1Heading || col.title,
       bodyContent: saved?.bodyContent ?? col.description ?? '',
-      updatedAt: saved?.updatedAt || new Date().toISOString(),
+      sitemapLastMod: realLastMod,
+      updatedAt: realLastMod || '',
       updatedBy: saved?.updatedBy || 'Collection Auto-Sync'
-    });
-  }
-
-  // 5. Brand pages
-  for (const brand of Array.from(brandSet).slice(0, 20)) {
-    const slug = slugifyText(brand);
-    const key = `brand:${slug}`;
-    const saved = savedMap.get(key);
-    const path = `/brands/${slug}`;
-    allPages.push({
-      pageKey: key,
-      pageType: 'brand',
-      entityId: slug,
-      entityName: brand,
-      slug: saved?.slug || slug,
-      path: saved?.path || path,
-      seoTitle: saved?.seoTitle ?? `${brand} Products in Bangladesh | Official Store — BanglaXpress`,
-      metaDescription:
-        saved?.metaDescription ??
-        `Shop authentic ${brand} products online in Bangladesh at BanglaXpress with transparent BDT prices and fast Cash on Delivery.`,
-      focusKeyword: saved?.focusKeyword ?? `${brand.toLowerCase()} bangladesh`,
-      secondaryKeywords: saved?.secondaryKeywords ?? [`${brand.toLowerCase()} price in bd`, brand.toLowerCase()],
-      canonicalUrl: saved?.canonicalUrl || `${site}${saved?.path || path}`,
-      ogTitle: saved?.ogTitle || `${brand} — BanglaXpress`,
-      ogDescription: saved?.ogDescription || `Authentic ${brand} products available in Bangladesh.`,
-      ogImage: saved?.ogImage || '',
-      robotsIndex: saved?.robotsIndex || 'index',
-      robotsFollow: saved?.robotsFollow || 'follow',
-      h1Heading: saved?.h1Heading || `${brand} Products`,
-      bodyContent: saved?.bodyContent ?? `Explore genuine ${brand} items shipped nationwide by BanglaXpress.`,
-      updatedAt: saved?.updatedAt || new Date().toISOString(),
-      updatedBy: saved?.updatedBy || 'Brand Auto-Sync'
     });
   }
 
@@ -1109,58 +1245,496 @@ export function runRealAeoAudit(
   };
 }
 
-export function generateDynamicSitemapXml(
-  state: SeoMarketingState,
-  pages: SeoPageMetadataRecord[]
+export interface SitemapUrlEntry {
+  loc: string;
+  path: string;
+  pageType: SeoPageType;
+  lastmod?: string;
+  changefreq: 'daily' | 'weekly' | 'monthly';
+  priority: string;
+  images: Array<{ loc: string; title?: string }>;
+}
+
+export interface GeneratedSitemapBundle {
+  mainXml: string;
+  pagesXml: string;
+  collectionsXml: string;
+  blogsXml: string;
+  productsSitemaps: string[];
+  status: SitemapStatusReport;
+}
+
+let sitemapBundleCache: { fingerprint: string; bundle: GeneratedSitemapBundle } | null = null;
+
+export function invalidateSitemapCache(): void {
+  sitemapBundleCache = null;
+}
+
+function escapeXml(s: string): string {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function resolveSitemapImageUrl(rawUrl: string, site: string): string | null {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('javascript:') ||
+    trimmed === '/favicon.svg'
+  ) {
+    return null;
+  }
+  if (trimmed.startsWith('/')) {
+    return `${site}${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.hostname.toLowerCase() === 'www.banglaxpress.store') {
+      parsed.hostname = 'banglaxpress.store';
+      parsed.protocol = 'https:';
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function renderUrlsetXml(entries: SitemapUrlEntry[]): string {
+  const hasImages = entries.some((e) => e.images.length > 0);
+  const rootAttrs = hasImages
+    ? 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"'
+    : 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+
+  const urlsXml = entries
+    .map((e) => {
+      const lines = [`  <url>`, `    <loc>${escapeXml(e.loc)}</loc>`];
+      if (e.lastmod) {
+        lines.push(`    <lastmod>${escapeXml(e.lastmod)}</lastmod>`);
+      }
+      lines.push(`    <changefreq>${e.changefreq}</changefreq>`);
+      lines.push(`    <priority>${e.priority}</priority>`);
+      for (const img of e.images) {
+        lines.push(`    <image:image>`);
+        lines.push(`      <image:loc>${escapeXml(img.loc)}</image:loc>`);
+        if (img.title) {
+          lines.push(`      <image:title>${escapeXml(img.title)}</image:title>`);
+        }
+        lines.push(`    </image:image>`);
+      }
+      lines.push(`  </url>`);
+      return lines.join('\n');
+    })
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset ${rootAttrs}>\n${urlsXml}\n</urlset>\n`;
+}
+
+function renderSitemapIndexXml(
+  items: Array<{ loc: string; lastmod?: string }>
 ): string {
-  const site = (state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL).replace(
-    /\/+$/,
-    ''
+  const body = items
+    .map((item) => {
+      const lines = [`  <sitemap>`, `    <loc>${escapeXml(item.loc)}</loc>`];
+      if (item.lastmod) {
+        lines.push(`    <lastmod>${escapeXml(item.lastmod)}</lastmod>`);
+      }
+      lines.push(`  </sitemap>`);
+      return lines.join('\n');
+    })
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`;
+}
+
+export function buildSitemapBundle(
+  state: SeoMarketingState,
+  products: Product[],
+  collections: StoreCollectionRecord[],
+  cmsPages: CmsPageRecord[] = [],
+  bypassCache = false
+): GeneratedSitemapBundle {
+  const site = normalizeCanonicalSiteUrl(
+    state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL
   );
   const cfg = state.technicalSeo;
-  const freq = cfg.sitemapChangeFreq || 'daily';
+  const maxUrlsPerFile = Math.max(
+    100,
+    Math.min(50000, Number(cfg.sitemapMaxUrlsPerFile) || 50000)
+  );
+  const redirects = Array.isArray(cfg.redirects) ? cfg.redirects : [];
 
-  const included = pages.filter((p) => {
-    if (p.robotsIndex === 'noindex') return false;
-    if (p.pageType === 'product' && !cfg.sitemapIncludeProducts) return false;
-    if (p.pageType === 'category' && !cfg.sitemapIncludeCategories) return false;
-    if (p.pageType === 'collection' && !cfg.sitemapIncludeCollections) return false;
+  const fingerprint = JSON.stringify({
+    site,
+    flags: [
+      cfg.sitemapEnabled,
+      cfg.sitemapIncludeProducts,
+      cfg.sitemapIncludeCategories,
+      cfg.sitemapIncludeCollections,
+      cfg.sitemapIncludeStaticPages,
+      cfg.sitemapChangeFreq,
+      cfg.sitemapUseIndex,
+      maxUrlsPerFile
+    ],
+    redirects: redirects.filter((r) => r.enabled).map((r) => [r.fromPath, r.toPath]),
+    products: (products || []).map((p) => [
+      p.id,
+      p.slug,
+      p.category,
+      p.status,
+      p.dropshipApprovalStatus,
+      p.updatedAt,
+      p.images?.[0]
+    ]),
+    collections: (collections || []).map((c) => [
+      c.id,
+      c.title,
+      c.slug,
+      c.published,
+      c.status,
+      c.channels?.onlineStore,
+      c.updatedAt
+    ]),
+    cmsPages: (cmsPages || []).map((cp) => [
+      cp.id,
+      cp.slug,
+      cp.status,
+      cp.updatedAt,
+      cp.seo?.robotsIndex
+    ]),
+    pagesMeta: (state.pagesMetadata || []).map((m) => [
+      m.pageKey,
+      m.path,
+      m.canonicalUrl,
+      m.robotsIndex,
+      m.updatedAt
+    ])
+  });
+
+  if (!bypassCache && sitemapBundleCache && sitemapBundleCache.fingerprint === fingerprint) {
+    return sitemapBundleCache.bundle;
+  }
+
+  const allPages = buildUnifiedPagesList(state, products, collections, cmsPages);
+  const productById = new Map<string, Product>();
+  for (const p of products || []) {
+    if (p?.id) productById.set(p.id, p);
+  }
+
+  const activeRedirectFromPaths = new Set(
+    redirects
+      .filter((r) => r.enabled && r.fromPath)
+      .map((r) => r.fromPath.trim().toLowerCase())
+  );
+
+  const excludedCounts = {
+    draftOrUnapprovedProducts: (products || []).filter((p) => !isProductPublicAndIndexable(p)).length,
+    unpublishedCollections: (collections || []).filter((c) => !isCollectionPublicAndIndexable(c)).length,
+    nonPublicCmsPages: (cmsPages || []).filter((cp) => cp.status !== 'published').length,
+    noindexPages: 0,
+    redirectedPaths: 0,
+    duplicatesRemoved: 0
+  };
+
+  const seenLocs = new Set<string>();
+  const entries: SitemapUrlEntry[] = [];
+  const warnings: string[] = [];
+
+  for (const p of allPages) {
+    if (p.robotsIndex === 'noindex') {
+      excludedCounts.noindexPages++;
+      continue;
+    }
+    if (p.pageType === 'product' && !cfg.sitemapIncludeProducts) continue;
+    if (
+      p.pageType === 'collection' &&
+      !cfg.sitemapIncludeCollections &&
+      !cfg.sitemapIncludeCategories
+    ) {
+      continue;
+    }
     if (
       (p.pageType === 'static' || p.pageType === 'blog' || p.pageType === 'landing') &&
       !cfg.sitemapIncludeStaticPages
     ) {
-      return false;
+      continue;
     }
-    return true;
-  });
 
-  const escapeXml = (s: string) =>
-    s
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
+    const cleanPath = p.path.startsWith('/') ? p.path : `/${p.path}`;
+    if (isPrivateOrNonIndexablePath(cleanPath)) continue;
 
-  const urlsXml = included
-    .map((p) => {
-      const loc = p.canonicalUrl?.startsWith('http')
-        ? p.canonicalUrl
-        : `${site}${p.path.startsWith('/') ? p.path : `/${p.path}`}`;
-      const lastmod = (p.updatedAt || new Date().toISOString()).slice(0, 10);
-      const priority =
-        p.path === '/'
+    if (activeRedirectFromPaths.has(cleanPath.toLowerCase())) {
+      excludedCounts.redirectedPaths++;
+      continue;
+    }
+
+    const rawLoc = `${site}${cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, '')}`;
+    const normLoc = rawLoc.replace(/([^:]\/)\/+/g, '$1');
+    if (normLoc.includes('?') || normLoc.includes('#')) continue;
+
+    const dedupKey = normLoc.toLowerCase();
+    if (seenLocs.has(dedupKey)) {
+      excludedCounts.duplicatesRemoved++;
+      continue;
+    }
+    seenLocs.add(dedupKey);
+
+    let images: Array<{ loc: string; title?: string }> = [];
+    if (p.pageType === 'product') {
+      const prod = productById.get(p.entityId);
+      const rawImgs = Array.from(
+        new Set([...(prod?.images || []), p.ogImage || ''].filter(Boolean))
+      );
+      images = rawImgs
+        .map((imgUrl) => resolveSitemapImageUrl(imgUrl, site))
+        .filter((u): u is string => Boolean(u))
+        .slice(0, 5)
+        .map((loc) => ({ loc, title: p.entityName }));
+    }
+
+    const priority =
+      cleanPath === '/'
+        ? '1.0'
+        : cleanPath === '/all-products'
+        ? '0.9'
+        : p.pageType === 'product'
+        ? '0.9'
+        : p.pageType === 'collection'
+        ? '0.8'
+        : p.pageType === 'blog' || p.pageType === 'landing'
+        ? '0.7'
+        : '0.6';
+
+    const changefreq: 'daily' | 'weekly' | 'monthly' =
+      cleanPath === '/' || p.pageType === 'product' || p.pageType === 'collection'
+        ? cfg.sitemapChangeFreq || 'daily'
+        : p.pageType === 'blog'
+        ? 'weekly'
+        : 'weekly';
+
+    entries.push({
+      loc: normLoc,
+      path: cleanPath,
+      pageType: p.pageType,
+      lastmod: p.sitemapLastMod,
+      changefreq,
+      priority,
+      images
+    });
+  }
+
+  const productEntries = entries.filter((e) => e.pageType === 'product');
+  const collectionEntries = entries.filter((e) => e.pageType === 'collection');
+  const blogEntries = entries.filter((e) => e.pageType === 'blog');
+  const pageEntries = entries.filter(
+    (e) => e.pageType === 'static' || e.pageType === 'landing'
+  );
+
+  // Split products into chunked sitemaps if needed
+  const productsSitemaps: string[] = [];
+  if (productEntries.length === 0) {
+    productsSitemaps.push(renderUrlsetXml([]));
+  } else {
+    for (let i = 0; i < productEntries.length; i += maxUrlsPerFile) {
+      productsSitemaps.push(renderUrlsetXml(productEntries.slice(i, i + maxUrlsPerFile)));
+    }
+  }
+
+  const pagesXml = renderUrlsetXml(pageEntries);
+  const collectionsXml = renderUrlsetXml(collectionEntries);
+  const blogsXml = renderUrlsetXml(blogEntries);
+
+  const subSitemaps: SitemapStatusReport['subSitemaps'] = [];
+  const maxLastMod = (list: SitemapUrlEntry[]): string | undefined =>
+    list
+      .map((e) => e.lastmod)
+      .filter((d): d is string => Boolean(d))
+      .sort()
+      .pop();
+
+  if (pageEntries.length > 0) {
+    subSitemaps.push({
+      path: '/sitemap-pages.xml',
+      url: `${site}/sitemap-pages.xml`,
+      count: pageEntries.length,
+      type: 'pages'
+    });
+  }
+  if (collectionEntries.length > 0) {
+    subSitemaps.push({
+      path: '/sitemap-collections.xml',
+      url: `${site}/sitemap-collections.xml`,
+      count: collectionEntries.length,
+      type: 'collections'
+    });
+  }
+  if (productsSitemaps.length === 1) {
+    if (productEntries.length > 0) {
+      subSitemaps.push({
+        path: '/sitemap-products.xml',
+        url: `${site}/sitemap-products.xml`,
+        count: productEntries.length,
+        type: 'products'
+      });
+    }
+  } else {
+    productsSitemaps.forEach((_, idx) => {
+      const sliceCount = productEntries.slice(idx * maxUrlsPerFile, (idx + 1) * maxUrlsPerFile).length;
+      subSitemaps.push({
+        path: `/sitemap-products-${idx + 1}.xml`,
+        url: `${site}/sitemap-products-${idx + 1}.xml`,
+        count: sliceCount,
+        type: 'products'
+      });
+    });
+  }
+  if (blogEntries.length > 0) {
+    subSitemaps.push({
+      path: '/sitemap-blogs.xml',
+      url: `${site}/sitemap-blogs.xml`,
+      count: blogEntries.length,
+      type: 'blogs'
+    });
+  }
+
+  const isSitemapIndex = Boolean(cfg.sitemapUseIndex) || entries.length > maxUrlsPerFile;
+  let mainXml: string;
+  if (isSitemapIndex) {
+    const indexItems: Array<{ loc: string; lastmod?: string }> = [];
+    if (pageEntries.length > 0) {
+      indexItems.push({ loc: `${site}/sitemap-pages.xml`, lastmod: maxLastMod(pageEntries) });
+    }
+    if (collectionEntries.length > 0) {
+      indexItems.push({
+        loc: `${site}/sitemap-collections.xml`,
+        lastmod: maxLastMod(collectionEntries)
+      });
+    }
+    if (productsSitemaps.length === 1 && productEntries.length > 0) {
+      indexItems.push({ loc: `${site}/sitemap-products.xml`, lastmod: maxLastMod(productEntries) });
+    } else if (productsSitemaps.length > 1) {
+      productsSitemaps.forEach((_, idx) => {
+        const chunk = productEntries.slice(idx * maxUrlsPerFile, (idx + 1) * maxUrlsPerFile);
+        indexItems.push({
+          loc: `${site}/sitemap-products-${idx + 1}.xml`,
+          lastmod: maxLastMod(chunk)
+        });
+      });
+    }
+    if (blogEntries.length > 0) {
+      indexItems.push({ loc: `${site}/sitemap-blogs.xml`, lastmod: maxLastMod(blogEntries) });
+    }
+    mainXml = renderSitemapIndexXml(indexItems);
+  } else {
+    mainXml = renderUrlsetXml(entries);
+  }
+
+  if (site.includes('www.')) {
+    warnings.push('Primary URL includes www.; canonicalize to https://banglaxpress.store.');
+  }
+  if (productEntries.length === 0 && cfg.sitemapIncludeProducts) {
+    warnings.push('No published public products matched for sitemap inclusion.');
+  }
+
+  const status: SitemapStatusReport = {
+    lastGeneratedAt: new Date().toISOString(),
+    totalUrls: entries.length,
+    isSitemapIndex,
+    maxUrlsPerFile,
+    counts: {
+      homepage: entries.some((e) => e.path === '/') ? 1 : 0,
+      allProducts: entries.some((e) => e.path === '/all-products') ? 1 : 0,
+      products: productEntries.length,
+      collections: collectionEntries.length,
+      pages: pageEntries.filter((e) => e.path !== '/' && e.path !== '/all-products').length,
+      blogs: blogEntries.length
+    },
+    excludedCounts,
+    subSitemaps,
+    warnings,
+    lastError: null
+  };
+
+  const bundle: GeneratedSitemapBundle = {
+    mainXml,
+    pagesXml,
+    collectionsXml,
+    blogsXml,
+    productsSitemaps,
+    status
+  };
+
+  sitemapBundleCache = { fingerprint, bundle };
+  return bundle;
+}
+
+export function generateDynamicSitemapXml(
+  state: SeoMarketingState,
+  pages: SeoPageMetadataRecord[]
+): string {
+  const site = normalizeCanonicalSiteUrl(
+    state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL
+  );
+  const cfg = state.technicalSeo;
+  const freq = cfg.sitemapChangeFreq || 'daily';
+  const activeRedirectFromPaths = new Set(
+    (cfg.redirects || [])
+      .filter((r) => r.enabled && r.fromPath)
+      .map((r) => r.fromPath.trim().toLowerCase())
+  );
+
+  const seenLocs = new Set<string>();
+  const entries: SitemapUrlEntry[] = [];
+
+  for (const p of pages) {
+    if (p.robotsIndex === 'noindex') continue;
+    if (p.pageType === 'product' && !cfg.sitemapIncludeProducts) continue;
+    if (
+      (p.pageType === 'collection' || p.pageType === 'category') &&
+      !cfg.sitemapIncludeCollections &&
+      !cfg.sitemapIncludeCategories
+    ) {
+      continue;
+    }
+    if (
+      (p.pageType === 'static' || p.pageType === 'blog' || p.pageType === 'landing') &&
+      !cfg.sitemapIncludeStaticPages
+    ) {
+      continue;
+    }
+    const cleanPath = p.path.startsWith('/') ? p.path : `/${p.path}`;
+    if (isPrivateOrNonIndexablePath(cleanPath)) continue;
+    if (activeRedirectFromPaths.has(cleanPath.toLowerCase())) continue;
+
+    const loc = `${site}${cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, '')}`;
+    const dedupKey = loc.toLowerCase();
+    if (seenLocs.has(dedupKey)) continue;
+    seenLocs.add(dedupKey);
+
+    entries.push({
+      loc,
+      path: cleanPath,
+      pageType: p.pageType,
+      lastmod: p.sitemapLastMod || normalizeValidTimestamp(p.updatedAt),
+      changefreq: freq,
+      priority:
+        cleanPath === '/'
           ? '1.0'
-          : p.pageType === 'category' || p.pageType === 'collection'
-          ? '0.8'
-          : p.pageType === 'product'
+          : cleanPath === '/all-products' || p.pageType === 'product'
           ? '0.9'
-          : '0.7';
-      return `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${freq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`;
-    })
-    .join('\n');
+          : p.pageType === 'collection' || p.pageType === 'category'
+          ? '0.8'
+          : '0.7',
+      images: []
+    });
+  }
 
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
+  return renderUrlsetXml(entries);
 }
 
 export function validateRedirectRules(redirects: RedirectRuleRecord[]): { valid: boolean; error?: string } {
@@ -1218,8 +1792,13 @@ export function validateRobotsTxtSafety(robotsTxt: string): {
       );
     }
   }
-  if (!lines.some((l) => /^sitemap:/i.test(l))) {
+  const sitemapLines = lines.filter((l) => /^sitemap:/i.test(l));
+  if (sitemapLines.length === 0) {
     warnings.push('No "Sitemap:" directive found. Include Sitemap: https://banglaxpress.store/sitemap.xml.');
+  } else if (sitemapLines.some((l) => /http:\/\//i.test(l) || /www\.banglaxpress\.store/i.test(l))) {
+    warnings.push(
+      'Canonical Sitemap directive should use non-www HTTPS: Sitemap: https://banglaxpress.store/sitemap.xml.'
+    );
   }
   return { safe: warnings.filter((w) => w.startsWith('CRITICAL')).length === 0, warnings };
 }
@@ -2697,12 +3276,16 @@ export function buildPublicIntegrations(state: SeoMarketingState): IntegrationSt
 export function buildSeoMarketingBootstrap(
   state: SeoMarketingState,
   products: Product[],
-  collections: Array<{ id: string; title: string; slug: string; description: string; image: string }>
+  collections: StoreCollectionRecord[],
+  cmsPages: CmsPageRecord[] = []
 ): SeoMarketingBootstrapPayload {
-  const pagesMetadata = buildUnifiedPagesList(state, products, collections);
+  const pagesMetadata = buildUnifiedPagesList(state, products, collections, cmsPages);
   const seoAudit = runRealSiteSeoAudit(pagesMetadata, state.technicalSeo);
   const aeoAudit = runRealAeoAudit(pagesMetadata, state.aeoEntity, state.aeoPages);
-  const siteUrl = state.technicalSeo.primarySiteUrl || state.primarySiteUrl;
+  const sitemapBundle = buildSitemapBundle(state, products, collections, cmsPages);
+  const siteUrl = normalizeCanonicalSiteUrl(
+    state.technicalSeo.primarySiteUrl || state.primarySiteUrl
+  );
   const effectivePageSpeed =
     state.latestPageSpeed && (state.latestPageSpeed.mobile || state.latestPageSpeed.desktop)
       ? state.latestPageSpeed
@@ -2715,7 +3298,12 @@ export function buildSeoMarketingBootstrap(
     aeoEntity: state.aeoEntity,
     aeoPages: state.aeoPages,
     aeoAudit,
-    technicalSeo: state.technicalSeo,
+    technicalSeo: {
+      ...state.technicalSeo,
+      primarySiteUrl: siteUrl,
+      sitemapLastStatus: sitemapBundle.status
+    },
+    sitemapStatus: sitemapBundle.status,
     technicalBackups: state.technicalBackups.slice(0, 20),
     speedConfig: state.speedConfig,
     speedBackups: state.speedBackups.slice(0, 20),

@@ -10,7 +10,8 @@ import {
   AlertTriangle,
   ExternalLink,
   Save,
-  Eye
+  Eye,
+  RefreshCw
 } from 'lucide-react';
 import type {
   RedirectRuleRecord,
@@ -38,16 +39,17 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
   const [showPreviewConfirm, setShowPreviewConfirm] = useState(false);
   const [criticalWarning, setCriticalWarning] = useState<string[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isRegeneratingSitemap, setIsRegeneratingSitemap] = useState(false);
   const [sitemapPreviewXml, setSitemapPreviewXml] = useState<string | null>(null);
 
   // JSON-LD Validator tool
-  const [jsonLdInput, setJsonLdInput] = useState(
+  const [jsonLdInput, setJsonLdInput] = useState(() =>
     JSON.stringify(
       {
         '@context': 'https://schema.org',
         '@type': 'Organization',
-        name: bootstrap.aeoEntity.organizationName,
-        url: bootstrap.primarySiteUrl
+        name: bootstrap.aeoEntity?.organizationName || 'BanglaXpress',
+        url: bootstrap.primarySiteUrl || 'https://banglaxpress.store'
       },
       null,
       2
@@ -59,7 +61,9 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
   } | null>(null);
 
   useEffect(() => {
-    setDraft(bootstrap.technicalSeo);
+    if (bootstrap.technicalSeo) {
+      setDraft(bootstrap.technicalSeo);
+    }
   }, [bootstrap.technicalSeo]);
 
   const handleAddRedirect = () => {
@@ -88,7 +92,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
       createdAt: new Date().toISOString(),
       createdBy: 'Admin'
     };
-    setDraft({ ...draft, redirects: [rule, ...draft.redirects] });
+    setDraft({ ...draft, redirects: [rule, ...(Array.isArray(draft.redirects) ? draft.redirects : [])] });
     setNewFromPath('');
     setNewToPath('');
   };
@@ -148,6 +152,35 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
     }
   };
 
+  const handleRegenerateSitemap = async () => {
+    setIsRegeneratingSitemap(true);
+    try {
+      const res = await fetch('/api/admin/seo-marketing/sitemap/regenerate', {
+        method: 'POST'
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || 'Failed to regenerate XML sitemap.');
+      }
+      if (json.data) {
+        onBootstrapUpdated(json.data);
+      }
+      if (sitemapPreviewXml !== null) {
+        const xmlRes = await fetch('/sitemap.xml');
+        if (xmlRes.ok) {
+          setSitemapPreviewXml(await xmlRes.text());
+        }
+      }
+      showToast(
+        `Sitemap regenerated: ${json.sitemapStatus?.totalUrls ?? 0} indexable URL(s) published.`
+      );
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to regenerate sitemap.');
+    } finally {
+      setIsRegeneratingSitemap(false);
+    }
+  };
+
   const handleValidateJsonLd = () => {
     try {
       const parsed = JSON.parse(jsonLdInput);
@@ -173,6 +206,25 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
   };
 
   const audit = bootstrap.seoAudit;
+  const sitemapStatus = bootstrap.sitemapStatus || draft.sitemapLastStatus;
+  const subSitemaps = Array.isArray(sitemapStatus?.subSitemaps) ? sitemapStatus.subSitemaps : [];
+  const excludedTotal = sitemapStatus?.excludedCounts
+    ? (sitemapStatus.excludedCounts.draftOrUnapprovedProducts ?? 0) +
+      (sitemapStatus.excludedCounts.unpublishedCollections ?? 0) +
+      (sitemapStatus.excludedCounts.nonPublicCmsPages ?? 0) +
+      (sitemapStatus.excludedCounts.noindexPages ?? 0) +
+      (sitemapStatus.excludedCounts.redirectedPaths ?? 0) +
+      (sitemapStatus.excludedCounts.duplicatesRemoved ?? 0)
+    : 0;
+  const totalPagesCount = sitemapStatus?.counts
+    ? (sitemapStatus.counts.homepage ?? 0) +
+      (sitemapStatus.counts.allProducts ?? 0) +
+      (sitemapStatus.counts.pages ?? 0)
+    : 0;
+  const safeRedirects = Array.isArray(draft.redirects) ? draft.redirects : [];
+  const safeNotFoundLogs = Array.isArray(draft.notFoundLogs) ? draft.notFoundLogs : [];
+  const safeBackups = Array.isArray(bootstrap.technicalBackups) ? bootstrap.technicalBackups : [];
+  const safePrimaryUrl = draft.primarySiteUrl || bootstrap.primarySiteUrl || 'https://banglaxpress.store';
 
   return (
     <div className="space-y-5">
@@ -214,32 +266,32 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
           <p className="text-[11px] text-gray-500 font-medium">HTTPS / Canonical</p>
           <p className="text-xs font-bold text-emerald-700 mt-1 flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {draft.primarySiteUrl.startsWith('https://') ? 'HTTPS Enforced' : 'HTTP Warning'}
+            {safePrimaryUrl.startsWith('https://') ? 'HTTPS Enforced' : 'HTTP Warning'}
           </p>
           <p className="text-[10px] font-mono text-gray-400 truncate mt-0.5">
-            {draft.primarySiteUrl}
+            {safePrimaryUrl}
           </p>
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-xs">
           <p className="text-[11px] text-gray-500 font-medium">Duplicate Titles / Desc</p>
           <p className="text-sm font-bold font-mono text-gray-900 mt-1">
-            {audit.duplicateTitlesCount} / {audit.duplicateDescriptionsCount}
+            {audit?.duplicateTitlesCount ?? 0} / {audit?.duplicateDescriptionsCount ?? 0}
           </p>
-          <p className="text-[10px] text-gray-400">Duplicate URLs: {audit.duplicateUrlsCount}</p>
+          <p className="text-[10px] text-gray-400">Duplicate URLs: {audit?.duplicateUrlsCount ?? 0}</p>
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-xs">
           <p className="text-[11px] text-gray-500 font-medium">Broken / 404 Links</p>
           <p className="text-sm font-bold font-mono text-amber-700 mt-1">
-            {audit.brokenLinksFound.length}
+            {audit?.brokenLinksFound?.length ?? 0}
           </p>
           <p className="text-[10px] text-gray-400">
-            404 hits logged: {draft.notFoundLogs.length}
+            404 hits logged: {safeNotFoundLogs.length}
           </p>
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-xs">
           <p className="text-[11px] text-gray-500 font-medium">Active Redirects</p>
           <p className="text-sm font-bold font-mono text-gray-900 mt-1">
-            {draft.redirects.filter((r) => r.enabled).length}
+            {safeRedirects.filter((r) => r.enabled).length}
           </p>
           <p className="text-[10px] text-gray-400">Loop protection active</p>
         </div>
@@ -263,7 +315,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
                 <p className="mt-0.5">
                   Publishing updates live <code className="font-mono">/robots.txt</code>,{' '}
                   <code className="font-mono">/sitemap.xml</code>, and{' '}
-                  {draft.redirects.length} redirect rule(s). An automatic rollback snapshot will be
+                  {safeRedirects.length} redirect rule(s). An automatic rollback snapshot will be
                   saved first.
                 </p>
               </div>
@@ -311,25 +363,124 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* XML Sitemap Configuration */}
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-3.5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
               <FileCode2 className="w-4 h-4 text-[#006B3C]" />
               <span>Dynamic XML Sitemap (/sitemap.xml)</span>
             </h2>
-            <a
-              href="/sitemap.xml"
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs font-semibold text-[#006B3C] hover:underline inline-flex items-center gap-1"
-            >
-              <span>Open Live XML</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isRegeneratingSitemap}
+                onClick={handleRegenerateSitemap}
+                className="px-2.5 py-1 rounded-lg bg-[#006B3C] hover:bg-[#005530] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3 h-3 ${isRegeneratingSitemap ? 'animate-spin' : ''}`}
+                />
+                <span>{isRegeneratingSitemap ? 'Regenerating...' : 'Regenerate Sitemap'}</span>
+              </button>
+              <a
+                href="/sitemap.xml"
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-[#006B3C] hover:underline inline-flex items-center gap-1"
+              >
+                <span>Open Live XML</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
           </div>
+
+          {sitemapStatus && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold ${
+                      draft.sitemapEnabled
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-gray-600 text-white'
+                    }`}
+                  >
+                    {draft.sitemapEnabled ? 'ACTIVE' : 'DISABLED'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200 font-mono text-gray-800">
+                    {sitemapStatus.isSitemapIndex ? '<sitemapindex>' : '<urlset>'}
+                  </span>
+                  <span className="font-bold text-gray-900">
+                    {sitemapStatus.totalUrls ?? 0} Indexable URLs
+                  </span>
+                </div>
+                <span className="text-[10px] text-gray-500">
+                  Generated: {formatSyncTime(sitemapStatus.lastGeneratedAt)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1.5 text-center">
+                <div className="bg-white rounded-lg border border-gray-200 py-1.5 px-1">
+                  <p className="font-mono font-bold text-gray-900">
+                    {sitemapStatus.counts?.products ?? 0}
+                  </p>
+                  <p className="text-[10px] text-gray-500">Products</p>
+                </div>
+                <div className="bg-white rounded-lg border border-gray-200 py-1.5 px-1">
+                  <p className="font-mono font-bold text-gray-900">
+                    {sitemapStatus.counts?.collections ?? 0}
+                  </p>
+                  <p className="text-[10px] text-gray-500">Collections</p>
+                </div>
+                <div className="bg-white rounded-lg border border-gray-200 py-1.5 px-1">
+                  <p className="font-mono font-bold text-gray-900">{totalPagesCount}</p>
+                  <p className="text-[10px] text-gray-500">Pages</p>
+                </div>
+                <div className="bg-white rounded-lg border border-gray-200 py-1.5 px-1">
+                  <p className="font-mono font-bold text-gray-900">
+                    {sitemapStatus.counts?.blogs ?? 0}
+                  </p>
+                  <p className="text-[10px] text-gray-500">Blogs</p>
+                </div>
+                <div className="bg-white rounded-lg border border-gray-200 py-1.5 px-1">
+                  <p className="font-mono font-bold text-amber-700">{excludedTotal}</p>
+                  <p className="text-[10px] text-gray-500">Excluded</p>
+                </div>
+              </div>
+
+              {subSitemaps.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] font-semibold text-gray-600">Sub-sitemaps:</span>
+                  {subSitemaps.map((sub) => (
+                    <a
+                      key={sub.path}
+                      href={sub.path}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-2 py-0.5 rounded bg-white border border-gray-200 hover:border-[#006B3C] font-mono text-[10px] text-[#006B3C]"
+                    >
+                      {sub.path} ({sub.count})
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              {sitemapStatus.lastError && (
+                <p className="text-[10px] text-rose-700 font-semibold">
+                  Error: {sitemapStatus.lastError}
+                </p>
+              )}
+              {Array.isArray(sitemapStatus.warnings) && sitemapStatus.warnings.length > 0 && (
+                <p className="text-[10px] text-amber-700">
+                  {sitemapStatus.warnings.join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="text-xs space-y-2.5">
             <div>
-              <label className="block font-bold text-gray-700 mb-1">Primary Website URL</label>
+              <label className="block font-bold text-gray-700 mb-1">
+                Primary Website URL (Canonical Non-WWW)
+              </label>
               <input
                 type="text"
                 value={draft.primarySiteUrl}
@@ -346,7 +497,8 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
                   { key: 'sitemapIncludeCategories', label: 'Include Category Pages' },
                   { key: 'sitemapIncludeCollections', label: 'Include Collections' },
                   { key: 'sitemapIncludeStaticPages', label: 'Include Blog & Static' },
-                  { key: 'defaultCanonicalEnforced', label: 'Enforce Self Canonicals' }
+                  { key: 'defaultCanonicalEnforced', label: 'Enforce Self Canonicals' },
+                  { key: 'sitemapUseIndex', label: 'Serve Sitemap Index' }
                 ] as const
               ).map((opt) => (
                 <label
@@ -366,7 +518,17 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
           </div>
 
           {sitemapPreviewXml && (
-            <div className="bg-slate-900 text-emerald-300 rounded-xl p-3 text-[10.5px] font-mono max-h-48 overflow-auto">
+            <div className="bg-slate-900 text-emerald-300 rounded-xl p-3 text-[10.5px] font-mono max-h-48 overflow-auto space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <span>Live /sitemap.xml preview</span>
+                <button
+                  type="button"
+                  onClick={() => setSitemapPreviewXml(null)}
+                  className="text-slate-300 hover:text-white underline cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
               <pre>{sitemapPreviewXml}</pre>
             </div>
           )}
@@ -445,7 +607,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
           </button>
         </div>
 
-        {draft.redirects.length === 0 ? (
+        {safeRedirects.length === 0 ? (
           <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg p-3">
             No custom redirect rules configured yet.
           </p>
@@ -462,7 +624,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {draft.redirects.map((r) => (
+                {safeRedirects.map((r) => (
                   <tr key={r.id}>
                     <td className="py-2 font-mono text-gray-900">{r.fromPath}</td>
                     <td className="py-2 font-mono text-[#006B3C]">{r.toPath}</td>
@@ -474,7 +636,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
                         onClick={() =>
                           setDraft({
                             ...draft,
-                            redirects: draft.redirects.filter((x) => x.id !== r.id)
+                            redirects: safeRedirects.filter((x) => x.id !== r.id)
                           })
                         }
                         className="p-1 text-gray-400 hover:text-rose-600 cursor-pointer"
@@ -532,16 +694,16 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-3">
           <h2 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
             <RotateCcw className="w-4 h-4 text-[#006B3C]" />
-            <span>Technical SEO Rollback Snapshots ({bootstrap.technicalBackups.length})</span>
+            <span>Technical SEO Rollback Snapshots ({safeBackups.length})</span>
           </h2>
-          {bootstrap.technicalBackups.length === 0 ? (
+          {safeBackups.length === 0 ? (
             <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg p-3">
               Automatic rollback snapshots are created each time you publish robots.txt or redirect
               changes.
             </p>
           ) : (
             <div className="divide-y divide-gray-100 max-h-52 overflow-y-auto">
-              {bootstrap.technicalBackups.map((bak) => (
+              {safeBackups.map((bak) => (
                 <div
                   key={bak.id}
                   className="py-2 flex items-center justify-between gap-2 text-xs"
@@ -549,7 +711,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
                   <div className="min-w-0">
                     <p className="font-semibold text-gray-800 truncate">{bak.reason}</p>
                     <p className="text-[11px] text-gray-400">
-                      {formatSyncTime(bak.createdAt)} · by {bak.createdBy} · {bak.redirects.length}{' '}
+                      {formatSyncTime(bak.createdAt)} · by {bak.createdBy} · {bak.redirects?.length ?? 0}{' '}
                       redirects
                     </p>
                   </div>

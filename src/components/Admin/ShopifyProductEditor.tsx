@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Save,
@@ -41,7 +41,7 @@ import {
   ChevronsUpDown
 } from 'lucide-react';
 import { Product, ProductMediaItem, Category, ThemeConfig, DropshipPlatform, ProductOption, ProductVariant, BulkPricingTier } from '../../types';
-import { CATEGORIES } from '../../data/mockData';
+import { CollectionItem } from '../../data/mockData';
 import { DEFAULT_THEME_CONFIG } from '../../data/defaultThemeConfig';
 import {
   fetchCJProductData,
@@ -138,29 +138,143 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // 4. CATEGORY & SHOPIFY TAXONOMY
+  // 4. BACKEND COLLECTIONS (AUTHORITATIVE STOREFRONT CATEGORIES) & METADATA TAXONOMY
+  const normalizeColKey = (val: string) => val.trim().replace(/\s+/g, ' ').toLowerCase();
+
+  const [backendCollections, setBackendCollections] = useState<CollectionItem[]>(() => {
+    try {
+      const cached = localStorage.getItem('bx_collections');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore invalid cache
+    }
+    return [];
+  });
+  const [collectionsLoading, setCollectionsLoading] = useState<boolean>(true);
+  const [collectionsError, setCollectionsError] = useState<string | null>(null);
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
+  const [categorySearchQuery, setCategorySearchQuery] = useState('');
+  const [categoryValidationError, setCategoryValidationError] = useState<string | null>(null);
+  const [isCreatingCollection, setIsCreatingCollection] = useState(false);
+  const [newCollectionError, setNewCollectionError] = useState<string | null>(null);
+
+  const fetchBackendCollections = useCallback(async () => {
+    setCollectionsLoading(true);
+    setCollectionsError(null);
+    try {
+      const res = await fetch('/api/collections', { cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      if (Array.isArray(data?.collections)) {
+        setBackendCollections(data.collections);
+        try {
+          localStorage.setItem('bx_collections', JSON.stringify(data.collections));
+        } catch {
+          // ignore storage quota errors
+        }
+      } else {
+        throw new Error('Invalid collections response');
+      }
+    } catch {
+      setCollectionsError('Failed to load collections from backend database.');
+    } finally {
+      setCollectionsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchBackendCollections();
+    const handleCollectionsUpdated = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ collections?: CollectionItem[] }>;
+      if (Array.isArray(customEv?.detail?.collections)) {
+        setBackendCollections(customEv.detail.collections);
+        setCollectionsLoading(false);
+        setCollectionsError(null);
+      } else {
+        void fetchBackendCollections();
+      }
+    };
+    window.addEventListener('bx_collections_updated', handleCollectionsUpdated);
+    return () => {
+      window.removeEventListener('bx_collections_updated', handleCollectionsUpdated);
+    };
+  }, [fetchBackendCollections]);
+
+  const isCollectionActive = useCallback((col: CollectionItem) => {
+    return col.published !== false && col.status !== 'archived';
+  }, []);
+
+  const activeCollections = useMemo(() => {
+    const seenIds = new Set<string>();
+    const seenTitles = new Set<string>();
+    return [...backendCollections]
+      .filter((col) => col && col.title && isCollectionActive(col))
+      .sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base', numeric: true }))
+      .filter((col) => {
+        const key = normalizeColKey(col.title);
+        if (seenIds.has(col.id) || seenTitles.has(key)) return false;
+        seenIds.add(col.id);
+        seenTitles.add(key);
+        return true;
+      });
+  }, [backendCollections, isCollectionActive]);
+
+  const [collectionId, setCollectionId] = useState<string>(() => {
+    if (initialProduct?.collectionId) return initialProduct.collectionId;
+    if (initialProduct?.category) {
+      try {
+        const cached = localStorage.getItem('bx_collections');
+        if (cached) {
+          const parsed = JSON.parse(cached) as CollectionItem[];
+          const matched = parsed.find(
+            (c) => normalizeColKey(c.title) === normalizeColKey(initialProduct.category)
+          );
+          if (matched) return matched.id;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return '';
+  });
+
+  const [category, setCategory] = useState<string>(() => initialProduct?.category || '');
+
+  // Technical Shopify taxonomy classification preserved strictly for Category Metafields & tax schema
+  const [taxonomyCategory, setTaxonomyCategory] = useState<string>(() => {
+    if (initialProduct?.taxonomyCategory) return initialProduct.taxonomyCategory;
+    if (initialProduct?.category) {
+      const matched = getTaxonomyByNameOrId(initialProduct.category);
+      if (matched) return matched.name;
+    }
+    if (initialProduct?.name) {
+      const detected = detectCategoryFromTitle(initialProduct.name);
+      if (detected) return detected.name;
+    }
+    return '';
+  });
+
   const [detectedTaxonomy, setDetectedTaxonomy] = useState<CategoryTaxonomy | null>(() => {
+    if (initialProduct?.taxonomyCategory) {
+      return getTaxonomyByNameOrId(initialProduct.taxonomyCategory) || null;
+    }
     if (initialProduct?.category) {
       return getTaxonomyByNameOrId(initialProduct.category) || null;
     }
     if (initialProduct?.name) {
-      return detectCategoryFromTitle(initialProduct.name);
+      return detectCategoryFromTitle(initialProduct.name) || null;
     }
-    return SHOPIFY_TAXONOMY_CATEGORIES[0];
-  });
-
-  const [category, setCategory] = useState<string>(() => {
-    if (initialProduct?.category) return initialProduct.category;
-    if (initialProduct?.name) {
-      const match = detectCategoryFromTitle(initialProduct.name);
-      if (match) return match.name;
-    }
-    return SHOPIFY_TAXONOMY_CATEGORIES[0].name;
+    return null;
   });
 
   const [isAutoDetectedCategory, setIsAutoDetectedCategory] = useState(false);
   const [hasManuallySelectedCategory, setHasManuallySelectedCategory] = useState(
-    Boolean(initialProduct?.category)
+    Boolean(initialProduct?.collectionId || initialProduct?.category)
   );
 
   // Dynamic Category Metafields State (Shopify standard)
@@ -237,17 +351,25 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     notifyChange();
   };
 
-  // Current active taxonomy based on selected category or detected taxonomy
+  // Current active taxonomy based on technical classification or selected category (for metafields only)
   const currentTaxonomy = useMemo(() => {
+    if (taxonomyCategory) {
+      const matched = getTaxonomyByNameOrId(taxonomyCategory);
+      if (matched) return matched;
+    }
     if (category) {
       const matched = getTaxonomyByNameOrId(category);
       if (matched) return matched;
     }
-    return detectedTaxonomy || SHOPIFY_TAXONOMY_CATEGORIES[0];
-  }, [category, detectedTaxonomy]);
+    return detectedTaxonomy || null;
+  }, [taxonomyCategory, category, detectedTaxonomy]);
 
   const availableMetafieldDefs = useMemo(() => {
-    return currentTaxonomy?.metafields || SHOPIFY_TAXONOMY_CATEGORIES[0].metafields;
+    return (
+      currentTaxonomy?.metafields ||
+      (SHOPIFY_TAXONOMY_CATEGORIES.find((t) => !t.name.includes('Herbs & Spices')) ||
+        SHOPIFY_TAXONOMY_CATEGORIES[0]).metafields
+    );
   }, [currentTaxonomy]);
 
   const handleAddMetafield = (key: string) => {
@@ -287,16 +409,27 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     notifyChange();
   };
 
-  const handleCategorySelectChange = (newCat: string) => {
-    setCategory(newCat);
+  const handleSelectPrimaryCollection = (col: CollectionItem) => {
+    setCollectionId(col.id);
+    setCategory(col.title);
+    setCategoryValidationError(null);
+    setCategoryDropdownOpen(false);
+    setCategorySearchQuery('');
     setHasManuallySelectedCategory(true);
     setIsAutoDetectedCategory(false);
-    const matched = getTaxonomyByNameOrId(newCat);
+
+    // Ensure primary collection is reflected in multi-collection memberships
+    setCollectionIds((prev) => (prev.includes(col.id) ? prev : [...prev, col.id]));
+    setCollections((prev) =>
+      prev.some((c) => normalizeColKey(c) === normalizeColKey(col.title))
+        ? prev
+        : [...prev, col.title]
+    );
+
+    const matched = getTaxonomyByNameOrId(col.title);
     if (matched) {
+      setTaxonomyCategory(matched.name);
       setDetectedTaxonomy(matched);
-      if (matched.storeCategoryMatch && !collections.includes(matched.storeCategoryMatch)) {
-        setCollections((prev) => Array.from(new Set([...prev, matched.storeCategoryMatch])));
-      }
     }
     notifyChange();
   };
@@ -308,44 +441,56 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     }
     const matchedTaxon = detectCategoryFromTitle(name);
     if (matchedTaxon) {
-      setCategory(matchedTaxon.name);
+      setTaxonomyCategory(matchedTaxon.name);
       setDetectedTaxonomy(matchedTaxon);
-      setIsAutoDetectedCategory(true);
-      setHasManuallySelectedCategory(false);
-      showToast(`Auto-detected: ${matchedTaxon.name}`);
+      // Match against active backend collections only (never write Shopify taxonomy string into storefront Category)
+      const matchedCol = activeCollections.find(
+        (c) =>
+          normalizeColKey(c.title) === normalizeColKey(matchedTaxon.storeCategoryMatch || '') ||
+          normalizeColKey(c.title).includes(normalizeColKey(matchedTaxon.shortName || ''))
+      );
+      if (matchedCol) {
+        setCollectionId(matchedCol.id);
+        setCategory(matchedCol.title);
+        setCollectionIds((prev) => (prev.includes(matchedCol.id) ? prev : [...prev, matchedCol.id]));
+        setCollections((prev) =>
+          prev.some((c) => normalizeColKey(c) === normalizeColKey(matchedCol.title))
+            ? prev
+            : [...prev, matchedCol.title]
+        );
+        setIsAutoDetectedCategory(true);
+        setCategoryValidationError(null);
+        showToast(`Matched backend collection: ${matchedCol.title}`);
+      } else {
+        showToast(`Metafield schema updated (${matchedTaxon.shortName}). Please choose an active collection.`);
+      }
     } else {
-      showToast('Could not automatically determine category from this title');
+      showToast('Could not automatically match a collection from this title');
     }
   };
 
-  // Store Categories Pool & Persistence
-  const [storeCategories, setStoreCategories] = useState<Category[]>(() => {
-    try {
-      if (themeConfig?.categoriesSection?.items?.length) {
-        return themeConfig.categoriesSection.items;
-      }
-      const savedTheme = localStorage.getItem('bx_theme_config');
-      if (savedTheme) {
-        const parsed = JSON.parse(savedTheme);
-        if (parsed?.categoriesSection?.items?.length) {
-          return parsed.categoriesSection.items;
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return CATEGORIES;
-  });
-
-  // Helper to persist newly created category into the store
-  const persistNewCategoryToStore = (newCat: Category) => {
+  // Helper to sync newly created backend collection into theme storeCategories if provided
+  const syncNewCollectionToThemeConfig = (newCol: CollectionItem) => {
     try {
       const savedTheme = localStorage.getItem('bx_theme_config');
       const baseTheme = savedTheme ? JSON.parse(savedTheme) : (themeConfig || DEFAULT_THEME_CONFIG);
-      const existingItems = baseTheme?.categoriesSection?.items || storeCategories;
+      const existingItems: Category[] = baseTheme?.categoriesSection?.items || [];
+      const newCat: Category = {
+        id: newCol.id.startsWith('cat-') ? newCol.id : `cat-${newCol.id}`,
+        collectionId: newCol.id,
+        name: newCol.title,
+        banglaName: newCol.description || newCol.title,
+        slug: newCol.slug,
+        iconName: 'Tag',
+        image: newCol.image,
+        itemCount: newCol.productsCount || 0,
+        published: newCol.published !== false,
+        status: newCol.status || 'active',
+        subcategories: []
+      };
       const updatedCategories = [
         newCat,
-        ...existingItems.filter((c: Category) => c.name.toLowerCase() !== newCat.name.toLowerCase())
+        ...existingItems.filter((c: Category) => normalizeColKey(c.name) !== normalizeColKey(newCol.title))
       ];
       const updatedTheme: ThemeConfig = {
         ...baseTheme,
@@ -358,9 +503,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       if (onSaveTheme) {
         onSaveTheme(updatedTheme);
       }
-      setStoreCategories(updatedCategories);
-    } catch (e) {
-      console.error('Failed to persist new category to store:', e);
+    } catch {
+      // ignore theme cache update failure
     }
   };
 
@@ -535,10 +679,17 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     });
     return Array.from(set);
   }, [allProducts]);
-  const [collections, setCollections] = useState<string[]>(
-    initialProduct?.collections?.length
-      ? initialProduct.collections
-      : ['Computer & IT Accessories']
+  const [collectionIds, setCollectionIds] = useState<string[]>(() => {
+    if (Array.isArray(initialProduct?.collectionIds) && initialProduct.collectionIds.length > 0) {
+      return Array.from(new Set(initialProduct.collectionIds));
+    }
+    if (initialProduct?.collectionId) {
+      return [initialProduct.collectionId];
+    }
+    return [];
+  });
+  const [collections, setCollections] = useState<string[]>(() =>
+    Array.isArray(initialProduct?.collections) ? Array.from(new Set(initialProduct.collections)) : []
   );
   const [collectionInput, setCollectionInput] = useState('');
   const [isCollectionDropdownOpen, setIsCollectionDropdownOpen] = useState(false);
@@ -550,83 +701,144 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   );
   const categoryFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Consolidated list of available categories and collections
-  const availableCategoriesList = useMemo(() => {
-    const list: { name: string; banglaName?: string; count?: number; isStoreCategory: boolean }[] = [];
-    const seen = new Set<string>();
+  // Reconcile product collection IDs & titles whenever authoritative backendCollections load or change (e.g. rename/archive/delete)
+  useEffect(() => {
+    if (collectionsLoading && backendCollections.length === 0) return;
 
-    // 1. Store categories
-    storeCategories.forEach((cat) => {
-      const key = cat.name.trim().toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        list.push({
-          name: cat.name,
-          banglaName: cat.banglaName,
-          count: cat.itemCount,
-          isStoreCategory: true
-        });
+    const byId = new Map<string, CollectionItem>(backendCollections.map((c) => [c.id, c]));
+    const byTitle = new Map<string, CollectionItem>(
+      backendCollections.map((c) => [normalizeColKey(c.title), c])
+    );
+
+    // 1. Sync Primary Collection title on rename or link legacy category title if active match exists
+    if (collectionId) {
+      const matched = byId.get(collectionId);
+      if (matched && matched.title !== category) {
+        setCategory(matched.title);
       }
-    });
-
-    // 2. Default collections
-    const defaultCols = [
-      'Computer & IT Accessories',
-      'Gadgets & Electric Accessories',
-      'Electronics',
-      'Best Sellers',
-      'Health & Fitness',
-      'Home Appliances',
-      'Caps'
-    ];
-    defaultCols.forEach((col) => {
-      const key = col.trim().toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        list.push({
-          name: col,
-          isStoreCategory: false
-        });
+    } else if (isEditing && category && !initialProduct?.needsCollectionReview) {
+      const matched = byTitle.get(normalizeColKey(category));
+      if (matched) {
+        setCollectionId(matched.id);
+        setCategory(matched.title);
       }
-    });
+    }
 
-    // 3. Any collections from other products
-    allProducts.forEach((p) => {
-      p.collections?.forEach((c) => {
-        const key = c.trim().toLowerCase();
-        if (key && !seen.has(key)) {
-          seen.add(key);
-          list.push({
-            name: c,
-            isStoreCategory: false
-          });
-        }
+    // 2. Sync Multi-Collection IDs & display titles
+    if (backendCollections.length > 0) {
+      const nextIds = new Set<string>(collectionIds);
+      collections.forEach((colName) => {
+        const m = byTitle.get(normalizeColKey(colName));
+        if (m) nextIds.add(m.id);
       });
-      if (p.category) {
-        const key = p.category.trim().toLowerCase();
-        if (key && !seen.has(key)) {
-          seen.add(key);
-          list.push({
-            name: p.category,
-            isStoreCategory: true
-          });
-        }
+      // Also include any collection whose manual productIds explicitly contains this product
+      if (initialProduct?.id) {
+        backendCollections.forEach((col) => {
+          const isManualMember =
+            Array.isArray(col.productIds) &&
+            col.productIds.includes(initialProduct.id) &&
+            !(col.excludedProductIds || []).includes(initialProduct.id) &&
+            !(col.conditionField && col.conditionValue?.trim());
+          if (isManualMember) {
+            nextIds.add(col.id);
+          }
+        });
       }
-    });
 
-    return list;
-  }, [storeCategories, allProducts]);
+      const resolvedIds = Array.from(nextIds);
+      const resolvedTitles = Array.from(
+        new Set(
+          resolvedIds
+            .map((cid) => byId.get(cid)?.title)
+            .filter((t): t is string => Boolean(t))
+        )
+      );
 
-  // Filtered suggestions based on user input
+      if (
+        resolvedIds.length !== collectionIds.length ||
+        resolvedIds.some((id, idx) => collectionIds[idx] !== id)
+      ) {
+        setCollectionIds(resolvedIds);
+      }
+      if (
+        resolvedTitles.length > 0 &&
+        (resolvedTitles.length !== collections.length ||
+          resolvedTitles.some((t, idx) => collections[idx] !== t))
+      ) {
+        setCollections(resolvedTitles);
+      }
+    }
+  }, [backendCollections, collectionsLoading]);
+
+  // Primary Category validation / warning status (deleted, archived, or legacy unlinked category)
+  const primaryCollectionStatus = useMemo(() => {
+    if (collectionsLoading && backendCollections.length === 0) {
+      return { state: 'loading' as const, collection: null as CollectionItem | null, warning: null as string | null };
+    }
+    if (collectionId) {
+      const matched = backendCollections.find((c) => c.id === collectionId) || null;
+      if (!matched) {
+        return {
+          state: 'missing' as const,
+          collection: null,
+          warning: `Previously assigned collection${category ? ` "${category}"` : ''} was deleted. Select an active collection to publish this product cleanly.`
+        };
+      }
+      if (!isCollectionActive(matched)) {
+        return {
+          state: 'archived' as const,
+          collection: matched,
+          warning: `Collection "${matched.title}" is currently ${matched.status === 'archived' ? 'archived' : 'unpublished'} and hidden from the storefront. Reassign or republish it.`
+        };
+      }
+      return { state: 'valid' as const, collection: matched, warning: null };
+    }
+    if (isEditing && (initialProduct?.needsCollectionReview || category)) {
+      const matchedByTitle = category
+        ? backendCollections.find((c) => normalizeColKey(c.title) === normalizeColKey(category)) || null
+        : null;
+      if (matchedByTitle && !isCollectionActive(matchedByTitle)) {
+        return {
+          state: 'archived' as const,
+          collection: matchedByTitle,
+          warning: `Collection "${matchedByTitle.title}" is archived/unpublished. Select an active collection.`
+        };
+      }
+      if (!matchedByTitle) {
+        return {
+          state: 'unlinked' as const,
+          collection: null,
+          warning: category
+            ? `Category "${category}" is not linked to an active backend collection (deleted or legacy). Please select an active collection below.`
+            : 'This product has no active collection assigned. Please select a collection.'
+        };
+      }
+    }
+    return { state: 'empty' as const, collection: null, warning: null };
+  }, [backendCollections, collectionsLoading, collectionId, category, isEditing, initialProduct?.needsCollectionReview, isCollectionActive]);
+
+  // Filtered Primary Category suggestions (sorted A–Z, active backend collections only)
+  const filteredPrimaryCollections = useMemo(() => {
+    const q = categorySearchQuery.trim().toLowerCase();
+    if (!q) return activeCollections;
+    return activeCollections.filter(
+      (c) =>
+        c.title.toLowerCase().includes(q) ||
+        (c.description && c.description.toLowerCase().includes(q)) ||
+        c.slug.toLowerCase().includes(q)
+    );
+  }, [activeCollections, categorySearchQuery]);
+
+  // Filtered active backend collections for sidebar multi-select (sorted A–Z)
   const filteredSuggestions = useMemo(() => {
     const query = collectionInput.trim().toLowerCase();
-    if (!query) return availableCategoriesList;
-    return availableCategoriesList.filter(
+    if (!query) return activeCollections;
+    return activeCollections.filter(
       (c) =>
-        c.name.toLowerCase().includes(query) ||
-        (c.banglaName && c.banglaName.toLowerCase().includes(query))
+        c.title.toLowerCase().includes(query) ||
+        (c.description && c.description.toLowerCase().includes(query))
     );
-  }, [availableCategoriesList, collectionInput]);
+  }, [activeCollections, collectionInput]);
 
   const [tags, setTags] = useState<string[]>(
     initialProduct?.tags?.length ? initialProduct.tags : ['Laptop & Tablet Stand']
@@ -638,6 +850,40 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
 
   // 6. PRICING
   const [price, setPrice] = useState<number>(initialProduct?.price ?? 899);
+
+  // Automated collections dynamically matching this product (read-only indicator)
+  const autoMatchedCollections = useMemo(() => {
+    const pid = initialProduct?.id || '';
+    return activeCollections.filter((col) => {
+      if (!col.conditionField || !col.conditionValue?.trim()) return false;
+      if (pid && Array.isArray(col.excludedProductIds) && col.excludedProductIds.includes(pid)) {
+        return false;
+      }
+      const field = col.conditionField;
+      const op = col.conditionOperator || 'is equal to';
+      const val = col.conditionValue.trim().toLowerCase();
+      if (field === 'Product category') {
+        const cat = (category || '').toLowerCase();
+        return op === 'is equal to' ? cat === val : cat.includes(val);
+      }
+      if (field === 'Product title') {
+        const titleLower = (name || '').toLowerCase();
+        return op === 'is equal to' ? titleLower === val : titleLower.includes(val);
+      }
+      if (field === 'Product tag') {
+        return tags.some((t) => t.toLowerCase().includes(val));
+      }
+      if (field === 'Product price') {
+        const num = Number(val);
+        if (Number.isNaN(num)) return false;
+        if (op === 'is greater than') return Number(price) > num;
+        if (op === 'is less than') return Number(price) < num;
+        return Number(price) === num;
+      }
+      return false;
+    });
+  }, [activeCollections, initialProduct?.id, category, name, tags, price]);
+
   const [compareAtPrice, setCompareAtPrice] = useState<number>(
     initialProduct?.originalPrice ?? 1450
   );
@@ -1362,7 +1608,25 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   const handleApplyDropshipProductToForm = (prod: Product) => {
     setName(prod.name);
     if (prod.category) {
-      setCategory(prod.category);
+      const taxMatch = getTaxonomyByNameOrId(prod.category);
+      if (taxMatch) {
+        setTaxonomyCategory(taxMatch.name);
+        setDetectedTaxonomy(taxMatch);
+      } else {
+        setTaxonomyCategory(prod.category);
+      }
+      const matchedCol = activeCollections.find(
+        (c) =>
+          normalizeColKey(c.title) === normalizeColKey(prod.category) ||
+          (taxMatch?.storeCategoryMatch &&
+            normalizeColKey(c.title) === normalizeColKey(taxMatch.storeCategoryMatch))
+      );
+      if (matchedCol) {
+        handleSelectPrimaryCollection(matchedCol);
+      } else {
+        setCollectionId('');
+        setCategory('');
+      }
     }
     if (prod.brand) {
       setBrand(prod.brand);
@@ -1547,94 +1811,189 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     notifyChange();
   };
 
-  // Collection & Category helpers
-  const handleAddCollection = (nameToAdd?: string) => {
-    const targetName = (nameToAdd || collectionInput).trim();
+  // Collection & Category helpers (authoritative backend collection sync)
+  const createCollectionOnBackend = async (params: {
+    title: string;
+    description?: string;
+    image?: string;
+  }): Promise<CollectionItem | null> => {
+    const trimmedTitle = params.title.trim().replace(/\s+/g, ' ');
+    if (!trimmedTitle) return null;
+
+    // Prevent duplicate collection creation case-insensitively
+    const existing = backendCollections.find(
+      (c) => normalizeColKey(c.title) === normalizeColKey(trimmedTitle)
+    );
+    if (existing) {
+      if (!isCollectionActive(existing)) {
+        setNewCollectionError(
+          `Collection "${existing.title}" already exists (archived/unpublished). Please reactivate it in Collections.`
+        );
+        showToast(`Collection "${existing.title}" already exists as archived/unpublished.`);
+        return null;
+      }
+      return existing;
+    }
+
+    const res = await fetch('/api/collections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: trimmedTitle,
+        description: params.description?.trim() || '',
+        image:
+          params.image?.trim() ||
+          'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=600&auto=format&fit=crop&q=80',
+        published: true,
+        status: 'active'
+      })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success || !data?.collection) {
+      throw new Error(data?.error || 'Failed to create collection in backend.');
+    }
+
+    const created: CollectionItem = data.collection;
+    const nextList: CollectionItem[] = Array.isArray(data.collections)
+      ? data.collections
+      : [created, ...backendCollections];
+    setBackendCollections(nextList);
+    try {
+      localStorage.setItem('bx_collections', JSON.stringify(nextList));
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(
+      new CustomEvent('bx_collections_updated', { detail: { collections: nextList } })
+    );
+    syncNewCollectionToThemeConfig(created);
+    return created;
+  };
+
+  const handleAssignCollectionRecord = (col: CollectionItem) => {
+    setCollectionIds((prev) => (prev.includes(col.id) ? prev : [...prev, col.id]));
+    setCollections((prev) =>
+      prev.some((c) => normalizeColKey(c) === normalizeColKey(col.title))
+        ? prev
+        : [...prev, col.title]
+    );
+    if (!collectionId) {
+      setCollectionId(col.id);
+      setCategory(col.title);
+      setCategoryValidationError(null);
+    }
+    showToast(`'${col.title}' কালেকশন প্রোডাক্টে যুক্ত করা হয়েছে!`);
+    notifyChange();
+  };
+
+  const handleAddCollection = async (colOrName?: CollectionItem | string) => {
+    if (colOrName && typeof colOrName !== 'string') {
+      handleAssignCollectionRecord(colOrName);
+      setCollectionInput('');
+      setIsCollectionDropdownOpen(false);
+      return;
+    }
+
+    const targetName = (typeof colOrName === 'string' ? colOrName : collectionInput).trim();
     if (!targetName) return;
 
-    if (!collections.includes(targetName)) {
-      setCollections((prev) => [...prev, targetName]);
-
-      // If category is default or empty, set this as primary category
-      if (!category || category === 'Laptop Stands in Computer Risers & Stands') {
-        setCategory(targetName);
-      }
-
-      // Check if this exists in storeCategories; if not, automatically register it as a store category!
-      const existsInStore = storeCategories.some(
-        (c) => c.name.toLowerCase() === targetName.toLowerCase()
-      );
-      if (!existsInStore) {
-        const slug = targetName
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/(^-|-$)/g, '');
-        const newCat: Category = {
-          id: `cat-${Date.now()}`,
-          name: targetName,
-          banglaName: targetName,
-          slug: slug || `cat-${Date.now()}`,
-          iconName: 'Tag',
-          image: 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=600&auto=format&fit=crop&q=80',
-          itemCount: 1,
-          subcategories: []
-        };
-        persistNewCategoryToStore(newCat);
-      }
-
-      showToast(`'${targetName}' ক্যাটাগরি প্রোডাক্টে যুক্ত করা হয়েছে!`);
-      notifyChange();
+    const matched = activeCollections.find(
+      (c) => normalizeColKey(c.title) === normalizeColKey(targetName)
+    );
+    if (matched) {
+      handleAssignCollectionRecord(matched);
+      setCollectionInput('');
+      setIsCollectionDropdownOpen(false);
+      return;
     }
-    setCollectionInput('');
-    setIsCollectionDropdownOpen(false);
+
+    try {
+      setIsCreatingCollection(true);
+      const created = await createCollectionOnBackend({ title: targetName });
+      if (created) {
+        handleAssignCollectionRecord(created);
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Could not create collection.');
+    } finally {
+      setIsCreatingCollection(false);
+      setCollectionInput('');
+      setIsCollectionDropdownOpen(false);
+    }
   };
 
-  const handleToggleCollection = (colName: string) => {
-    const trimmed = colName.trim();
-    if (collections.includes(trimmed)) {
-      setCollections(collections.filter((c) => c !== trimmed));
+  const handleToggleCollection = (col: CollectionItem) => {
+    const isSelected =
+      collectionIds.includes(col.id) ||
+      collections.some((c) => normalizeColKey(c) === normalizeColKey(col.title));
+    if (isSelected) {
+      setCollectionIds((prev) => prev.filter((id) => id !== col.id));
+      setCollections((prev) =>
+        prev.filter((c) => normalizeColKey(c) !== normalizeColKey(col.title))
+      );
+      if (collectionId === col.id) {
+        setCollectionId('');
+        setCategory('');
+      }
       notifyChange();
     } else {
-      handleAddCollection(trimmed);
+      handleAssignCollectionRecord(col);
     }
   };
 
-  const handleCreateNewCategorySubmit = (e: React.FormEvent) => {
+  const handleRemoveAssignedCollection = (colIdOrTitle: string) => {
+    const matched = backendCollections.find(
+      (c) => c.id === colIdOrTitle || normalizeColKey(c.title) === normalizeColKey(colIdOrTitle)
+    );
+    setCollectionIds((prev) =>
+      prev.filter((id) => id !== colIdOrTitle && (!matched || id !== matched.id))
+    );
+    setCollections((prev) =>
+      prev.filter(
+        (c) =>
+          normalizeColKey(c) !== normalizeColKey(colIdOrTitle) &&
+          (!matched || normalizeColKey(c) !== normalizeColKey(matched.title))
+      )
+    );
+    if (
+      collectionId === colIdOrTitle ||
+      (matched && collectionId === matched.id) ||
+      normalizeColKey(category) === normalizeColKey(colIdOrTitle)
+    ) {
+      setCollectionId('');
+      setCategory('');
+    }
+    notifyChange();
+  };
+
+  const handleCreateNewCategorySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const nameTrimmed = newCategoryName.trim();
+    const nameTrimmed = newCategoryName.trim().replace(/\s+/g, ' ');
     if (!nameTrimmed) return;
 
-    const slug = nameTrimmed
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
+    setNewCollectionError(null);
+    setIsCreatingCollection(true);
+    try {
+      const created = await createCollectionOnBackend({
+        title: nameTrimmed,
+        description: newCategoryBanglaName.trim(),
+        image: newCategoryImage.trim()
+      });
+      if (!created) return;
 
-    const newCat: Category = {
-      id: `cat-${Date.now()}`,
-      name: nameTrimmed,
-      banglaName: newCategoryBanglaName.trim() || nameTrimmed,
-      slug: slug || `cat-${Date.now()}`,
-      iconName: 'Tag',
-      image:
-        newCategoryImage.trim() ||
-        'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=600&auto=format&fit=crop&q=80',
-      itemCount: 1,
-      subcategories: []
-    };
-
-    persistNewCategoryToStore(newCat);
-
-    if (!collections.includes(nameTrimmed)) {
-      setCollections((prev) => [...prev, nameTrimmed]);
+      handleSelectPrimaryCollection(created);
+      showToast(`নতুন কালেকশন '${created.title}' ডাটাবেজে সংরক্ষণ ও প্রোডাক্টে যুক্ত হয়েছে!`);
+      setIsNewCategoryModalOpen(false);
+      setNewCategoryName('');
+      setNewCategoryBanglaName('');
+      setIsCollectionDropdownOpen(false);
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to create collection.';
+      setNewCollectionError(msg);
+      showToast(msg);
+    } finally {
+      setIsCreatingCollection(false);
     }
-    setCategory(nameTrimmed);
-
-    showToast(`নতুন ক্যাটাগরি '${nameTrimmed}' সফলভাবে তৈরি ও প্রোডাক্টে যুক্ত করা হয়েছে!`);
-    setIsNewCategoryModalOpen(false);
-    setNewCategoryName('');
-    setNewCategoryBanglaName('');
-    setIsCollectionDropdownOpen(false);
-    notifyChange();
   };
 
   // Color Variant helper
@@ -1742,11 +2101,24 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       'Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand'
     );
     setStatus('active');
-    setCategory('Laptop Stands in Computer Risers & Stands');
+    setTaxonomyCategory('Laptop Stands in Computer Risers & Stands');
+    const matchedCol =
+      activeCollections.find((c) => normalizeColKey(c.title) === 'computer & it accessories') ||
+      activeCollections.find((c) => normalizeColKey(c.title).includes('computer'));
+    if (matchedCol) {
+      setCollectionId(matchedCol.id);
+      setCategory(matchedCol.title);
+      setCollectionIds([matchedCol.id]);
+      setCollections([matchedCol.title]);
+    } else {
+      setCollectionId('');
+      setCategory('');
+      setCollectionIds([]);
+      setCollections([]);
+    }
     setProductType('Laptop & Tablet Stand');
     setBrand('Merrono');
     setVendor('Merrono');
-    setCollections(['Computer & IT Accessories']);
     setTags(['Laptop & Tablet Stand']);
     setThemeTemplate('Default product');
     setPrice(899);
@@ -1798,9 +2170,57 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   // Final Save Handler
   const handleSaveProduct = () => {
     if (!name.trim()) {
-      alert('অনুগ্রহ করে প্রোডাক্টের শিরোনাম (Title) প্রদান করুন!');
+      showToast('অনুগ্রহ করে প্রোডাক্টের শিরোনাম (Title) প্রদান করুন!');
       return;
     }
+
+    // Resolve primary collection & validate active collection selection
+    const selectedPrimaryCol = collectionId
+      ? backendCollections.find((c) => c.id === collectionId)
+      : undefined;
+    const hasValidPrimary = Boolean(selectedPrimaryCol && isCollectionActive(selectedPrimaryCol));
+
+    if (!hasValidPrimary && !isEditing) {
+      setCategoryValidationError(
+        'Please select an active Category (Collection) from the dropdown before saving.'
+      );
+      setCategoryDropdownOpen(true);
+      showToast('অনুগ্রহ করে ব্যাকএন্ড কালেকশন থেকে একটি Category নির্বাচন করুন!');
+      return;
+    }
+
+    if (collectionId && selectedPrimaryCol && !isCollectionActive(selectedPrimaryCol)) {
+      setCategoryValidationError(
+        `Collection "${selectedPrimaryCol.title}" is archived/unpublished. Please choose an active collection.`
+      );
+      setCategoryDropdownOpen(true);
+      showToast('আর্কাইভ বা অপ্রকাশিত কালেকশন নির্বাচন করা যাবে না। অনুগ্রহ করে সক্রিয় কালেকশন দিন।');
+      return;
+    }
+
+    setCategoryValidationError(null);
+
+    const finalCategoryName = selectedPrimaryCol ? selectedPrimaryCol.title : category;
+    const finalCollectionId = selectedPrimaryCol ? selectedPrimaryCol.id : undefined;
+
+    // Resolve all assigned collection IDs & titles (deduplicated)
+    const validIdsSet = new Set<string>();
+    collectionIds.forEach((cid) => {
+      if (backendCollections.some((c) => c.id === cid)) {
+        validIdsSet.add(cid);
+      }
+    });
+    if (finalCollectionId) {
+      validIdsSet.add(finalCollectionId);
+    }
+    const finalCollectionIds = Array.from(validIdsSet);
+    const finalCollectionNames = Array.from(
+      new Set(
+        finalCollectionIds
+          .map((cid) => backendCollections.find((c) => c.id === cid)?.title)
+          .filter((t): t is string => Boolean(t))
+      )
+    );
 
     // Build specs record from category metafields + specification text
     const specsRecord: Record<string, string> = {};
@@ -1849,7 +2269,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
         : 0;
 
     const finalProductSlug = getProductSlug(seoHandle || name || `product-${Date.now()}`);
-    const finalProductUrl = generateProductUrl(category, finalProductSlug);
+    const finalProductUrl = generateProductUrl(finalCategoryName || 'products', finalProductSlug);
 
     const colorOpt = options.find((o) => {
       const l = o.name.toLowerCase();
@@ -1889,7 +2309,11 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
         name.trim(),
       slug: finalProductSlug,
       url: finalProductUrl,
-      category: category,
+      category: finalCategoryName,
+      collectionId: finalCollectionId,
+      collectionIds: finalCollectionIds,
+      taxonomyCategory: taxonomyCategory || currentTaxonomy?.name,
+      needsCollectionReview: hasValidPrimary ? undefined : true,
       subcategory: productType,
       price: Number(price) || 899,
       originalPrice: Number(compareAtPrice) || Number(price),
@@ -1951,7 +2375,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       publishing: ['All channels', 'Online Store'],
       productType: productType,
       vendor: vendor,
-      collections: collections,
+      collections: finalCollectionNames,
       themeTemplate: themeTemplate,
       costPerItem: costPerItem,
       chargeTax: chargeTax,
@@ -2115,13 +2539,24 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                 if (!seoTitle || seoTitle === name) {
                   setSeoTitle(newName);
                 }
-                // Auto-detect category from product title like Shopify
-                if (newName.trim() && !hasManuallySelectedCategory) {
+                // Auto-detect metafield schema & matching active backend collection from title
+                if (newName.trim()) {
                   const autoMatch = detectCategoryFromTitle(newName);
                   if (autoMatch) {
-                    setCategory(autoMatch.name);
+                    setTaxonomyCategory(autoMatch.name);
                     setDetectedTaxonomy(autoMatch);
-                    setIsAutoDetectedCategory(true);
+                    if (!hasManuallySelectedCategory && !collectionId) {
+                      const matchedCol = activeCollections.find(
+                        (c) =>
+                          normalizeColKey(c.title) ===
+                          normalizeColKey(autoMatch.storeCategoryMatch || '')
+                      );
+                      if (matchedCol) {
+                        setCollectionId(matchedCol.id);
+                        setCategory(matchedCol.title);
+                        setIsAutoDetectedCategory(true);
+                      }
+                    }
                   }
                 }
                 notifyChange();
@@ -2278,33 +2713,50 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
             </div>
           </div>
 
-          {/* 4. CATEGORY CARD (EXACT SHOPIFY LAYOUT - image_c3f01be3.png) */}
-          <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-xs space-y-2">
-            <div className="flex items-center justify-between">
+          {/* 4. CATEGORY CARD (DYNAMICALLY SYNCHRONIZED WITH BACKEND COLLECTIONS) */}
+          <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <label className="text-xs font-bold text-gray-800 flex items-center gap-2">
                 <span>Category</span>
                 {isAutoDetectedCategory && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 animate-in fade-in">
                     <Sparkles className="w-2.5 h-2.5 text-purple-600" />
-                    Auto-detected
+                    Auto-matched
+                  </span>
+                )}
+                {primaryCollectionStatus.state === 'valid' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Synced with Collections
                   </span>
                 )}
               </label>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void fetchBackendCollections()}
+                  className="text-[11px] text-gray-600 hover:text-gray-900 font-medium flex items-center gap-1 cursor-pointer bg-gray-50 hover:bg-gray-100 px-2 py-0.5 rounded border border-gray-200 transition-colors"
+                  title="Refresh categories from backend Collections"
+                >
+                  <RefreshCw className={`w-2.5 h-2.5 ${collectionsLoading ? 'animate-spin' : ''}`} />
+                  <span>Sync</span>
+                </button>
                 {name.trim() && (
                   <button
                     type="button"
                     onClick={handleReRunAutoDetection}
                     className="text-[11px] text-purple-700 hover:text-purple-900 font-medium flex items-center gap-1 cursor-pointer bg-purple-50/60 hover:bg-purple-100/70 px-2 py-0.5 rounded border border-purple-200 transition-colors"
-                    title="Re-run auto category detection from product title"
+                    title="Match backend collection & metafield schema from product title"
                   >
-                    <RefreshCw className="w-2.5 h-2.5" />
-                    <span>Auto-detect</span>
+                    <Sparkles className="w-2.5 h-2.5" />
+                    <span>Auto-match</span>
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => setIsNewCategoryModalOpen(true)}
+                  onClick={() => {
+                    setNewCollectionError(null);
+                    setIsNewCategoryModalOpen(true);
+                  }}
                   className="text-[11px] font-bold text-[#008060] hover:text-[#004e3a] flex items-center gap-1 cursor-pointer bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200"
                 >
                   <Plus className="w-3 h-3" />
@@ -2313,49 +2765,171 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
               </div>
             </div>
 
-            {/* Custom Shopify-styled Combobox / Select matching image_c3f01be3.png */}
+            {/* Searchable Backend Collection Dropdown (A-Z sorted) */}
             <div className="relative">
-              <select
-                value={category}
-                onChange={(e) => handleCategorySelectChange(e.target.value)}
-                className={`w-full appearance-none pl-3.5 pr-10 py-2.5 text-xs rounded-lg bg-white outline-none transition-all cursor-pointer ${
-                  isAutoDetectedCategory
+              <button
+                type="button"
+                onClick={() => setCategoryDropdownOpen((prev) => !prev)}
+                className={`w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 text-xs rounded-lg bg-white outline-none transition-all cursor-pointer text-left ${
+                  categoryValidationError ||
+                  primaryCollectionStatus.state === 'missing' ||
+                  primaryCollectionStatus.state === 'archived' ||
+                  primaryCollectionStatus.state === 'unlinked'
+                    ? 'border-2 border-amber-500 ring-2 ring-amber-100 font-semibold text-gray-900'
+                    : isAutoDetectedCategory
                     ? 'border-2 border-purple-500/90 ring-2 ring-purple-100 font-semibold text-gray-900'
-                    : 'border border-gray-300 focus:border-[#7052ff] focus:ring-2 focus:ring-[#7052ff]/15 font-medium text-gray-900'
+                    : 'border border-gray-300 hover:border-gray-400 focus:border-[#008060] focus:ring-2 focus:ring-[#008060]/15 font-medium text-gray-900'
                 }`}
               >
-                {category &&
-                  !SHOPIFY_TAXONOMY_CATEGORIES.some((c) => c.name.toLowerCase() === category.toLowerCase()) &&
-                  !availableCategoriesList.some((c) => c.name.toLowerCase() === category.toLowerCase()) && (
-                    <option value={category}>{category}</option>
+                <span className="truncate flex items-center gap-2">
+                  <Folder className="w-3.5 h-3.5 text-[#008060] shrink-0" />
+                  {collectionsLoading && activeCollections.length === 0 ? (
+                    <span className="text-gray-400">Loading active collections...</span>
+                  ) : primaryCollectionStatus.collection ? (
+                    <span className="text-gray-900 font-semibold">
+                      {primaryCollectionStatus.collection.title}
+                    </span>
+                  ) : category ? (
+                    <span className="text-amber-800 font-semibold">
+                      {category} (Needs review)
+                    </span>
+                  ) : (
+                    <span className="text-gray-400">
+                      Select an active collection category (A–Z)...
+                    </span>
                   )}
+                </span>
+                <ChevronsUpDown className="w-4 h-4 text-gray-500 shrink-0" />
+              </button>
 
-                <optgroup label="Shopify Standard Taxonomy Categories">
-                  {SHOPIFY_TAXONOMY_CATEGORIES.map((tax) => (
-                    <option key={tax.id} value={tax.name}>
-                      {tax.name}
-                    </option>
-                  ))}
-                </optgroup>
+              {categoryDropdownOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setCategoryDropdownOpen(false)}
+                  />
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-30 overflow-hidden">
+                    <div className="p-2 border-b border-gray-100 bg-gray-50/70">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={categorySearchQuery}
+                          onChange={(e) => setCategorySearchQuery(e.target.value)}
+                          placeholder="Search active collections..."
+                          className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-gray-300 rounded-lg outline-none focus:border-[#008060]"
+                          autoFocus
+                        />
+                      </div>
+                    </div>
 
-                <optgroup label="Store Categories (বাংলা এক্সপ্রেস)">
-                  {availableCategoriesList.map((catItem, idx) => (
-                    <option key={idx} value={catItem.name}>
-                      {catItem.name} {catItem.banglaName ? `(${catItem.banglaName})` : ''}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
+                    <div className="max-h-60 overflow-y-auto divide-y divide-gray-50 p-1">
+                      {collectionsError ? (
+                        <div className="p-3 text-center text-xs text-rose-600 space-y-1.5">
+                          <p>{collectionsError}</p>
+                          <button
+                            type="button"
+                            onClick={() => void fetchBackendCollections()}
+                            className="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold cursor-pointer"
+                          >
+                            Retry sync
+                          </button>
+                        </div>
+                      ) : filteredPrimaryCollections.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-gray-500">
+                          {activeCollections.length === 0
+                            ? 'No active collections found. Create a collection first.'
+                            : `No active collection matching "${categorySearchQuery}"`}
+                        </div>
+                      ) : (
+                        filteredPrimaryCollections.map((col) => {
+                          const isSelected = collectionId === col.id;
+                          return (
+                            <button
+                              key={col.id}
+                              type="button"
+                              onClick={() => handleSelectPrimaryCollection(col)}
+                              className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-emerald-50 text-emerald-900 font-bold'
+                                  : 'hover:bg-gray-50 text-gray-800'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <img
+                                  src={col.image || '/favicon.svg'}
+                                  alt=""
+                                  onError={(e) => {
+                                    e.currentTarget.src = '/favicon.svg';
+                                  }}
+                                  className="w-5 h-5 rounded object-cover border border-gray-200 shrink-0"
+                                />
+                                <span className="truncate">{col.title}</span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-[10px] text-gray-400">
+                                  {col.productsCount ?? 0} items
+                                </span>
+                                {isSelected && <Check className="w-3.5 h-3.5 text-[#008060]" />}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
 
-              {/* Up-Down Chevron Icon like Shopify image_c3f01be3.png */}
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-500">
-                <ChevronsUpDown className="w-4 h-4 text-gray-500" />
-              </div>
+                    <div className="px-3 py-2 border-t border-gray-100 bg-gray-50 flex items-center justify-between text-[11px]">
+                      <span className="text-gray-500">
+                        {activeCollections.length} active collection{activeCollections.length === 1 ? '' : 's'} (A–Z)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategoryDropdownOpen(false);
+                          setNewCategoryName(categorySearchQuery.trim());
+                          setNewCollectionError(null);
+                          setIsNewCategoryModalOpen(true);
+                        }}
+                        className="font-bold text-[#008060] hover:text-[#004e3a] flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Create collection</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
-            <p className="text-[11px] text-gray-400">
-              Determines tax rates and adds metafields to improve search, filters, and cross-channel sales
-            </p>
+            {/* Admin warning for deleted, archived, or legacy unlinked category assignments */}
+            {(categoryValidationError || primaryCollectionStatus.warning) && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-1 flex-1">
+                  <p className="font-semibold">
+                    {categoryValidationError || primaryCollectionStatus.warning}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setCategoryDropdownOpen(true)}
+                    className="text-[11px] font-bold text-[#008060] hover:underline cursor-pointer"
+                  >
+                    Reassign to an active collection →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-gray-400">
+              <span>
+                Populated dynamically from Shop Admin Panel → Products → Collections (A–Z)
+              </span>
+              {currentTaxonomy?.shortName && (
+                <span className="text-[10.5px] text-gray-500">
+                  Metafield schema: <strong className="text-gray-700">{currentTaxonomy.shortName}</strong>
+                </span>
+              )}
+            </div>
           </div>
 
           {/* 5. PRICING CARD (PAGE 2) */}
@@ -3459,7 +4033,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                 Category metafields
               </h3>
               <span className="text-xs text-gray-500 font-medium">
-                {currentTaxonomy?.name || category || 'Herbs & Spices in Seasonings & Spices'}
+                {category || currentTaxonomy?.name || 'General Specifications'}
               </span>
             </div>
 
@@ -4530,69 +5104,119 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-[11px] font-bold text-gray-700 flex items-center gap-1.5">
                   <Tag className="w-3 h-3 text-[#008060]" />
-                  <span>Collections & Categories</span>
-                  <span className="text-[10px] font-normal text-gray-400 font-sans">(ক্যাটাগরি)</span>
+                  <span>Collections</span>
+                  <span className="text-[10px] font-normal text-gray-400 font-sans">(কালেকশনসমূহ)</span>
                 </label>
                 <button
                   type="button"
-                  onClick={() => setIsNewCategoryModalOpen(true)}
+                  onClick={() => {
+                    setNewCollectionError(null);
+                    setIsNewCategoryModalOpen(true);
+                  }}
                   className="text-[10px] font-bold text-[#008060] hover:text-[#004e3a] flex items-center gap-0.5 cursor-pointer bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded border border-emerald-200 transition-colors"
                 >
                   <Plus className="w-3 h-3" />
-                  <span>নতুন ক্যাটাগরি</span>
+                  <span>নতুন কালেকশন</span>
                 </button>
               </div>
 
               <div className="space-y-2">
-                {/* Active Collections / Categories Badges */}
+                {/* Active Assigned Collections Badges */}
                 <div className="flex flex-wrap gap-1.5 min-h-[28px] p-1.5 bg-gray-50/70 rounded-lg border border-gray-100">
-                  {collections.length === 0 ? (
-                    <span className="text-[11px] text-gray-400 italic px-1 py-0.5">কোনো ক্যাটাগরি বা কালেকশন যুক্ত নেই</span>
+                  {collectionIds.length === 0 && collections.length === 0 && autoMatchedCollections.length === 0 ? (
+                    <span className="text-[11px] text-gray-400 italic px-1 py-0.5">
+                      কোনো কালেকশন যুক্ত নেই
+                    </span>
                   ) : (
-                    collections.map((col, idx) => {
-                      const isPrimary = col.trim().toLowerCase() === category.trim().toLowerCase();
-                      return (
-                        <span
-                          key={idx}
-                          className={`group px-2 py-1 rounded-md text-[11px] flex items-center gap-1.5 border transition-all ${
-                            isPrimary
-                              ? 'bg-emerald-50 text-emerald-900 border-emerald-300 font-semibold shadow-2xs'
-                              : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-100'
-                          }`}
-                        >
-                          <span className="truncate max-w-[140px]">{col}</span>
-                          {isPrimary ? (
-                            <span className="text-[9px] bg-emerald-600 text-white px-1 py-0.2 rounded font-bold uppercase tracking-tight">
-                              Primary
-                            </span>
-                          ) : (
+                    <>
+                      {(collectionIds.length > 0
+                        ? collectionIds.map((cid) => {
+                            const matched = backendCollections.find((c) => c.id === cid);
+                            return {
+                              id: cid,
+                              title: matched?.title || cid,
+                              matched
+                            };
+                          })
+                        : collections.map((title) => {
+                            const matched = backendCollections.find(
+                              (c) => normalizeColKey(c.title) === normalizeColKey(title)
+                            );
+                            return {
+                              id: matched?.id || title,
+                              title: matched?.title || title,
+                              matched
+                            };
+                          })
+                      ).map((entry) => {
+                        const isPrimary =
+                          (collectionId && entry.id === collectionId) ||
+                          (category && normalizeColKey(entry.title) === normalizeColKey(category));
+                        const isArchived = entry.matched ? !isCollectionActive(entry.matched) : false;
+                        const isMissing = !entry.matched && backendCollections.length > 0;
+                        return (
+                          <span
+                            key={entry.id}
+                            className={`group px-2 py-1 rounded-md text-[11px] flex items-center gap-1.5 border transition-all ${
+                              isMissing || isArchived
+                                ? 'bg-amber-50 text-amber-900 border-amber-300 font-medium'
+                                : isPrimary
+                                ? 'bg-emerald-50 text-emerald-900 border-emerald-300 font-semibold shadow-2xs'
+                                : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-100'
+                            }`}
+                          >
+                            <span className="truncate max-w-[140px]">{entry.title}</span>
+                            {isMissing ? (
+                              <span className="text-[9px] bg-rose-600 text-white px-1 rounded font-bold uppercase">
+                                Deleted
+                              </span>
+                            ) : isArchived ? (
+                              <span className="text-[9px] bg-amber-600 text-white px-1 rounded font-bold uppercase">
+                                Archived
+                              </span>
+                            ) : isPrimary ? (
+                              <span className="text-[9px] bg-emerald-600 text-white px-1 py-0.2 rounded font-bold uppercase tracking-tight">
+                                Primary
+                              </span>
+                            ) : entry.matched ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleSelectPrimaryCollection(entry.matched!);
+                                  showToast(`'${entry.title}' কে প্রাইমারি ক্যাটাগরি নির্ধারণ করা হয়েছে`);
+                                }}
+                                className="text-[9px] text-gray-400 hover:text-emerald-700 opacity-0 group-hover:opacity-100 transition-opacity underline cursor-pointer"
+                                title="Set as primary store category"
+                              >
+                                Make Primary
+                              </button>
+                            ) : null}
                             <button
                               type="button"
-                              onClick={() => {
-                                setCategory(col);
-                                notifyChange();
-                                showToast(`'${col}' কে প্রাইমারি ক্যাটাগরি নির্ধারণ করা হয়েছে`);
-                              }}
-                              className="text-[9px] text-gray-400 hover:text-emerald-700 opacity-0 group-hover:opacity-100 transition-opacity underline cursor-pointer"
-                              title="Set as primary store category"
+                              onClick={() => handleRemoveAssignedCollection(entry.id)}
+                              className="text-gray-400 hover:text-rose-600 ml-0.5 cursor-pointer"
+                              title="Remove"
                             >
-                              Make Primary
+                              <X className="w-3 h-3" />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCollections(collections.filter((c) => c !== col));
-                              notifyChange();
-                            }}
-                            className="text-gray-400 hover:text-rose-600 ml-0.5 cursor-pointer"
-                            title="Remove"
+                          </span>
+                        );
+                      })}
+                      {autoMatchedCollections
+                        .filter((ac) => !collectionIds.includes(ac.id))
+                        .map((ac) => (
+                          <span
+                            key={`auto-${ac.id}`}
+                            className="px-2 py-1 rounded-md text-[11px] flex items-center gap-1 border border-purple-200 bg-purple-50 text-purple-900"
+                            title={`Matched automatically by rule: ${ac.conditions}`}
                           >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      );
-                    })
+                            <span className="truncate max-w-[130px]">{ac.title}</span>
+                            <span className="text-[9px] bg-purple-600 text-white px-1 rounded font-bold uppercase">
+                              Auto
+                            </span>
+                          </span>
+                        ))}
+                    </>
                   )}
                 </div>
 
@@ -4611,10 +5235,10 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
-                            handleAddCollection();
+                            void handleAddCollection();
                           }
                         }}
-                        placeholder="+ ক্যাটাগরি বা কালেকশন লিখুন বা ড্রপডাউন থেকে বাছুন..."
+                        placeholder="+ কালেকশন খুঁজুন বা ড্রপডাউন থেকে বাছুন..."
                         className="w-full pl-2.5 pr-7 py-1.5 text-xs border border-gray-300 rounded-lg outline-none focus:border-[#008060] focus:ring-1 focus:ring-[#008060] bg-white"
                       />
                       <button
@@ -4627,16 +5251,17 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleAddCollection()}
-                      className="px-3 py-1.5 bg-[#008060] hover:bg-[#004e3a] text-white font-bold rounded-lg text-xs flex items-center gap-1 shadow-2xs cursor-pointer transition-colors"
-                      title="Add category"
+                      disabled={isCreatingCollection}
+                      onClick={() => void handleAddCollection()}
+                      className="px-3 py-1.5 bg-[#008060] hover:bg-[#004e3a] disabled:opacity-50 text-white font-bold rounded-lg text-xs flex items-center gap-1 shadow-2xs cursor-pointer transition-colors"
+                      title="Add collection"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>যোগ করুন</span>
                     </button>
                   </div>
 
-                  {/* Dropdown Menu of Available Store Categories */}
+                  {/* Dropdown Menu of Active Backend Collections */}
                   {isCollectionDropdownOpen && (
                     <>
                       <div
@@ -4645,23 +5270,24 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                       />
                       <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-30 max-h-64 overflow-y-auto p-1.5 text-xs">
                         <div className="px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center justify-between border-b border-gray-100 mb-1">
-                          <span>সকল স্টোর ক্যাটাগরি</span>
+                          <span>Active Collections (A–Z)</span>
                           <span className="text-[9px] text-[#008060] font-semibold">ক্লিক করে সিলেক্ট করুন</span>
                         </div>
 
-                        {/* If user typed something that is not in the list, offer quick-create option */}
+                        {/* Quick-create in backend if typed title doesn't match an existing collection */}
                         {collectionInput.trim() &&
-                          !availableCategoriesList.some(
-                            (c) => c.name.toLowerCase() === collectionInput.trim().toLowerCase()
+                          !backendCollections.some(
+                            (c) => normalizeColKey(c.title) === normalizeColKey(collectionInput)
                           ) && (
                             <button
                               type="button"
-                              onClick={() => handleAddCollection()}
+                              disabled={isCreatingCollection}
+                              onClick={() => void handleAddCollection()}
                               className="w-full text-left px-2.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold flex items-center justify-between mb-1.5 transition-colors border border-emerald-200 cursor-pointer"
                             >
                               <span className="flex items-center gap-1.5 truncate">
                                 <Plus className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                                <span className="truncate">নতুন তৈরি করুন: "{collectionInput.trim()}"</span>
+                                <span className="truncate">নতুন কালেকশন তৈরি করুন: "{collectionInput.trim()}"</span>
                               </span>
                               <span className="text-[10px] text-emerald-700 bg-white px-1.5 py-0.5 rounded shadow-2xs font-semibold shrink-0">
                                 Create & Add
@@ -4669,19 +5295,21 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                             </button>
                           )}
 
-                        {/* Filtered list of categories */}
+                        {/* Filtered list of active backend collections */}
                         <div className="space-y-0.5">
                           {filteredSuggestions.length === 0 ? (
                             <div className="p-3 text-center text-gray-500 text-[11px]">
-                              কোনো ম্যাচিং ক্যাটাগরি পাওয়া যায়নি।
+                              কোনো ম্যাচিং সক্রিয় কালেকশন পাওয়া যায়নি।
                             </div>
                           ) : (
-                            filteredSuggestions.map((catItem, idx) => {
-                              const isSelected = collections.includes(catItem.name);
+                            filteredSuggestions.map((col) => {
+                              const isSelected =
+                                collectionIds.includes(col.id) ||
+                                collections.some((c) => normalizeColKey(c) === normalizeColKey(col.title));
                               return (
                                 <div
-                                  key={idx}
-                                  onClick={() => handleToggleCollection(catItem.name)}
+                                  key={col.id}
+                                  onClick={() => handleToggleCollection(col)}
                                   className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
                                     isSelected
                                       ? 'bg-emerald-50 text-emerald-900 font-medium'
@@ -4691,12 +5319,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                   <div className="flex items-center gap-2 truncate">
                                     <Tag className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-600' : 'text-gray-400'}`} />
                                     <div className="truncate">
-                                      <span className="font-medium">{catItem.name}</span>
-                                      {catItem.banglaName && (
-                                        <span className="text-[10px] text-gray-400 ml-1.5">
-                                          ({catItem.banglaName})
-                                        </span>
-                                      )}
+                                      <span className="font-medium">{col.title}</span>
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-1.5 shrink-0">
@@ -4716,18 +5339,19 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                           )}
                         </div>
 
-                        {/* Bottom action: open detailed new category modal */}
+                        {/* Bottom action: open detailed new collection modal */}
                         <div className="pt-1.5 mt-1 border-t border-gray-100">
                           <button
                             type="button"
                             onClick={() => {
                               setIsCollectionDropdownOpen(false);
+                              setNewCollectionError(null);
                               setIsNewCategoryModalOpen(true);
                             }}
                             className="w-full text-center py-1.5 text-[11px] font-bold text-[#008060] hover:bg-emerald-50 rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
                           >
                             <FolderPlus className="w-3.5 h-3.5" />
-                            <span>+ বিস্তারিত নতুন ক্যাটাগরি তৈরি করুন</span>
+                            <span>+ বিস্তারিত নতুন কালেকশন তৈরি করুন</span>
                           </button>
                         </div>
                       </div>
@@ -4953,15 +5577,24 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
             </div>
 
             <form onSubmit={handleCreateNewCategorySubmit} className="p-5 space-y-4">
+              {newCollectionError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{newCollectionError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  ক্যাটাগরির নাম (English) <span className="text-rose-500">*</span>
+                  ক্যাটাগরি / কালেকশন নাম (English) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onChange={(e) => {
+                    setNewCategoryName(e.target.value);
+                    if (newCollectionError) setNewCollectionError(null);
+                  }}
                   placeholder="e.g. Computer Accessories, Gaming Gear"
                   className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg outline-none focus:border-[#008060] focus:ring-1 focus:ring-[#008060]"
                   autoFocus
@@ -4970,7 +5603,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
 
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  বাংলা নাম (Bangla Name)
+                  বিবরণ / বাংলা নাম (Description)
                 </label>
                 <input
                   type="text"
@@ -5033,7 +5666,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                     />
                     <div className="text-[11px] text-gray-500 truncate">
                       <span className="font-semibold text-gray-700 block">প্রিভিউ ছবি</span>
-                      <span>স্টোরের ক্যাটাগরি মেনু ও গ্রিডে প্রদর্শিত হবে</span>
+                      <span>ব্যাকএন্ড কালেকশন ও স্টোর ক্যাটাগরিতে সেভ হবে</span>
                     </div>
                   </div>
                 )}
@@ -5049,11 +5682,11 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                 </button>
                 <button
                   type="submit"
-                  disabled={!newCategoryName.trim()}
+                  disabled={!newCategoryName.trim() || isCreatingCollection}
                   className="px-5 py-2 text-xs font-bold text-white bg-[#008060] hover:bg-[#006e52] disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>তৈরি ও প্রোডাক্টে যুক্ত করুন</span>
+                  <span>{isCreatingCollection ? 'তৈরি হচ্ছে...' : 'তৈরি ও প্রোডাক্টে যুক্ত করুন'}</span>
                 </button>
               </div>
             </form>

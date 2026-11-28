@@ -33,7 +33,9 @@ import type {
 import { decryptSecret, encryptSecret, maskSecret } from './crypto.ts';
 import { createDefaultDomainConfig, detectRuntimeHosting } from './domainService.ts';
 import {
+  buildDefaultRobotsTxt,
   createDefaultSeoMarketingState,
+  normalizeCanonicalSiteUrl,
   type SeoMarketingState
 } from './seoMarketingService.ts';
 import type { CmsDatabaseState } from '../src/types/cms.ts';
@@ -72,6 +74,7 @@ export interface StoreCollectionRecord {
   categoryMatch?: string;
   themeTemplate?: string;
   published: boolean;
+  status?: 'active' | 'archived';
   channels: {
     onlineStore: boolean;
     pos: boolean;
@@ -1429,17 +1432,39 @@ export function readDb(): DropshipDatabaseState {
             }))
           : defaultSeo.aeoPages;
 
+        const normalizedPrimarySiteUrl = normalizeCanonicalSiteUrl(
+          replaceComDomain(savedSeo.primarySiteUrl) || defaultSeo.primarySiteUrl
+        );
+        const normalizedTechSiteUrl = normalizeCanonicalSiteUrl(
+          replaceComDomain(savedSeo.technicalSeo?.primarySiteUrl) || defaultSeo.technicalSeo.primarySiteUrl
+        );
+        const rawRobots = replaceComDomain(savedSeo.technicalSeo?.robotsTxt) || '';
+        const normLines = (s: string) =>
+          s
+            .replace(/\r\n/g, '\n')
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .join('\n');
+        const legacyDefaultRobots =
+          'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /checkout\nSitemap: https://banglaxpress.store/sitemap.xml';
+        const upgradedRobotsTxt =
+          !rawRobots.trim() || normLines(rawRobots) === legacyDefaultRobots
+            ? buildDefaultRobotsTxt(normalizedTechSiteUrl)
+            : rawRobots;
+
         return {
           ...defaultSeo,
           ...savedSeo,
-          primarySiteUrl:
-            replaceComDomain(savedSeo.primarySiteUrl) || defaultSeo.primarySiteUrl,
+          primarySiteUrl: normalizedPrimarySiteUrl,
           aeoEntity: {
             ...defaultSeo.aeoEntity,
             ...(savedSeo.aeoEntity || {}),
             organizationUrl:
-              replaceComDomain(savedSeo.aeoEntity?.organizationUrl) ||
-              defaultSeo.aeoEntity.organizationUrl,
+              normalizeCanonicalSiteUrl(
+                replaceComDomain(savedSeo.aeoEntity?.organizationUrl) ||
+                  defaultSeo.aeoEntity.organizationUrl
+              ),
             logoUrl:
               replaceComDomain(savedSeo.aeoEntity?.logoUrl) || defaultSeo.aeoEntity.logoUrl,
             contactEmail:
@@ -1449,12 +1474,8 @@ export function readDb(): DropshipDatabaseState {
           technicalSeo: {
             ...defaultSeo.technicalSeo,
             ...(savedSeo.technicalSeo || {}),
-            primarySiteUrl:
-              replaceComDomain(savedSeo.technicalSeo?.primarySiteUrl) ||
-              defaultSeo.technicalSeo.primarySiteUrl,
-            robotsTxt:
-              replaceComDomain(savedSeo.technicalSeo?.robotsTxt) ||
-              defaultSeo.technicalSeo.robotsTxt,
+            primarySiteUrl: normalizedTechSiteUrl,
+            robotsTxt: upgradedRobotsTxt,
             redirects: Array.isArray(savedSeo.technicalSeo?.redirects)
               ? savedSeo.technicalSeo.redirects
               : defaultSeo.technicalSeo.redirects,
@@ -1629,7 +1650,12 @@ export function readDb(): DropshipDatabaseState {
 
     const needsSeoDomainMigration =
       parsed.seo_marketing?.primarySiteUrl === 'https://banglaxpress.com' ||
-      parsed.seo_marketing?.technicalSeo?.primarySiteUrl === 'https://banglaxpress.com';
+      parsed.seo_marketing?.technicalSeo?.primarySiteUrl === 'https://banglaxpress.com' ||
+      (typeof parsed.seo_marketing?.primarySiteUrl === 'string' &&
+        parsed.seo_marketing.primarySiteUrl.includes('www.banglaxpress.store')) ||
+      (typeof parsed.seo_marketing?.technicalSeo?.robotsTxt === 'string' &&
+        parsed.seo_marketing.technicalSeo.robotsTxt.trim() !==
+          merged.seo_marketing.technicalSeo.robotsTxt.trim());
     const cmsScheduledMutated = runCmsScheduler(merged.cms);
     if (
       ensureAllSuppliersConfigured(merged) ||

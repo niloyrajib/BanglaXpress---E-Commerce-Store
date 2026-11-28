@@ -28,6 +28,7 @@ import {
   syncCmsPagesToSeoMetadata,
   validateNavigationLinks
 } from './cmsService.ts';
+import { invalidateSitemapCache } from './seoMarketingService.ts';
 import {
   CONTACT_RECIPIENT_EMAIL,
   CONTACT_WEBSITE_URL,
@@ -455,6 +456,7 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
       status: 'success',
       details: newPage.titleEn
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
@@ -591,6 +593,7 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
       action: `Updated page "${page.titleEn}" (${page.status})`,
       details: `Slug: ${page.slug} · Revision #${page.versionCounter} stored`
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
@@ -638,6 +641,7 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
       action: `Changed "${page.titleEn}" status: ${prevStatus} → ${nextStatus}`,
       details: `Slug: ${page.slug}`
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
@@ -707,6 +711,7 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
       action: `Duplicated page "${src.titleEn}"`,
       details: `Created draft "${clone.slug}"`
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
@@ -765,6 +770,7 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
       action: `Restored "${page.titleEn}" to Version #${rev.version}`,
       details: `Backup preserved as #${page.versionCounter}`
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
@@ -802,6 +808,7 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
       action: `Permanently deleted page "${removed.titleEn}"`,
       details: `Slug: ${removed.slug}`
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({

@@ -111,16 +111,18 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  // Selected Product IDs in this collection (persisted on CollectionItem.productIds)
+  // Selected Manual Product IDs in this collection (kept separate from automated rules)
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>(() => {
-    if (Array.isArray(initialCollection?.productIds) && initialCollection.productIds.length > 0) {
+    if (Array.isArray(initialCollection?.productIds)) {
       return initialCollection.productIds;
     }
-    if (initialCollection) {
+    if (initialCollection && !initialCollection.conditionField) {
       const titleLower = initialCollection.title.toLowerCase();
       return products
         .filter(
           (p) =>
+            p.collectionId === initialCollection.id ||
+            p.collectionIds?.includes(initialCollection.id) ||
             p.collections?.some((c) => c.toLowerCase() === titleLower) ||
             p.category.toLowerCase() === titleLower
         )
@@ -143,10 +145,17 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
   const [isDraggingImage, setIsDraggingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Channels & Storefront visibility
+  // Channels, Archive Status & Storefront visibility
   const [channelsModalOpen, setChannelsModalOpen] = useState(false);
+  const [collectionStatus, setCollectionStatus] = useState<'active' | 'archived'>(
+    initialCollection?.status === 'archived' ? 'archived' : 'active'
+  );
   const [published, setPublished] = useState<boolean>(
-    initialCollection?.published !== undefined ? initialCollection.published : true
+    initialCollection?.status === 'archived'
+      ? false
+      : initialCollection?.published !== undefined
+      ? initialCollection.published
+      : true
   );
   const [channels, setChannels] = useState(
     initialCollection?.channels || {
@@ -391,6 +400,7 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
         .replace(/^-+|-+$/g, '');
 
       const hasActiveCondition = Boolean(showConditionBuilder && conditionValue.trim());
+      const finalPublished = collectionStatus === 'archived' ? false : published && channels.onlineStore;
       const finalCollection: CollectionItem & {
         conditionField?: string | null;
         conditionOperator?: string | null;
@@ -405,20 +415,24 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
         conditionField: (hasActiveCondition ? conditionField : null) as any,
         conditionOperator: (hasActiveCondition ? conditionOperator : null) as any,
         conditionValue: (hasActiveCondition ? conditionValue.trim() : null) as any,
-        productIds: effectiveProductIds,
+        productIds: selectedProductIds,
         excludedProductIds,
         image: imageUrl.trim() || '/favicon.svg',
         badgeLogoText:
           initialCollection?.badgeLogoText || `BANGLA XPRESS ${trimmedTitle.toUpperCase()}`,
         categoryMatch: trimmedTitle,
         themeTemplate,
-        published: published && channels.onlineStore,
-        channels,
+        published: finalPublished,
+        status: collectionStatus,
+        channels:
+          collectionStatus === 'archived'
+            ? { ...channels, onlineStore: false }
+            : channels,
         createdAt: initialCollection?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
 
-      await onSaveCollection(finalCollection, effectiveProductIds, excludedProductIds);
+      await onSaveCollection(finalCollection, selectedProductIds, excludedProductIds);
     } catch (err: any) {
       const msg = err?.message || 'Failed to save collection. Please try again.';
       setValidationError(msg);
@@ -1184,8 +1198,8 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
             <Plus className="w-5 h-5" />
           </button>
 
-          {/* Storefront Visibility Card */}
-          <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs p-4 space-y-2.5">
+          {/* Storefront Visibility & Archive Status Card */}
+          <div className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold text-[#1a1a1a]">
                 <Eye className="w-3.5 h-3.5 text-gray-600" />
@@ -1194,9 +1208,12 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={published && channels.onlineStore}
+                  checked={collectionStatus !== 'archived' && published && channels.onlineStore}
                   onChange={(e) => {
                     const checked = e.target.checked;
+                    if (checked) {
+                      setCollectionStatus('active');
+                    }
                     setPublished(checked);
                     setChannels((prev) => ({ ...prev, onlineStore: checked }));
                   }}
@@ -1206,10 +1223,33 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
               </label>
             </div>
             <p className="text-[11px] text-gray-500">
-              {published && channels.onlineStore
-                ? 'Published — visible in storefront category grid, navigation, and collection pages.'
-                : 'Hidden — unpublished from storefront while keeping all product records intact.'}
+              {collectionStatus === 'archived'
+                ? 'Archived — hidden from Product Editor dropdowns and storefront while preserving product links.'
+                : published && channels.onlineStore
+                ? 'Published — visible in Product Editor dropdown, storefront category grid, and collection pages.'
+                : 'Hidden — unpublished from storefront & new product dropdowns while keeping product links.'}
             </p>
+            <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-gray-600">Status</span>
+              <select
+                value={collectionStatus}
+                onChange={(e) => {
+                  const next = e.target.value === 'archived' ? 'archived' : 'active';
+                  setCollectionStatus(next);
+                  if (next === 'archived') {
+                    setPublished(false);
+                    setChannels((prev) => ({ ...prev, onlineStore: false }));
+                  } else {
+                    setPublished(true);
+                    setChannels((prev) => ({ ...prev, onlineStore: true }));
+                  }
+                }}
+                className="px-2.5 py-1 rounded-lg bg-gray-100 border border-gray-200 text-xs font-semibold text-gray-800 cursor-pointer"
+              >
+                <option value="active">Active</option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
           </div>
 
           {/* Theme Template Card */}

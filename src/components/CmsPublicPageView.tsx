@@ -16,6 +16,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import type { CmsPublicStorefrontPayload } from '../types/cms';
+import { buildCanonicalUrlForPath, upsertRobotsMeta } from '../utils/seoHelper';
 
 export type PublicCmsPageItem = CmsPublicStorefrontPayload['pages'][number];
 
@@ -80,8 +81,15 @@ export const CmsPublicPageView: React.FC<CmsPublicPageViewProps> = ({
 
   // Sync dynamic page SEO metadata to <head>
   useEffect(() => {
-    if (!page) return;
     const prevTitle = document.title;
+    if (!page) {
+      document.title =
+        lang === 'bn' ? 'পৃষ্ঠাটি পাওয়া যায়নি | BanglaXpress' : 'Page Unavailable | BanglaXpress';
+      upsertRobotsMeta('noindex, nofollow');
+      return () => {
+        document.title = prevTitle;
+      };
+    }
     const titleToUse =
       lang === 'bn'
         ? page.seo.seoTitleBn || page.titleBn || page.seo.seoTitleEn || page.titleEn
@@ -104,6 +112,10 @@ export const CmsPublicPageView: React.FC<CmsPublicPageViewProps> = ({
       el.setAttribute('content', content);
     };
 
+    const canonicalHref = page.seo.canonicalUrl
+      ? page.seo.canonicalUrl.replace(/^https?:\/\/www\.banglaxpress\.store/i, 'https://banglaxpress.store')
+      : buildCanonicalUrlForPath(page.slug);
+
     setMeta('meta[name="description"]', 'name', 'description', descToUse);
     setMeta(
       'meta[name="robots"]',
@@ -118,19 +130,18 @@ export const CmsPublicPageView: React.FC<CmsPublicPageViewProps> = ({
       'og:description',
       page.seo.ogDescription || descToUse
     );
+    setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalHref);
     if (page.seo.ogImage) {
       setMeta('meta[property="og:image"]', 'property', 'og:image', page.seo.ogImage);
     }
 
-    if (page.seo.canonicalUrl) {
-      let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-      if (!canonical) {
-        canonical = document.createElement('link');
-        canonical.rel = 'canonical';
-        document.head.appendChild(canonical);
-      }
-      canonical.href = page.seo.canonicalUrl;
+    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
     }
+    canonical.href = canonicalHref;
 
     return () => {
       document.title = prevTitle;

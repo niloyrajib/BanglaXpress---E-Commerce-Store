@@ -16,12 +16,14 @@ import { appendAuditLog, readDb, writeDb } from './db.ts';
 import {
   appendSeoSyncLog,
   buildSeoMarketingBootstrap,
+  buildSitemapBundle,
   buildUnifiedPagesList,
   clearProviderCache,
   fetchRealGa4Report,
   fetchRealGscReport,
   fetchRealMetaAdsReport,
-  generateDynamicSitemapXml,
+  invalidateSitemapCache,
+  normalizeCanonicalSiteUrl,
   processMetaCapiEvent,
   runAiPerformanceRecommendations,
   runAiSeoWriter,
@@ -105,18 +107,109 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     return next();
   });
 
-  // 2. Public Dynamic XML Sitemap (/sitemap.xml)
+  // 2. Public Dynamic XML Sitemap (/sitemap.xml + child sub-sitemaps)
+  const serveSitemapXml = (res: Response, xml: string | undefined) => {
+    if (!xml) {
+      return res.status(404).type('text/plain').send('Requested sitemap file not found.');
+    }
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.send(xml);
+  };
+
   app.get('/sitemap.xml', (_req, res) => {
     const db = readDb();
     const seoState = db.seo_marketing;
     if (!seoState.technicalSeo.sitemapEnabled) {
       return res.status(404).type('text/plain').send('Sitemap is currently disabled in Technical SEO settings.');
     }
-    const pages = buildUnifiedPagesList(seoState, db.custom_products || [], db.collections || []);
-    const xml = generateDynamicSitemapXml(seoState, pages);
-    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    return res.send(xml);
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    seoState.technicalSeo.sitemapLastStatus = bundle.status;
+    return serveSitemapXml(res, bundle.mainXml);
+  });
+
+  app.get('/sitemap-pages.xml', (_req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type('text/plain').send('Sitemap is currently disabled.');
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.pagesXml);
+  });
+
+  app.get('/sitemap-collections.xml', (_req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type('text/plain').send('Sitemap is currently disabled.');
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.collectionsXml);
+  });
+
+  app.get('/sitemap-blogs.xml', (_req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type('text/plain').send('Sitemap is currently disabled.');
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.blogsXml);
+  });
+
+  app.get('/sitemap-products.xml', (_req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type('text/plain').send('Sitemap is currently disabled.');
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.productsSitemaps[0]);
+  });
+
+  app.get('/sitemap-products-:page.xml', (req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type('text/plain').send('Sitemap is currently disabled.');
+    }
+    const pageNum = Number(req.params.page);
+    if (!Number.isInteger(pageNum) || pageNum < 1) {
+      return res.status(404).type('text/plain').send('Invalid sitemap page.');
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.productsSitemaps[pageNum - 1]);
   });
 
   // 3. Public Dynamic Robots.txt (/robots.txt)
@@ -328,7 +421,8 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     const payload = buildSeoMarketingBootstrap(
       db.seo_marketing,
       db.custom_products || [],
-      db.collections || []
+      db.collections || [],
+      db.cms?.pages || []
     );
     return res.json({ ok: true, data: payload });
   });
@@ -338,7 +432,12 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     const { actor } = getRequestActor(req);
     const db = readDb();
     const seoState = db.seo_marketing;
-    const pages = buildUnifiedPagesList(seoState, db.custom_products || [], db.collections || []);
+    const pages = buildUnifiedPagesList(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
     const seoAudit = runRealSiteSeoAudit(pages, seoState.technicalSeo);
     const aeoAudit = runRealAeoAudit(pages, seoState.aeoEntity, seoState.aeoPages);
     seoState.lastSyncedAt = new Date().toISOString();
@@ -356,7 +455,55 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       ok: true,
       seoAudit,
       aeoAudit,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
+    });
+  });
+
+  // B2. Regenerate & Cache-Bust Dynamic XML Sitemap Bundle
+  app.post('/api/admin/seo-marketing/sitemap/regenerate', (req, res) => {
+    const { actor, role } = getRequestActor(req);
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    invalidateSitemapCache();
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || [],
+      true
+    );
+    seoState.technicalSeo.sitemapLastStatus = bundle.status;
+    appendSeoSyncLog(seoState, {
+      provider: 'technical_seo',
+      action: `Regenerated XML sitemap (${bundle.status.totalUrls} indexable URLs)`,
+      status: 'success',
+      details: `Products: ${bundle.status.counts.products} · Collections: ${bundle.status.counts.collections} · Pages: ${bundle.status.counts.pages} · Blogs: ${bundle.status.counts.blogs}`,
+      actor
+    });
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Regenerated dynamic XML sitemap (${bundle.status.totalUrls} URLs)`,
+      category: 'publish',
+      status: 'success',
+      details: bundle.status.isSitemapIndex ? 'Served as sitemap index' : 'Served as urlset'
+    });
+    writeDb(db);
+
+    return res.json({
+      ok: true,
+      sitemapStatus: bundle.status,
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
 
@@ -445,12 +592,18 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       status: 'success',
       details: record.seoTitle
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
       ok: true,
       record,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
 
@@ -470,7 +623,9 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
 
     const db = readDb();
     const seoState = db.seo_marketing;
-    const site = (seoState.technicalSeo.primarySiteUrl || seoState.primarySiteUrl).replace(/\/+$/, '');
+    const site = normalizeCanonicalSiteUrl(
+      seoState.technicalSeo.primarySiteUrl || seoState.primarySiteUrl
+    );
     const now = new Date().toISOString();
 
     const newRec: SeoPageMetadataRecord = {
@@ -500,12 +655,18 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       newRec,
       ...seoState.pagesMetadata.filter((p) => p.pageKey !== pageKey)
     ];
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
       ok: true,
       record: newRec,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
 
@@ -514,7 +675,12 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     const { actor } = getRequestActor(req);
     const db = readDb();
     const seoState = db.seo_marketing;
-    const allPages = buildUnifiedPagesList(seoState, db.custom_products || [], db.collections || []);
+    const allPages = buildUnifiedPagesList(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
 
     try {
       const body = req.body || {};
@@ -577,11 +743,17 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       details: `Entity: ${seoState.aeoEntity.organizationName}`,
       actor
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
 
@@ -632,12 +804,18 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       details: `Schemas: ${rec.schemaTypes.join(', ')}`,
       actor
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
       ok: true,
       record: rec,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
 
@@ -683,10 +861,11 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       seoState.technicalBackups = seoState.technicalBackups.slice(0, 25);
     }
 
-    const nextSiteUrl =
+    const nextSiteUrl = normalizeCanonicalSiteUrl(
       typeof body.primarySiteUrl === 'string' && body.primarySiteUrl.trim()
-        ? body.primarySiteUrl.trim().replace(/\/+$/, '')
-        : prev.primarySiteUrl;
+        ? body.primarySiteUrl.trim()
+        : prev.primarySiteUrl
+    );
 
     seoState.primarySiteUrl = nextSiteUrl;
     seoState.technicalSeo = {
@@ -712,6 +891,17 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
           ? body.sitemapIncludeStaticPages
           : prev.sitemapIncludeStaticPages,
       sitemapChangeFreq: body.sitemapChangeFreq || prev.sitemapChangeFreq,
+      sitemapUseIndex:
+        typeof body.sitemapUseIndex === 'boolean'
+          ? body.sitemapUseIndex
+          : prev.sitemapUseIndex,
+      sitemapMaxUrlsPerFile:
+        typeof body.sitemapMaxUrlsPerFile === 'number' &&
+        Number.isFinite(body.sitemapMaxUrlsPerFile) &&
+        body.sitemapMaxUrlsPerFile >= 10 &&
+        body.sitemapMaxUrlsPerFile <= 50000
+          ? Math.floor(body.sitemapMaxUrlsPerFile)
+          : prev.sitemapMaxUrlsPerFile,
       enforceTrailingSlash:
         typeof body.enforceTrailingSlash === 'boolean'
           ? body.enforceTrailingSlash
@@ -729,6 +919,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       updatedBy: actor
     };
 
+    invalidateSitemapCache();
     appendSeoSyncLog(seoState, {
       provider: 'technical_seo',
       action: 'Published Technical SEO configuration (with automatic rollback snapshot)',
@@ -749,7 +940,12 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     return res.json({
       ok: true,
       warnings: robotsSafety.warnings,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
 
@@ -771,6 +967,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       updatedAt: now,
       updatedBy: `${actor} (Rollback)`
     };
+    invalidateSitemapCache();
     appendSeoSyncLog(seoState, {
       provider: 'technical_seo',
       action: `Rolled back Technical SEO to snapshot ${backup.id}`,
@@ -781,7 +978,12 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
 
@@ -796,7 +998,8 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       data: buildSeoMarketingBootstrap(
         db.seo_marketing,
         db.custom_products || [],
-        db.collections || []
+        db.collections || [],
+        db.cms?.pages || []
       )
     });
   });
@@ -825,7 +1028,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
         ok: true,
         cached: true,
         report: existing,
-        data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+        data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
       });
     }
 
@@ -862,7 +1065,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       ok: !report.error,
       cached: false,
       report: seoState.latestPageSpeed,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -908,7 +1111,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     return res.json({
       ok: !report.error,
       report: seoState.latestPageSpeed,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -951,7 +1154,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
 
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -979,7 +1182,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -1118,7 +1321,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
 
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -1158,7 +1361,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -1245,7 +1448,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     return res.json({
       ok: testOk,
       message,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -1357,7 +1560,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
 
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -1399,7 +1602,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     return res.json({
       ok: log.serverStatus === 'sent',
       eventLog: log,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -1449,7 +1652,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       return res.json({
         ok: true,
         recommendations,
-        data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+        data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
       });
     } catch (err: any) {
       return res.status(502).json({
@@ -1487,7 +1690,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -1515,7 +1718,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
 
@@ -1526,7 +1729,8 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     const bootstrap = buildSeoMarketingBootstrap(
       db.seo_marketing,
       db.custom_products || [],
-      db.collections || []
+      db.collections || [],
+      db.cms?.pages || []
     );
 
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;

@@ -117,6 +117,7 @@ export interface CollectionItem {
   categoryMatch?: string;
   themeTemplate?: string;
   published?: boolean;
+  status?: 'active' | 'archived';
   channels?: {
     onlineStore: boolean;
     pos: boolean;

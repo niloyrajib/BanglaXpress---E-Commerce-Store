@@ -9,13 +9,15 @@ export const BASE_STORE_URL = `https://${DEFAULT_PRIMARY_DOMAIN}`;
 const DOMAIN_STORAGE_KEY = 'bx_primary_domain';
 
 function sanitizeDomainHost(domain: string): string {
-  return String(domain || '')
+  const cleaned = String(domain || '')
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, '')
     .replace(/\/.*$/, '')
     .replace(/:\d+$/, '')
     .replace(/\.+$/, '');
+  if (cleaned === 'www.banglaxpress.store') return 'banglaxpress.store';
+  return cleaned;
 }
 
 export const getConfiguredPrimaryDomain = (): string => {
@@ -66,7 +68,7 @@ export const hydrateDomainConfigFromServer = async (): Promise<string> => {
  * so generated product links, SEO canonicals, and invoices consistently reflect the primary store domain.
  */
 export const getStoreBaseUrl = (): string => {
-  const configuredDomain = getConfiguredPrimaryDomain();
+  const configuredDomain = getConfiguredPrimaryDomain().replace(/^www\./, '');
   if (typeof window !== 'undefined' && window.location?.origin) {
     const origin = window.location.origin.replace(/\/+$/, '');
     const host = window.location.hostname.toLowerCase();
@@ -74,12 +76,16 @@ export const getStoreBaseUrl = (): string => {
       !host ||
       host === 'localhost' ||
       host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
       host.endsWith('.run.app');
+    if (host === `www.${configuredDomain}`) {
+      return `https://${configuredDomain}`;
+    }
     if (!isPreviewOrLocal && origin) {
       return origin;
     }
   }
-  return `https://${configuredDomain}`;
+  return `https://${configuredDomain || DEFAULT_PRIMARY_DOMAIN}`;
 };
 
 /**

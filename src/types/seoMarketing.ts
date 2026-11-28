@@ -57,6 +57,7 @@ export interface SeoPageMetadataRecord {
   h1Heading?: string;
   bodyContent?: string;
   imageAlts?: Array<{ url: string; alt: string }>;
+  sitemapLastMod?: string;
   updatedAt: string;
   updatedBy: string;
 }
@@ -202,6 +203,37 @@ export interface NotFoundLogRecord {
   resolvedRedirectTo?: string;
 }
 
+export interface SitemapStatusReport {
+  lastGeneratedAt: string;
+  totalUrls: number;
+  isSitemapIndex: boolean;
+  maxUrlsPerFile: number;
+  counts: {
+    homepage: number;
+    allProducts: number;
+    products: number;
+    collections: number;
+    pages: number;
+    blogs: number;
+  };
+  excludedCounts: {
+    draftOrUnapprovedProducts: number;
+    unpublishedCollections: number;
+    nonPublicCmsPages: number;
+    noindexPages: number;
+    redirectedPaths: number;
+    duplicatesRemoved: number;
+  };
+  subSitemaps: Array<{
+    path: string;
+    url: string;
+    count: number;
+    type: 'products' | 'collections' | 'pages' | 'blogs';
+  }>;
+  warnings: string[];
+  lastError: string | null;
+}
+
 export interface TechnicalSeoConfig {
   primarySiteUrl: string; // e.g. https://banglaxpress.store
   robotsTxt: string;
@@ -211,6 +243,9 @@ export interface TechnicalSeoConfig {
   sitemapIncludeCollections: boolean;
   sitemapIncludeStaticPages: boolean;
   sitemapChangeFreq: 'daily' | 'weekly' | 'monthly';
+  sitemapUseIndex?: boolean;
+  sitemapMaxUrlsPerFile?: number;
+  sitemapLastStatus?: SitemapStatusReport;
   enforceTrailingSlash: boolean;
   enforceLowercaseUrls: boolean;
   defaultCanonicalEnforced: boolean;
@@ -634,6 +669,7 @@ export interface SeoMarketingBootstrapPayload {
   aeoAudit: AeoAuditSummary;
   technicalSeo: TechnicalSeoConfig;
   technicalBackups: TechnicalSeoBackupSnapshot[];
+  sitemapStatus?: SitemapStatusReport;
   speedConfig: SpeedOptimizationConfig;
   speedBackups: SpeedBackupSnapshot[];
   latestPageSpeed: PageSpeedAnalysisResult | null;

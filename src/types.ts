@@ -81,6 +81,10 @@ export interface Product {
   dropshipApprovalStatus?: 'draft' | 'pending_approval' | 'published';
   dropshipImportedRecordId?: string;
   collections?: string[];
+  collectionId?: string;
+  collectionIds?: string[];
+  taxonomyCategory?: string;
+  needsCollectionReview?: boolean;
   themeTemplate?: string;
   costPerItem?: number;
   chargeTax?: boolean;
@@ -129,6 +133,8 @@ export interface Product {
     url?: string;
   };
   faqs?: Array<{ id: string; question: string; answer: string }>;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface CartItem {
@@ -289,6 +295,8 @@ export interface Category {
   link?: string;
   description?: string;
   published?: boolean;
+  status?: 'active' | 'archived';
+  collectionId?: string;
   conditionField?: string;
   conditionOperator?: string;
   conditionValue?: string;

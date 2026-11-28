@@ -53,6 +53,10 @@ import { registerSeoMarketingRoutes } from './server/seoMarketingRoutes.ts';
 import { registerCmsRoutes } from './server/cmsRoutes.ts';
 import { registerCustomerRoutes } from './server/customerRoutes.ts';
 import { startContactEmailQueueLoop } from './server/contactEmailService.ts';
+import {
+  invalidateSitemapCache,
+  normalizeCanonicalSiteUrl
+} from './server/seoMarketingService.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 
@@ -83,7 +87,7 @@ async function startServer() {
   // Loop-safe HTTPS Enforcement & Secondary Domain Redirect Middleware
   // Skips /api/*, local development, and managed preview hosts (*.run.app) so admin & preview never break.
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/') || req.method !== 'GET') return next();
+    if (req.path.startsWith('/api/') || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
     const rawHost = String(req.headers.host || '').split(':')[0].toLowerCase();
     if (
       !rawHost ||
@@ -106,6 +110,15 @@ async function startServer() {
       .split(',')[0]
       .trim()
       .toLowerCase();
+
+    // 0. Canonical non-www enforcement (301 permanent redirect: www.<primary> -> https://<primary>)
+    if (
+      primaryNorm &&
+      !primaryNorm.startsWith('www.') &&
+      rawHost === `www.${primaryNorm}`
+    ) {
+      return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+    }
 
     // 1. Secondary domain -> Primary domain redirect (strictly prevents self-redirect & loops)
     const matchedSecondary = cfg.domains.find(
@@ -134,7 +147,7 @@ async function startServer() {
       cleanHost === primaryNorm &&
       primaryRec?.ssl?.httpsEnabled
     ) {
-      return res.redirect(301, `https://${rawHost}${req.originalUrl}`);
+      return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
     }
 
     return next();
@@ -1165,6 +1178,7 @@ async function startServer() {
     });
 
     recomputeConnectionCounters(db);
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({ importedProduct: updated, bootstrap: buildBootstrapPayload(db, role) });
   });
@@ -1189,6 +1203,7 @@ async function startServer() {
       details: found.title
     });
     recomputeConnectionCounters(db);
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({ bootstrap: buildBootstrapPayload(db, role) });
   });
@@ -1805,16 +1820,165 @@ async function startServer() {
   // ============================================================================
   // 15. STORE COLLECTIONS API (Full CRUD + Validation + Slug Generation + Persistence)
   // ============================================================================
-  app.get('/api/collections', (_req, res) => {
+  const normalizeCollectionTitleKey = (value: string): string =>
+    value.trim().replace(/\s+/g, ' ').toLowerCase();
+
+  const slugifySegment = (value: string): string =>
+    value
+      .toLowerCase()
+      .trim()
+      .replace(/&/g, ' and ')
+      .replace(/[^a-z0-9\s-]/g, '')
+      .replace(/[\s_-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+  const isCollectionActiveForAssignment = (col: StoreCollectionRecord): boolean =>
+    col.published !== false && col.status !== 'archived';
+
+  const syncProductCollectionAssignments = (
+    db: ReturnType<typeof readDb>,
+    product: Product
+  ): Product => {
+    const collections = Array.isArray(db.collections) ? db.collections : [];
+    const colById = new Map(collections.map((c) => [c.id, c]));
+    const colByTitle = new Map(
+      collections.map((c) => [normalizeCollectionTitleKey(c.title), c])
+    );
+
+    const nextProduct: Product = { ...product };
+    let needsReview = Boolean(nextProduct.needsCollectionReview);
+
+    // Preserve technical taxonomy classification before resolving collection display name
+    if (!nextProduct.taxonomyCategory && nextProduct.category) {
+      const catIsCollection = colByTitle.has(normalizeCollectionTitleKey(nextProduct.category));
+      if (!catIsCollection) {
+        nextProduct.taxonomyCategory = nextProduct.category;
+      }
+    }
+
+    // Resolve Primary Collection ID if supplied
+    let primaryCol: StoreCollectionRecord | undefined;
+    if (typeof nextProduct.collectionId === 'string' && nextProduct.collectionId.trim()) {
+      const cid = nextProduct.collectionId.trim();
+      primaryCol = colById.get(cid);
+      if (primaryCol) {
+        nextProduct.collectionId = primaryCol.id;
+        nextProduct.category = primaryCol.title;
+        if (!isCollectionActiveForAssignment(primaryCol)) {
+          needsReview = true;
+        } else {
+          needsReview = false;
+        }
+      } else {
+        // Referenced collection ID no longer exists — preserve record & flag for admin review
+        nextProduct.collectionId = undefined;
+        needsReview = true;
+      }
+    } else if (nextProduct.category) {
+      const matchedByTitle = colByTitle.get(normalizeCollectionTitleKey(nextProduct.category));
+      if (matchedByTitle) {
+        primaryCol = matchedByTitle;
+        nextProduct.collectionId = matchedByTitle.id;
+        nextProduct.category = matchedByTitle.title;
+        needsReview = !isCollectionActiveForAssignment(matchedByTitle);
+      }
+    }
+
+    // Resolve Multi-Collection IDs & deduplicate
+    const resolvedIds = new Set<string>();
+    if (Array.isArray(nextProduct.collectionIds)) {
+      for (const rawId of nextProduct.collectionIds) {
+        const cid = String(rawId || '').trim();
+        if (!cid) continue;
+        if (colById.has(cid)) {
+          resolvedIds.add(cid);
+        } else {
+          needsReview = true;
+        }
+      }
+    }
+    if (primaryCol) {
+      resolvedIds.add(primaryCol.id);
+    }
+
+    const resolvedTitles = new Set<string>();
+    for (const cid of resolvedIds) {
+      const col = colById.get(cid);
+      if (col) resolvedTitles.add(col.title);
+    }
+    if (Array.isArray(nextProduct.collections)) {
+      for (const rawName of nextProduct.collections) {
+        const name = String(rawName || '').trim();
+        if (!name) continue;
+        const matched = colByTitle.get(normalizeCollectionTitleKey(name));
+        if (matched) {
+          resolvedIds.add(matched.id);
+          resolvedTitles.add(matched.title);
+        }
+      }
+    }
+
+    nextProduct.collectionIds = Array.from(resolvedIds);
+    nextProduct.collections = Array.from(resolvedTitles);
+    if (needsReview) {
+      nextProduct.needsCollectionReview = true;
+    } else {
+      delete nextProduct.needsCollectionReview;
+    }
+
+    // Synchronize manual productIds on collections without overwriting automated rules
+    if (nextProduct.id) {
+      for (const col of collections) {
+        const hasAutomatedRule = Boolean(col.conditionField && col.conditionValue?.trim());
+        const isAssigned = resolvedIds.has(col.id);
+        const currentIds = Array.isArray(col.productIds) ? [...col.productIds] : [];
+        const excludedIds = Array.isArray(col.excludedProductIds) ? [...col.excludedProductIds] : [];
+
+        if (isAssigned) {
+          if (excludedIds.includes(nextProduct.id)) {
+            col.excludedProductIds = excludedIds.filter((pid) => pid !== nextProduct.id);
+          }
+          if (!hasAutomatedRule && !currentIds.includes(nextProduct.id)) {
+            col.productIds = [...currentIds, nextProduct.id];
+          } else if (hasAutomatedRule && !currentIds.includes(nextProduct.id)) {
+            // Preserve automated rules while honoring explicit product assignment
+            col.productIds = [...currentIds, nextProduct.id];
+          }
+        } else if (!hasAutomatedRule && currentIds.includes(nextProduct.id)) {
+          col.productIds = currentIds.filter((pid) => pid !== nextProduct.id);
+        }
+        col.productsCount = (col.productIds || []).filter(
+          (pid) => !(col.excludedProductIds || []).includes(pid)
+        ).length;
+      }
+    }
+
+    return nextProduct;
+  };
+
+  app.get('/api/collections', (req, res) => {
     const db = readDb();
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    return res.json({ ok: true, success: true, collections: db.collections });
+    const activeOnly = String(req.query?.activeOnly || '').toLowerCase() === 'true';
+    const list = activeOnly
+      ? db.collections
+          .filter(isCollectionActiveForAssignment)
+          .sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base', numeric: true }))
+      : db.collections;
+    return res.json({ ok: true, success: true, collections: list });
   });
 
   app.post('/api/collections', (req, res) => {
-    const { actor, role } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to create collections.`,
+        code: 'FORBIDDEN'
+      });
+    }
     const body = req.body || {};
-    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const title = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : '';
 
     if (!title) {
       return res.status(400).json({
@@ -1825,6 +1989,15 @@ async function startServer() {
     }
 
     const db = readDb();
+    const titleKey = normalizeCollectionTitleKey(title);
+    if (db.collections.some((c) => normalizeCollectionTitleKey(c.title) === titleKey)) {
+      return res.status(409).json({
+        ok: false,
+        error: `A collection named "${title}" already exists.`,
+        code: 'DUPLICATE_COLLECTION'
+      });
+    }
+
     const existingSlugs = db.collections.map((c) => c.slug).filter(Boolean);
     const slug = body.slug
       ? generateCollectionSlug(String(body.slug), existingSlugs)
@@ -1841,6 +2014,15 @@ async function startServer() {
     const excludedProductIds: string[] = Array.isArray(body.excludedProductIds)
       ? Array.from(new Set<string>(body.excludedProductIds.map((p: unknown) => String(p)).filter(Boolean)))
       : [];
+
+    const nextStatus: 'active' | 'archived' =
+      body.status === 'archived' ? 'archived' : 'active';
+    const nextPublished =
+      nextStatus === 'archived'
+        ? false
+        : body.published !== undefined
+        ? Boolean(body.published)
+        : true;
 
     const now = new Date().toISOString();
     const newCollection: StoreCollectionRecord = {
@@ -1873,21 +2055,38 @@ async function startServer() {
           : `BANGLA XPRESS ${title.toUpperCase()}`,
       categoryMatch: typeof body.categoryMatch === 'string' ? body.categoryMatch : title,
       themeTemplate: typeof body.themeTemplate === 'string' ? body.themeTemplate : 'Default collection',
-      published: body.published !== undefined ? Boolean(body.published) : true,
+      published: nextPublished,
+      status: nextStatus,
       channels:
         body.channels && typeof body.channels === 'object'
           ? {
-              onlineStore: Boolean(body.channels.onlineStore ?? true),
+              onlineStore: Boolean(body.channels.onlineStore ?? nextPublished),
               pos: Boolean(body.channels.pos ?? true),
               facebookInstagram: Boolean(body.channels.facebookInstagram ?? true),
               shopApp: Boolean(body.channels.shopApp ?? true)
             }
-          : { onlineStore: true, pos: true, facebookInstagram: true, shopApp: true },
+          : { onlineStore: nextPublished, pos: true, facebookInstagram: true, shopApp: true },
       createdAt: now,
       updatedAt: now
     };
 
     db.collections.unshift(newCollection);
+
+    // Sync any manually included product IDs onto db.custom_products
+    if (Array.isArray(db.custom_products) && productIds.length > 0) {
+      const includedSet = new Set(productIds.filter((pid) => !excludedProductIds.includes(pid)));
+      db.custom_products = db.custom_products.map((prod) => {
+        if (!includedSet.has(prod.id)) return prod;
+        const nextColIds = Array.from(new Set([...(prod.collectionIds || []), newCollection.id]));
+        const nextColNames = Array.from(new Set([...(prod.collections || []), newCollection.title]));
+        return {
+          ...prod,
+          collectionIds: nextColIds,
+          collections: nextColNames
+        };
+      });
+    }
+
     appendAuditLog(db, {
       actor,
       actorRole: role,
@@ -1896,6 +2095,7 @@ async function startServer() {
       status: 'success',
       details: `Collection ID: ${newCollection.id}`
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.status(201).json({
@@ -1907,7 +2107,14 @@ async function startServer() {
   });
 
   app.put('/api/collections/:id', (req, res) => {
-    const { actor, role } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update collections.`,
+        code: 'FORBIDDEN'
+      });
+    }
     const colId = req.params.id;
     const body = req.body || {};
 
@@ -1923,12 +2130,24 @@ async function startServer() {
 
     const existing = db.collections[idx];
     const nextTitle =
-      typeof body.title === 'string' ? body.title.trim() : existing.title;
+      typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : existing.title;
     if (!nextTitle) {
       return res.status(400).json({
         ok: false,
         error: 'Collection title cannot be empty.',
         code: 'VALIDATION_ERROR'
+      });
+    }
+
+    const nextTitleKey = normalizeCollectionTitleKey(nextTitle);
+    const duplicate = db.collections.find(
+      (c) => c.id !== colId && normalizeCollectionTitleKey(c.title) === nextTitleKey
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        ok: false,
+        error: `Another collection named "${duplicate.title}" already exists.`,
+        code: 'DUPLICATE_COLLECTION'
       });
     }
 
@@ -1947,6 +2166,22 @@ async function startServer() {
     const excludedProductIds: string[] = Array.isArray(body.excludedProductIds)
       ? Array.from(new Set<string>(body.excludedProductIds.map((p: unknown) => String(p)).filter(Boolean)))
       : existing.excludedProductIds || [];
+
+    const nextStatus: 'active' | 'archived' =
+      body.status === 'archived'
+        ? 'archived'
+        : body.status === 'active'
+        ? 'active'
+        : body.published === true
+        ? 'active'
+        : existing.status || 'active';
+
+    const nextPublished =
+      nextStatus === 'archived'
+        ? false
+        : body.published !== undefined
+        ? Boolean(body.published)
+        : existing.published;
 
     const updated: StoreCollectionRecord = {
       ...existing,
@@ -1993,11 +2228,14 @@ async function startServer() {
           ? body.badgeLogoText.trim()
           : `BANGLA XPRESS ${nextTitle.toUpperCase()}`,
       categoryMatch:
-        typeof body.categoryMatch === 'string' ? body.categoryMatch : nextTitle,
+        typeof body.categoryMatch === 'string' &&
+        normalizeCollectionTitleKey(body.categoryMatch) !== normalizeCollectionTitleKey(existing.title)
+          ? body.categoryMatch
+          : nextTitle,
       themeTemplate:
         typeof body.themeTemplate === 'string' ? body.themeTemplate : existing.themeTemplate,
-      published:
-        body.published !== undefined ? Boolean(body.published) : existing.published,
+      published: nextPublished,
+      status: nextStatus,
       channels:
         body.channels && typeof body.channels === 'object'
           ? {
@@ -2013,6 +2251,116 @@ async function startServer() {
     };
 
     db.collections[idx] = updated;
+
+    // Automatically propagate collection rename & membership updates across stored products
+    const oldTitleKey = normalizeCollectionTitleKey(existing.title);
+    const renamed = oldTitleKey !== nextTitleKey;
+    const explicitProductIdsProvided = Array.isArray(body.productIds);
+    const includedSet = new Set(productIds.filter((pid) => !excludedProductIds.includes(pid)));
+    const excludedSet = new Set(excludedProductIds);
+
+    if (Array.isArray(db.custom_products)) {
+      db.custom_products = db.custom_products.map((prod) => {
+        let changed = false;
+        let nextCategory = prod.category;
+        let nextCollectionId = prod.collectionId;
+        let nextCollectionIds = Array.isArray(prod.collectionIds) ? [...prod.collectionIds] : [];
+        let nextCollections = Array.isArray(prod.collections) ? [...prod.collections] : [];
+        let nextUrl = prod.url;
+        let nextReviewFlag = prod.needsCollectionReview;
+
+        const isPrimaryLinked =
+          prod.collectionId === colId ||
+          (!prod.collectionId && normalizeCollectionTitleKey(prod.category || '') === oldTitleKey);
+        const wasInCollectionsById = nextCollectionIds.includes(colId);
+        const wasInCollectionsByName = nextCollections.some(
+          (c) => normalizeCollectionTitleKey(c) === oldTitleKey
+        );
+
+        if (renamed) {
+          if (isPrimaryLinked) {
+            nextCollectionId = colId;
+            nextCategory = nextTitle;
+            const prodSlug = slugifySegment(prod.slug || prod.name || prod.id);
+            const catSlug = nextSlug || slugifySegment(nextTitle);
+            if (prodSlug && catSlug) {
+              const canonicalHost = normalizeDomainName(
+                db.domain_config?.primaryDomain || 'banglaxpress.store'
+              ).replace(/^www\./, '');
+              nextUrl = `https://${canonicalHost}/${catSlug}/${prodSlug}`;
+            }
+            changed = true;
+          }
+          if (wasInCollectionsById || wasInCollectionsByName || isPrimaryLinked) {
+            nextCollectionIds = Array.from(new Set([...nextCollectionIds, colId]));
+            nextCollections = Array.from(
+              new Set(
+                nextCollections.map((c) =>
+                  normalizeCollectionTitleKey(c) === oldTitleKey ? nextTitle : c
+                )
+              )
+            );
+            if (!nextCollections.some((c) => normalizeCollectionTitleKey(c) === nextTitleKey)) {
+              nextCollections.push(nextTitle);
+            }
+            changed = true;
+          }
+        }
+
+        if (explicitProductIdsProvided) {
+          if (includedSet.has(prod.id)) {
+            if (!nextCollectionIds.includes(colId)) {
+              nextCollectionIds.push(colId);
+              changed = true;
+            }
+            if (!nextCollections.some((c) => normalizeCollectionTitleKey(c) === nextTitleKey)) {
+              nextCollections.push(nextTitle);
+              changed = true;
+            }
+          } else if (excludedSet.has(prod.id) || (wasInCollectionsById && !updated.conditionField)) {
+            const filteredIds = nextCollectionIds.filter((cid) => cid !== colId);
+            const filteredNames = nextCollections.filter(
+              (c) =>
+                normalizeCollectionTitleKey(c) !== nextTitleKey &&
+                normalizeCollectionTitleKey(c) !== oldTitleKey
+            );
+            if (
+              filteredIds.length !== nextCollectionIds.length ||
+              filteredNames.length !== nextCollections.length
+            ) {
+              nextCollectionIds = filteredIds;
+              nextCollections = filteredNames;
+              changed = true;
+            }
+          }
+        }
+
+        if (isPrimaryLinked && !isCollectionActiveForAssignment(updated)) {
+          nextReviewFlag = true;
+          changed = true;
+        } else if (isPrimaryLinked && isCollectionActiveForAssignment(updated) && nextReviewFlag) {
+          nextReviewFlag = undefined;
+          changed = true;
+        }
+
+        if (!changed) return prod;
+        const result: Product = {
+          ...prod,
+          category: nextCategory,
+          collectionId: nextCollectionId,
+          collectionIds: nextCollectionIds,
+          collections: nextCollections,
+          url: nextUrl
+        };
+        if (nextReviewFlag) {
+          result.needsCollectionReview = true;
+        } else {
+          delete result.needsCollectionReview;
+        }
+        return result;
+      });
+    }
+
     appendAuditLog(db, {
       actor,
       actorRole: role,
@@ -2021,18 +2369,27 @@ async function startServer() {
       status: 'success',
       details: `Collection ID: ${updated.id}`
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
       ok: true,
       success: true,
       collection: updated,
-      collections: db.collections
+      collections: db.collections,
+      products: Array.isArray(db.custom_products) ? db.custom_products : undefined
     });
   });
 
   app.delete('/api/collections/:id', (req, res) => {
-    const { actor, role } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to delete collections.`,
+        code: 'FORBIDDEN'
+      });
+    }
     const colId = req.params.id;
     const db = readDb();
     const target = db.collections.find((c) => c.id === colId);
@@ -2044,22 +2401,62 @@ async function startServer() {
       });
     }
 
+    const deletedTitleKey = normalizeCollectionTitleKey(target.title);
     db.collections = db.collections.filter((c) => c.id !== colId);
+
+    // Safe deletion: never delete products, images, inventory, or historical orders.
+    // Remove deleted collection ID/membership and flag affected products for admin review.
+    let affectedCount = 0;
+    if (Array.isArray(db.custom_products)) {
+      db.custom_products = db.custom_products.map((prod) => {
+        const hadPrimary =
+          prod.collectionId === colId ||
+          (!prod.collectionId && normalizeCollectionTitleKey(prod.category || '') === deletedTitleKey);
+        const hadInIds = Array.isArray(prod.collectionIds) && prod.collectionIds.includes(colId);
+        const hadInNames =
+          Array.isArray(prod.collections) &&
+          prod.collections.some((c) => normalizeCollectionTitleKey(c) === deletedTitleKey);
+
+        if (!hadPrimary && !hadInIds && !hadInNames) return prod;
+        affectedCount++;
+
+        const nextCollectionIds = (prod.collectionIds || []).filter((cid) => cid !== colId);
+        const nextCollections = (prod.collections || []).filter(
+          (c) => normalizeCollectionTitleKey(c) !== deletedTitleKey
+        );
+
+        const nextProd: Product = {
+          ...prod,
+          collectionIds: nextCollectionIds,
+          collections: nextCollections,
+          needsCollectionReview: true
+        };
+        if (hadPrimary) {
+          // Clear broken primary collectionId while keeping category display intact until reassigned
+          nextProd.collectionId = undefined;
+        }
+        return nextProd;
+      });
+    }
+
     appendAuditLog(db, {
       actor,
       actorRole: role,
-      action: `Deleted collection "${target.title}"`,
+      action: `Deleted collection "${target.title}" (${affectedCount} product${affectedCount === 1 ? '' : 's'} flagged for review)`,
       category: 'import',
       status: 'warning',
       details: `Deleted collection ID: ${colId}`
     });
+    invalidateSitemapCache();
     writeDb(db);
 
     return res.json({
       ok: true,
       success: true,
       deletedId: colId,
-      collections: db.collections
+      affectedProductsCount: affectedCount,
+      collections: db.collections,
+      products: Array.isArray(db.custom_products) ? db.custom_products : undefined
     });
   });
 
@@ -2432,49 +2829,86 @@ async function startServer() {
   });
 
   app.post('/api/products/sync', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update products.`
+      });
+    }
     const incoming = req.body?.products;
     if (!Array.isArray(incoming)) {
       return res.status(400).json({ ok: false, error: 'products array is required.' });
     }
     const db = readDb();
-    db.custom_products = incoming as Product[];
+    const now = new Date().toISOString();
+    const existingById = new Map((db.custom_products || []).map((p) => [p.id, p]));
+    db.custom_products = (incoming as Product[]).map((p) => {
+      const prev = existingById.get(p.id);
+      const synced = syncProductCollectionAssignments(db, p);
+      return {
+        ...synced,
+        createdAt: synced.createdAt || prev?.createdAt || now,
+        updatedAt: now
+      };
+    });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
       count: db.custom_products.length,
-      products: db.custom_products
+      products: db.custom_products,
+      collections: db.collections
     });
   });
 
   app.put('/api/products/:id', (req, res) => {
-    const product = req.body as Product;
-    if (!product || !product.id) {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update products.`
+      });
+    }
+    const incomingProduct = req.body as Product;
+    if (!incomingProduct || !incomingProduct.id) {
       return res.status(400).json({ ok: false, error: 'Valid product payload is required.' });
     }
     const db = readDb();
+    const now = new Date().toISOString();
     const list = Array.isArray(db.custom_products) ? [...db.custom_products] : [];
-    const idx = list.findIndex((p) => p.id === req.params.id || p.id === product.id);
+    const idx = list.findIndex((p) => p.id === req.params.id || p.id === incomingProduct.id);
+    const existingProd = idx >= 0 ? list[idx] : undefined;
+
+    const productToSave: Product = {
+      ...incomingProduct,
+      createdAt: incomingProduct.createdAt || existingProd?.createdAt || now,
+      updatedAt: now
+    };
 
     // Ensure images and mediaItems stay synchronized in exact position order
-    if (Array.isArray(product.mediaItems) && product.mediaItems.length > 0) {
-      const sortedMedia = [...product.mediaItems]
+    if (Array.isArray(productToSave.mediaItems) && productToSave.mediaItems.length > 0) {
+      const sortedMedia = [...productToSave.mediaItems]
         .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
         .map((m, pos) => ({ ...m, position: pos, isCover: pos === 0 }));
-      product.mediaItems = sortedMedia;
-      product.images = sortedMedia.map((m) => m.url);
+      productToSave.mediaItems = sortedMedia;
+      productToSave.images = sortedMedia.map((m) => m.url);
     }
 
+    const syncedProduct = syncProductCollectionAssignments(db, productToSave);
+
     if (idx >= 0) {
-      list[idx] = product;
+      list[idx] = syncedProduct;
     } else {
-      list.unshift(product);
+      list.unshift(syncedProduct);
     }
     db.custom_products = list;
-    if (typeof product.stockCount === 'number' && Number.isFinite(product.stockCount)) {
-      db.product_stock_ledger[product.id] = Math.max(0, Math.floor(product.stockCount));
+    if (typeof syncedProduct.stockCount === 'number' && Number.isFinite(syncedProduct.stockCount)) {
+      db.product_stock_ledger[syncedProduct.id] = Math.max(0, Math.floor(syncedProduct.stockCount));
     }
+    invalidateSitemapCache();
     writeDb(db);
-    return res.json({ ok: true, product });
+    return res.json({ ok: true, product: syncedProduct, collections: db.collections });
   });
 
   app.get('/api/coupons', (_req, res) => {
@@ -2504,6 +2938,7 @@ async function startServer() {
   app.delete('/api/products/reset', (_req, res) => {
     const db = readDb();
     delete db.custom_products;
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({ ok: true });
   });
@@ -2512,6 +2947,7 @@ async function startServer() {
     const db = readDb();
     if (Array.isArray(db.custom_products)) {
       db.custom_products = db.custom_products.filter((p) => p.id !== req.params.id);
+      invalidateSitemapCache();
       writeDb(db);
     }
     return res.json({ ok: true });
@@ -2924,6 +3360,10 @@ async function startServer() {
     cfg.primaryDomain = target.domain;
     cfg.updatedAt = now;
     cfg.updatedBy = actor;
+    const normalizedPrimarySiteUrl = normalizeCanonicalSiteUrl(`https://${target.domain}`);
+    db.seo_marketing.primarySiteUrl = normalizedPrimarySiteUrl;
+    db.seo_marketing.technicalSeo.primarySiteUrl = normalizedPrimarySiteUrl;
+    invalidateSitemapCache();
 
     appendAuditLog(db, {
       actor,

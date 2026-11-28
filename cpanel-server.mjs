@@ -17198,15 +17198,129 @@ async function startServer() {
       return sendError(res, err, 502);
     }
   });
-  app.get("/api/collections", (_req, res) => {
+  const normalizeCollectionTitleKey = (value) => value.trim().replace(/\s+/g, " ").toLowerCase();
+  const slugifySegment = (value) => value.toLowerCase().trim().replace(/&/g, " and ").replace(/[^a-z0-9\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
+  const isCollectionActiveForAssignment = (col) => col.published !== false && col.status !== "archived";
+  const syncProductCollectionAssignments = (db, product) => {
+    const collections = Array.isArray(db.collections) ? db.collections : [];
+    const colById = new Map(collections.map((c) => [c.id, c]));
+    const colByTitle = new Map(
+      collections.map((c) => [normalizeCollectionTitleKey(c.title), c])
+    );
+    const nextProduct = { ...product };
+    let needsReview = Boolean(nextProduct.needsCollectionReview);
+    if (!nextProduct.taxonomyCategory && nextProduct.category) {
+      const catIsCollection = colByTitle.has(normalizeCollectionTitleKey(nextProduct.category));
+      if (!catIsCollection) {
+        nextProduct.taxonomyCategory = nextProduct.category;
+      }
+    }
+    let primaryCol;
+    if (typeof nextProduct.collectionId === "string" && nextProduct.collectionId.trim()) {
+      const cid = nextProduct.collectionId.trim();
+      primaryCol = colById.get(cid);
+      if (primaryCol) {
+        nextProduct.collectionId = primaryCol.id;
+        nextProduct.category = primaryCol.title;
+        if (!isCollectionActiveForAssignment(primaryCol)) {
+          needsReview = true;
+        } else {
+          needsReview = false;
+        }
+      } else {
+        nextProduct.collectionId = void 0;
+        needsReview = true;
+      }
+    } else if (nextProduct.category) {
+      const matchedByTitle = colByTitle.get(normalizeCollectionTitleKey(nextProduct.category));
+      if (matchedByTitle) {
+        primaryCol = matchedByTitle;
+        nextProduct.collectionId = matchedByTitle.id;
+        nextProduct.category = matchedByTitle.title;
+        needsReview = !isCollectionActiveForAssignment(matchedByTitle);
+      }
+    }
+    const resolvedIds = /* @__PURE__ */ new Set();
+    if (Array.isArray(nextProduct.collectionIds)) {
+      for (const rawId of nextProduct.collectionIds) {
+        const cid = String(rawId || "").trim();
+        if (!cid) continue;
+        if (colById.has(cid)) {
+          resolvedIds.add(cid);
+        } else {
+          needsReview = true;
+        }
+      }
+    }
+    if (primaryCol) {
+      resolvedIds.add(primaryCol.id);
+    }
+    const resolvedTitles = /* @__PURE__ */ new Set();
+    for (const cid of resolvedIds) {
+      const col = colById.get(cid);
+      if (col) resolvedTitles.add(col.title);
+    }
+    if (Array.isArray(nextProduct.collections)) {
+      for (const rawName of nextProduct.collections) {
+        const name = String(rawName || "").trim();
+        if (!name) continue;
+        const matched = colByTitle.get(normalizeCollectionTitleKey(name));
+        if (matched) {
+          resolvedIds.add(matched.id);
+          resolvedTitles.add(matched.title);
+        }
+      }
+    }
+    nextProduct.collectionIds = Array.from(resolvedIds);
+    nextProduct.collections = Array.from(resolvedTitles);
+    if (needsReview) {
+      nextProduct.needsCollectionReview = true;
+    } else {
+      delete nextProduct.needsCollectionReview;
+    }
+    if (nextProduct.id) {
+      for (const col of collections) {
+        const hasAutomatedRule = Boolean(col.conditionField && col.conditionValue?.trim());
+        const isAssigned = resolvedIds.has(col.id);
+        const currentIds = Array.isArray(col.productIds) ? [...col.productIds] : [];
+        const excludedIds = Array.isArray(col.excludedProductIds) ? [...col.excludedProductIds] : [];
+        if (isAssigned) {
+          if (excludedIds.includes(nextProduct.id)) {
+            col.excludedProductIds = excludedIds.filter((pid) => pid !== nextProduct.id);
+          }
+          if (!hasAutomatedRule && !currentIds.includes(nextProduct.id)) {
+            col.productIds = [...currentIds, nextProduct.id];
+          } else if (hasAutomatedRule && !currentIds.includes(nextProduct.id)) {
+            col.productIds = [...currentIds, nextProduct.id];
+          }
+        } else if (!hasAutomatedRule && currentIds.includes(nextProduct.id)) {
+          col.productIds = currentIds.filter((pid) => pid !== nextProduct.id);
+        }
+        col.productsCount = (col.productIds || []).filter(
+          (pid) => !(col.excludedProductIds || []).includes(pid)
+        ).length;
+      }
+    }
+    return nextProduct;
+  };
+  app.get("/api/collections", (req, res) => {
     const db = readDb();
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-    return res.json({ ok: true, success: true, collections: db.collections });
+    const activeOnly = String(req.query?.activeOnly || "").toLowerCase() === "true";
+    const list = activeOnly ? db.collections.filter(isCollectionActiveForAssignment).sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base", numeric: true })) : db.collections;
+    return res.json({ ok: true, success: true, collections: list });
   });
   app.post("/api/collections", (req, res) => {
-    const { actor, role } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to create collections.`,
+        code: "FORBIDDEN"
+      });
+    }
     const body = req.body || {};
-    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const title = typeof body.title === "string" ? body.title.trim().replace(/\s+/g, " ") : "";
     if (!title) {
       return res.status(400).json({
         ok: false,
@@ -17215,11 +17329,21 @@ async function startServer() {
       });
     }
     const db = readDb();
+    const titleKey = normalizeCollectionTitleKey(title);
+    if (db.collections.some((c) => normalizeCollectionTitleKey(c.title) === titleKey)) {
+      return res.status(409).json({
+        ok: false,
+        error: `A collection named "${title}" already exists.`,
+        code: "DUPLICATE_COLLECTION"
+      });
+    }
     const existingSlugs = db.collections.map((c) => c.slug).filter(Boolean);
     const slug = body.slug ? generateCollectionSlug(String(body.slug), existingSlugs) : generateCollectionSlug(title, existingSlugs);
     const id = typeof body.id === "string" && body.id.trim() && !db.collections.some((c) => c.id === body.id.trim()) ? body.id.trim() : `col-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
     const productIds = Array.isArray(body.productIds) ? Array.from(new Set(body.productIds.map((p) => String(p)).filter(Boolean))) : [];
     const excludedProductIds = Array.isArray(body.excludedProductIds) ? Array.from(new Set(body.excludedProductIds.map((p) => String(p)).filter(Boolean))) : [];
+    const nextStatus = body.status === "archived" ? "archived" : "active";
+    const nextPublished = nextStatus === "archived" ? false : body.published !== void 0 ? Boolean(body.published) : true;
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const newCollection = {
       id,
@@ -17237,17 +17361,31 @@ async function startServer() {
       badgeLogoText: typeof body.badgeLogoText === "string" && body.badgeLogoText.trim() ? body.badgeLogoText.trim() : `BANGLA XPRESS ${title.toUpperCase()}`,
       categoryMatch: typeof body.categoryMatch === "string" ? body.categoryMatch : title,
       themeTemplate: typeof body.themeTemplate === "string" ? body.themeTemplate : "Default collection",
-      published: body.published !== void 0 ? Boolean(body.published) : true,
+      published: nextPublished,
+      status: nextStatus,
       channels: body.channels && typeof body.channels === "object" ? {
-        onlineStore: Boolean(body.channels.onlineStore ?? true),
+        onlineStore: Boolean(body.channels.onlineStore ?? nextPublished),
         pos: Boolean(body.channels.pos ?? true),
         facebookInstagram: Boolean(body.channels.facebookInstagram ?? true),
         shopApp: Boolean(body.channels.shopApp ?? true)
-      } : { onlineStore: true, pos: true, facebookInstagram: true, shopApp: true },
+      } : { onlineStore: nextPublished, pos: true, facebookInstagram: true, shopApp: true },
       createdAt: now,
       updatedAt: now
     };
     db.collections.unshift(newCollection);
+    if (Array.isArray(db.custom_products) && productIds.length > 0) {
+      const includedSet = new Set(productIds.filter((pid) => !excludedProductIds.includes(pid)));
+      db.custom_products = db.custom_products.map((prod) => {
+        if (!includedSet.has(prod.id)) return prod;
+        const nextColIds = Array.from(/* @__PURE__ */ new Set([...prod.collectionIds || [], newCollection.id]));
+        const nextColNames = Array.from(/* @__PURE__ */ new Set([...prod.collections || [], newCollection.title]));
+        return {
+          ...prod,
+          collectionIds: nextColIds,
+          collections: nextColNames
+        };
+      });
+    }
     appendAuditLog(db, {
       actor,
       actorRole: role,
@@ -17265,7 +17403,14 @@ async function startServer() {
     });
   });
   app.put("/api/collections/:id", (req, res) => {
-    const { actor, role } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update collections.`,
+        code: "FORBIDDEN"
+      });
+    }
     const colId = req.params.id;
     const body = req.body || {};
     const db = readDb();
@@ -17278,7 +17423,7 @@ async function startServer() {
       });
     }
     const existing = db.collections[idx];
-    const nextTitle = typeof body.title === "string" ? body.title.trim() : existing.title;
+    const nextTitle = typeof body.title === "string" ? body.title.trim().replace(/\s+/g, " ") : existing.title;
     if (!nextTitle) {
       return res.status(400).json({
         ok: false,
@@ -17286,10 +17431,23 @@ async function startServer() {
         code: "VALIDATION_ERROR"
       });
     }
+    const nextTitleKey = normalizeCollectionTitleKey(nextTitle);
+    const duplicate = db.collections.find(
+      (c) => c.id !== colId && normalizeCollectionTitleKey(c.title) === nextTitleKey
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        ok: false,
+        error: `Another collection named "${duplicate.title}" already exists.`,
+        code: "DUPLICATE_COLLECTION"
+      });
+    }
     const otherSlugs = db.collections.filter((c) => c.id !== colId).map((c) => c.slug).filter(Boolean);
     const nextSlug = nextTitle.toLowerCase() !== existing.title.toLowerCase() || !existing.slug ? generateCollectionSlug(nextTitle, otherSlugs) : existing.slug;
     const productIds = Array.isArray(body.productIds) ? Array.from(new Set(body.productIds.map((p) => String(p)).filter(Boolean))) : existing.productIds || [];
     const excludedProductIds = Array.isArray(body.excludedProductIds) ? Array.from(new Set(body.excludedProductIds.map((p) => String(p)).filter(Boolean))) : existing.excludedProductIds || [];
+    const nextStatus = body.status === "archived" ? "archived" : body.status === "active" ? "active" : body.published === true ? "active" : existing.status || "active";
+    const nextPublished = nextStatus === "archived" ? false : body.published !== void 0 ? Boolean(body.published) : existing.published;
     const updated = {
       ...existing,
       title: nextTitle,
@@ -17304,9 +17462,10 @@ async function startServer() {
       excludedProductIds,
       image: typeof body.image === "string" && body.image.trim() ? body.image.trim() : existing.image,
       badgeLogoText: typeof body.badgeLogoText === "string" && body.badgeLogoText.trim() ? body.badgeLogoText.trim() : `BANGLA XPRESS ${nextTitle.toUpperCase()}`,
-      categoryMatch: typeof body.categoryMatch === "string" ? body.categoryMatch : nextTitle,
+      categoryMatch: typeof body.categoryMatch === "string" && normalizeCollectionTitleKey(body.categoryMatch) !== normalizeCollectionTitleKey(existing.title) ? body.categoryMatch : nextTitle,
       themeTemplate: typeof body.themeTemplate === "string" ? body.themeTemplate : existing.themeTemplate,
-      published: body.published !== void 0 ? Boolean(body.published) : existing.published,
+      published: nextPublished,
+      status: nextStatus,
       channels: body.channels && typeof body.channels === "object" ? {
         onlineStore: Boolean(body.channels.onlineStore ?? existing.channels.onlineStore),
         pos: Boolean(body.channels.pos ?? existing.channels.pos),
@@ -17318,6 +17477,97 @@ async function startServer() {
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     db.collections[idx] = updated;
+    const oldTitleKey = normalizeCollectionTitleKey(existing.title);
+    const renamed = oldTitleKey !== nextTitleKey;
+    const explicitProductIdsProvided = Array.isArray(body.productIds);
+    const includedSet = new Set(productIds.filter((pid) => !excludedProductIds.includes(pid)));
+    const excludedSet = new Set(excludedProductIds);
+    if (Array.isArray(db.custom_products)) {
+      db.custom_products = db.custom_products.map((prod) => {
+        let changed = false;
+        let nextCategory = prod.category;
+        let nextCollectionId = prod.collectionId;
+        let nextCollectionIds = Array.isArray(prod.collectionIds) ? [...prod.collectionIds] : [];
+        let nextCollections = Array.isArray(prod.collections) ? [...prod.collections] : [];
+        let nextUrl = prod.url;
+        let nextReviewFlag = prod.needsCollectionReview;
+        const isPrimaryLinked = prod.collectionId === colId || !prod.collectionId && normalizeCollectionTitleKey(prod.category || "") === oldTitleKey;
+        const wasInCollectionsById = nextCollectionIds.includes(colId);
+        const wasInCollectionsByName = nextCollections.some(
+          (c) => normalizeCollectionTitleKey(c) === oldTitleKey
+        );
+        if (renamed) {
+          if (isPrimaryLinked) {
+            nextCollectionId = colId;
+            nextCategory = nextTitle;
+            const prodSlug = slugifySegment(prod.slug || prod.name || prod.id);
+            const catSlug = nextSlug || slugifySegment(nextTitle);
+            if (prodSlug && catSlug) {
+              nextUrl = `https://www.banglaxpress.store/${catSlug}/${prodSlug}`;
+            }
+            changed = true;
+          }
+          if (wasInCollectionsById || wasInCollectionsByName || isPrimaryLinked) {
+            nextCollectionIds = Array.from(/* @__PURE__ */ new Set([...nextCollectionIds, colId]));
+            nextCollections = Array.from(
+              new Set(
+                nextCollections.map(
+                  (c) => normalizeCollectionTitleKey(c) === oldTitleKey ? nextTitle : c
+                )
+              )
+            );
+            if (!nextCollections.some((c) => normalizeCollectionTitleKey(c) === nextTitleKey)) {
+              nextCollections.push(nextTitle);
+            }
+            changed = true;
+          }
+        }
+        if (explicitProductIdsProvided) {
+          if (includedSet.has(prod.id)) {
+            if (!nextCollectionIds.includes(colId)) {
+              nextCollectionIds.push(colId);
+              changed = true;
+            }
+            if (!nextCollections.some((c) => normalizeCollectionTitleKey(c) === nextTitleKey)) {
+              nextCollections.push(nextTitle);
+              changed = true;
+            }
+          } else if (excludedSet.has(prod.id) || wasInCollectionsById && !updated.conditionField) {
+            const filteredIds = nextCollectionIds.filter((cid) => cid !== colId);
+            const filteredNames = nextCollections.filter(
+              (c) => normalizeCollectionTitleKey(c) !== nextTitleKey && normalizeCollectionTitleKey(c) !== oldTitleKey
+            );
+            if (filteredIds.length !== nextCollectionIds.length || filteredNames.length !== nextCollections.length) {
+              nextCollectionIds = filteredIds;
+              nextCollections = filteredNames;
+              changed = true;
+            }
+          }
+        }
+        if (isPrimaryLinked && !isCollectionActiveForAssignment(updated)) {
+          nextReviewFlag = true;
+          changed = true;
+        } else if (isPrimaryLinked && isCollectionActiveForAssignment(updated) && nextReviewFlag) {
+          nextReviewFlag = void 0;
+          changed = true;
+        }
+        if (!changed) return prod;
+        const result = {
+          ...prod,
+          category: nextCategory,
+          collectionId: nextCollectionId,
+          collectionIds: nextCollectionIds,
+          collections: nextCollections,
+          url: nextUrl
+        };
+        if (nextReviewFlag) {
+          result.needsCollectionReview = true;
+        } else {
+          delete result.needsCollectionReview;
+        }
+        return result;
+      });
+    }
     appendAuditLog(db, {
       actor,
       actorRole: role,
@@ -17331,11 +17581,19 @@ async function startServer() {
       ok: true,
       success: true,
       collection: updated,
-      collections: db.collections
+      collections: db.collections,
+      products: Array.isArray(db.custom_products) ? db.custom_products : void 0
     });
   });
   app.delete("/api/collections/:id", (req, res) => {
-    const { actor, role } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to delete collections.`,
+        code: "FORBIDDEN"
+      });
+    }
     const colId = req.params.id;
     const db = readDb();
     const target = db.collections.find((c) => c.id === colId);
@@ -17346,11 +17604,36 @@ async function startServer() {
         code: "NOT_FOUND"
       });
     }
+    const deletedTitleKey = normalizeCollectionTitleKey(target.title);
     db.collections = db.collections.filter((c) => c.id !== colId);
+    let affectedCount = 0;
+    if (Array.isArray(db.custom_products)) {
+      db.custom_products = db.custom_products.map((prod) => {
+        const hadPrimary = prod.collectionId === colId || !prod.collectionId && normalizeCollectionTitleKey(prod.category || "") === deletedTitleKey;
+        const hadInIds = Array.isArray(prod.collectionIds) && prod.collectionIds.includes(colId);
+        const hadInNames = Array.isArray(prod.collections) && prod.collections.some((c) => normalizeCollectionTitleKey(c) === deletedTitleKey);
+        if (!hadPrimary && !hadInIds && !hadInNames) return prod;
+        affectedCount++;
+        const nextCollectionIds = (prod.collectionIds || []).filter((cid) => cid !== colId);
+        const nextCollections = (prod.collections || []).filter(
+          (c) => normalizeCollectionTitleKey(c) !== deletedTitleKey
+        );
+        const nextProd = {
+          ...prod,
+          collectionIds: nextCollectionIds,
+          collections: nextCollections,
+          needsCollectionReview: true
+        };
+        if (hadPrimary) {
+          nextProd.collectionId = void 0;
+        }
+        return nextProd;
+      });
+    }
     appendAuditLog(db, {
       actor,
       actorRole: role,
-      action: `Deleted collection "${target.title}"`,
+      action: `Deleted collection "${target.title}" (${affectedCount} product${affectedCount === 1 ? "" : "s"} flagged for review)`,
       category: "import",
       status: "warning",
       details: `Deleted collection ID: ${colId}`
@@ -17360,7 +17643,9 @@ async function startServer() {
       ok: true,
       success: true,
       deletedId: colId,
-      collections: db.collections
+      affectedProductsCount: affectedCount,
+      collections: db.collections,
+      products: Array.isArray(db.custom_products) ? db.custom_products : void 0
     });
   });
   app.get("/api/admin/purchase-orders", (_req, res) => {
@@ -17683,43 +17968,62 @@ async function startServer() {
     });
   });
   app.post("/api/products/sync", (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update products.`
+      });
+    }
     const incoming = req.body?.products;
     if (!Array.isArray(incoming)) {
       return res.status(400).json({ ok: false, error: "products array is required." });
     }
     const db = readDb();
-    db.custom_products = incoming;
+    db.custom_products = incoming.map(
+      (p) => syncProductCollectionAssignments(db, p)
+    );
     writeDb(db);
     return res.json({
       ok: true,
       count: db.custom_products.length,
-      products: db.custom_products
+      products: db.custom_products,
+      collections: db.collections
     });
   });
   app.put("/api/products/:id", (req, res) => {
-    const product = req.body;
-    if (!product || !product.id) {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update products.`
+      });
+    }
+    const incomingProduct = req.body;
+    if (!incomingProduct || !incomingProduct.id) {
       return res.status(400).json({ ok: false, error: "Valid product payload is required." });
     }
     const db = readDb();
     const list = Array.isArray(db.custom_products) ? [...db.custom_products] : [];
-    const idx = list.findIndex((p) => p.id === req.params.id || p.id === product.id);
-    if (Array.isArray(product.mediaItems) && product.mediaItems.length > 0) {
-      const sortedMedia = [...product.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m, pos) => ({ ...m, position: pos, isCover: pos === 0 }));
-      product.mediaItems = sortedMedia;
-      product.images = sortedMedia.map((m) => m.url);
+    const idx = list.findIndex((p) => p.id === req.params.id || p.id === incomingProduct.id);
+    const productToSave = { ...incomingProduct };
+    if (Array.isArray(productToSave.mediaItems) && productToSave.mediaItems.length > 0) {
+      const sortedMedia = [...productToSave.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m, pos) => ({ ...m, position: pos, isCover: pos === 0 }));
+      productToSave.mediaItems = sortedMedia;
+      productToSave.images = sortedMedia.map((m) => m.url);
     }
+    const syncedProduct = syncProductCollectionAssignments(db, productToSave);
     if (idx >= 0) {
-      list[idx] = product;
+      list[idx] = syncedProduct;
     } else {
-      list.unshift(product);
+      list.unshift(syncedProduct);
     }
     db.custom_products = list;
-    if (typeof product.stockCount === "number" && Number.isFinite(product.stockCount)) {
-      db.product_stock_ledger[product.id] = Math.max(0, Math.floor(product.stockCount));
+    if (typeof syncedProduct.stockCount === "number" && Number.isFinite(syncedProduct.stockCount)) {
+      db.product_stock_ledger[syncedProduct.id] = Math.max(0, Math.floor(syncedProduct.stockCount));
     }
     writeDb(db);
-    return res.json({ ok: true, product });
+    return res.json({ ok: true, product: syncedProduct, collections: db.collections });
   });
   app.get("/api/coupons", (_req, res) => {
     const db = readDb();

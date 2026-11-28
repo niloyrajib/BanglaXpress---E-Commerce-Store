@@ -29,7 +29,12 @@ import { PRODUCTS, INITIAL_ORDERS, STORE_SETTINGS, VALID_COUPONS, type Collectio
 import { Product, CartItem, Order, Coupon, OrderStatus, ThemeConfig, DynamicSectionItem, Category } from './types';
 import { DEFAULT_THEME_CONFIG, DEFAULT_DYNAMIC_SECTIONS } from './data/defaultThemeConfig';
 import { DEFAULT_CMS_PUBLIC_FALLBACK } from './data/defaultCmsFallback';
-import { applySEOMetaTags } from './utils/seoHelper';
+import {
+  applyCollectionOrPageSEOMetaTags,
+  applySEOMetaTags,
+  upsertRobotsMeta
+} from './utils/seoHelper';
+import type { SeoPageMetadataRecord } from './types/seoMarketing';
 import { FeatureGridSection } from './components/DynamicSections/FeatureGridSection';
 import { FaqAccordionSection } from './components/DynamicSections/FaqAccordionSection';
 import { VideoBannerSection } from './components/DynamicSections/VideoBannerSection';
@@ -238,6 +243,11 @@ export default function App() {
 
   // Hydrate active primary domain, public SEO/AEO/Meta Pixel config, and CMS Public Payload from backend
   const [publicSeoConfig, setPublicSeoConfig] = useState<PublicSeoPixelConfig | null>(null);
+  const [seoConfigLoaded, setSeoConfigLoaded] = useState(false);
+  const [cmsLoaded, setCmsLoaded] = useState(false);
+  const [productsLoaded, setProductsLoaded] = useState(false);
+  const [collectionsLoaded, setCollectionsLoaded] = useState(false);
+  const logged404PathsRef = React.useRef<Set<string>>(new Set());
   const [cmsPublic, setCmsPublic] = useState<CmsPublicStorefrontPayload | null>(
     DEFAULT_CMS_PUBLIC_FALLBACK
   );
@@ -256,17 +266,20 @@ export default function App() {
           setCmsPublic(payload.data);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setCmsLoaded(true));
   }, []);
 
   React.useEffect(() => {
     hydrateDomainConfigFromServer();
-    hydratePublicSeoAndPixelConfig().then((cfg) => {
-      if (cfg) {
-        setPublicSeoConfig(cfg);
-        trackMetaEcommerceEvent('PageView');
-      }
-    });
+    hydratePublicSeoAndPixelConfig()
+      .then((cfg) => {
+        if (cfg) {
+          setPublicSeoConfig(cfg);
+          trackMetaEcommerceEvent('PageView');
+        }
+      })
+      .finally(() => setSeoConfigLoaded(true));
     fetchCmsPublic();
     window.addEventListener('bx_cms_updated', fetchCmsPublic);
     return () => {
@@ -332,7 +345,8 @@ export default function App() {
           }).catch(() => {});
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setProductsLoaded(true));
     return () => {
       isCancelled = true;
     };
@@ -624,10 +638,12 @@ export default function App() {
     }
   };
 
-  // Modals, Collection Page, CMS Public Page & Product Page state
+  // Modals, Collection Page, CMS Public Page, Static/Blog SEO Page & Product Page state
   const [selectedProductForPage, setSelectedProductForPage] = useState<Product | null>(null);
   const [activeCollectionCategory, setActiveCollectionCategory] = useState<string | null>(null);
   const [activeCmsPageSlug, setActiveCmsPageSlug] = useState<string | null>(null);
+  const [activeStaticSeoPage, setActiveStaticSeoPage] = useState<SeoPageMetadataRecord | null>(null);
+  const [notFoundPath, setNotFoundPath] = useState<string | null>(null);
   const [backendCollections, setBackendCollections] = useState<CollectionItem[]>(() => {
     try {
       const savedCols = localStorage.getItem('bx_collections');
@@ -662,6 +678,8 @@ export default function App() {
         }
       } catch {
         // offline fallback retains last cached backendCollections
+      } finally {
+        if (active) setCollectionsLoaded(true);
       }
     };
 
@@ -669,8 +687,32 @@ export default function App() {
       const customEv = ev as CustomEvent<{ collections?: CollectionItem[] }>;
       if (Array.isArray(customEv?.detail?.collections)) {
         setBackendCollections(customEv.detail.collections);
+        try {
+          localStorage.setItem('bx_collections', JSON.stringify(customEv.detail.collections));
+        } catch {
+          // ignore
+        }
       } else {
         refreshCollectionsFromBackend();
+      }
+    };
+
+    const handleProductsUpdated = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ products?: Product[] }>;
+      if (Array.isArray(customEv?.detail?.products)) {
+        const syncedList = customEv.detail.products;
+        setProducts(syncedList);
+        try {
+          localStorage.setItem('bx_custom_products', JSON.stringify(syncedList));
+        } catch {
+          // ignore
+        }
+        setQuickViewProduct((prev) =>
+          prev ? syncedList.find((p) => p.id === prev.id) || prev : null
+        );
+        setSelectedProductForPage((prev) =>
+          prev ? syncedList.find((p) => p.id === prev.id) || prev : null
+        );
       }
     };
 
@@ -682,12 +724,14 @@ export default function App() {
 
     refreshCollectionsFromBackend();
     window.addEventListener('bx_collections_updated', handleCollectionsUpdated);
+    window.addEventListener('bx_products_updated', handleProductsUpdated);
     window.addEventListener('focus', refreshCollectionsFromBackend);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
       active = false;
       window.removeEventListener('bx_collections_updated', handleCollectionsUpdated);
+      window.removeEventListener('bx_products_updated', handleProductsUpdated);
       window.removeEventListener('focus', refreshCollectionsFromBackend);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
@@ -707,7 +751,7 @@ export default function App() {
   const storeCategories = useMemo(() => {
     const visibleCollections = backendCollections.filter((col) => {
       if (!col || !col.title) return false;
-      const isPublished = col.published !== false;
+      const isPublished = col.published !== false && col.status !== 'archived';
       const isOnlineStoreEnabled = col.channels ? col.channels.onlineStore !== false : true;
       return isPublished && isOnlineStoreEnabled;
     });
@@ -722,6 +766,7 @@ export default function App() {
 
       return {
         id: col.id.startsWith('cat-') ? col.id : `cat-${col.id}`,
+        collectionId: col.id,
         name: col.title,
         banglaName: col.title,
         slug,
@@ -732,6 +777,7 @@ export default function App() {
           : col.image || '/favicon.svg',
         itemCount: matchedProducts.length,
         published: col.published !== false,
+        status: col.status || 'active',
         conditionField: col.conditionField,
         conditionOperator: col.conditionOperator,
         conditionValue: col.conditionValue,
@@ -747,6 +793,8 @@ export default function App() {
     setSelectedProductForPage(null);
     setActiveCollectionCategory(null);
     setActiveCmsPageSlug(null);
+    setActiveStaticSeoPage(null);
+    setNotFoundPath(null);
     setSelectedCategory('all');
     setSearchQuery('');
     setActiveTab('all');
@@ -760,19 +808,46 @@ export default function App() {
     }
   };
 
+  // Canonical All-Products Page Navigation Helper (/all-products)
+  const openAllProductsPage = () => {
+    setSelectedProductForPage(null);
+    setActiveCmsPageSlug(null);
+    setActiveStaticSeoPage(null);
+    setNotFoundPath(null);
+    setSelectedCategory('all');
+    setActiveCollectionCategory('all');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      if (window.location.pathname !== '/all-products' || window.location.hash) {
+        window.history.pushState({ category: 'all' }, '', '/all-products');
+      }
+    } catch {
+      // fallback
+    }
+  };
+
   // Canonical Collection Navigation Helper (Clean Path URL: Domain/<category> without #)
   const openCategoryPage = (categoryName: string) => {
     if (!categoryName || categoryName.toLowerCase().trim() === 'all') {
       goHomePage();
       return;
     }
+    if (categoryName.toLowerCase().trim() === 'all-products') {
+      openAllProductsPage();
+      return;
+    }
     setSelectedProductForPage(null);
     setActiveCmsPageSlug(null);
+    setActiveStaticSeoPage(null);
+    setNotFoundPath(null);
     setSelectedCategory(categoryName);
     setActiveCollectionCategory(categoryName);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
-      const targetPath = getCategoryPath(categoryName);
+      const targetPath =
+        categoryName.toLowerCase().trim() === 'flash deals'
+          ? '/flash-deals'
+          : getCategoryPath(categoryName);
       if (window.location.pathname !== targetPath || window.location.hash) {
         window.history.pushState({ category: categoryName }, '', targetPath);
       }
@@ -785,6 +860,8 @@ export default function App() {
   const openProductPage = (p: Product) => {
     setSelectedProductForPage(p);
     setActiveCmsPageSlug(null);
+    setActiveStaticSeoPage(null);
+    setNotFoundPath(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
       const targetPath = getProductPath(p.category, p.slug || p.name);
@@ -812,7 +889,10 @@ export default function App() {
       return;
     }
     let cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-    // Follow active CMS 301 redirects
+    const [pathOnly] = cleanPath.split(/[?#]/);
+    cleanPath = pathOnly.length > 1 ? pathOnly.replace(/\/+$/, '') : pathOnly;
+
+    // Follow active CMS/Technical SEO 301 redirects
     const redirectMatch = cmsPublic?.redirects?.find(
       (r) => r.fromPath.toLowerCase() === cleanPath.toLowerCase()
     );
@@ -820,15 +900,27 @@ export default function App() {
       cleanPath = redirectMatch.toPath;
     }
 
+    const lowerPath = cleanPath.toLowerCase();
+    if (lowerPath === '/all-products' || lowerPath === '/collections') {
+      openAllProductsPage();
+      return;
+    }
+    if (lowerPath === '/flash-deals') {
+      openCategoryPage('Flash Deals');
+      return;
+    }
+
     // Check if matches published CMS page
     const cmsMatch = cmsPublic?.pages?.find(
       (pg) =>
-        pg.slug.toLowerCase() === cleanPath.toLowerCase() ||
-        (pg.slugBn && pg.slugBn.toLowerCase() === cleanPath.toLowerCase())
+        pg.slug.toLowerCase() === lowerPath ||
+        (pg.slugBn && pg.slugBn.toLowerCase() === lowerPath)
     );
     if (cmsMatch) {
       setSelectedProductForPage(null);
       setActiveCollectionCategory(null);
+      setActiveStaticSeoPage(null);
+      setNotFoundPath(null);
       setActiveCmsPageSlug(cmsMatch.slug);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       try {
@@ -839,19 +931,57 @@ export default function App() {
       return;
     }
 
+    // Check /collections/:slug
+    if (lowerPath.startsWith('/collections/')) {
+      const colSlug = cleanPath.slice('/collections/'.length).replace(/\/+$/, '');
+      const resolvedCol = resolveCategoryBySlug(colSlug, storeCategories, publicProducts);
+      if (resolvedCol) {
+        if (resolvedCol.name === 'all') {
+          openAllProductsPage();
+        } else {
+          openCategoryPage(resolvedCol.name);
+        }
+        return;
+      }
+    }
+
+    // Check blog / landing / static SEO pages (e.g. /blog/..., /delivery-and-returns)
+    const seoStaticMatch = publicSeoConfig?.pagesMetadata?.find(
+      (pm) =>
+        pm.path.toLowerCase() === lowerPath &&
+        (pm.pageType === 'blog' || pm.pageType === 'landing' || pm.pageType === 'static') &&
+        pm.path !== '/'
+    );
+    if (seoStaticMatch) {
+      setSelectedProductForPage(null);
+      setActiveCollectionCategory(null);
+      setActiveCmsPageSlug(null);
+      setNotFoundPath(null);
+      setActiveStaticSeoPage(seoStaticMatch);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      try {
+        window.history.pushState({ seoPath: seoStaticMatch.path }, '', seoStaticMatch.path);
+      } catch {
+        // fallback
+      }
+      return;
+    }
+
     // Check if matches category slug
     const singleSeg = cleanPath.replace(/^\/+|\/+$/g, '');
     if (!singleSeg.includes('/')) {
-      const resolvedCat = resolveCategoryBySlug(singleSeg, storeCategories, products);
+      const resolvedCat = resolveCategoryBySlug(singleSeg, storeCategories, publicProducts);
       if (resolvedCat && resolvedCat.name !== 'all') {
         openCategoryPage(resolvedCat.name);
         return;
       }
     }
 
-    // Otherwise open CMS unavailable / page view cleanly
+    // Otherwise open CMS unavailable / 404 view cleanly
     setSelectedProductForPage(null);
     setActiveCollectionCategory(null);
+    setActiveStaticSeoPage(null);
+    setNotFoundPath(null);
     setActiveCmsPageSlug(cleanPath);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
@@ -866,7 +996,12 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
       if (activeCollectionCategory) {
-        const colPath = getCategoryPath(activeCollectionCategory);
+        const colPath =
+          activeCollectionCategory === 'all'
+            ? '/all-products'
+            : activeCollectionCategory === 'Flash Deals'
+            ? '/flash-deals'
+            : getCategoryPath(activeCollectionCategory);
         if (window.location.pathname !== colPath || window.location.hash) {
           window.history.pushState({ category: activeCollectionCategory }, '', colPath + window.location.search);
         }
@@ -878,13 +1013,36 @@ export default function App() {
     }
   };
 
-  // Deep-linking: Auto-open CMS page, product page (/<category>/<product>) OR collection page (/<category>)
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isWishlistOpen, setIsWishlistOpen] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [resumeCheckoutAfterLogin, setResumeCheckoutAfterLogin] = useState(false);
+  const [directCheckoutProduct, setDirectCheckoutProduct] = useState<{
+    product: Product;
+    quantity: number;
+    color?: string;
+    size?: string;
+  } | null>(null);
+  const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null);
+  const [isTrackingOpen, setIsTrackingOpen] = useState(false);
+  const [isCustomerAccountOpen, setIsCustomerAccountOpen] = useState(false);
+  const [trackingOrderId, setTrackingOrderId] = useState<string>('');
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [compareProducts, setCompareProducts] = useState<Product[]>([]);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [compareToast, setCompareToast] = useState<string | null>(null);
+
+  // Deep-linking: Auto-open CMS page, SEO blog/static page, product page (/<category>/<product>) OR collection page (/<category>)
   React.useEffect(() => {
     const checkDeepLink = () => {
       const hash = window.location.hash;
-      let pathname = window.location.pathname;
+      const rawPathname = window.location.pathname || '/';
+      let pathname =
+        rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname;
 
-      // Apply active CMS 301 redirect if present
+      // Apply active CMS/Technical SEO 301 redirect if present
       if (pathname !== '/' && cmsPublic?.redirects?.length) {
         const hit = cmsPublic.redirects.find(
           (r) => r.fromPath.toLowerCase() === pathname.toLowerCase()
@@ -899,6 +1057,76 @@ export default function App() {
         }
       }
 
+      const lowerPath = pathname.toLowerCase();
+
+      // Private / utility routes (noindex, never appear in XML sitemap)
+      const privateUtilityRoutes = new Set([
+        '/admin',
+        '/login',
+        '/register',
+        '/signin',
+        '/signup',
+        '/account',
+        '/orders',
+        '/cart',
+        '/checkout',
+        '/wishlist',
+        '/compare',
+        '/search'
+      ]);
+      if (privateUtilityRoutes.has(lowerPath)) {
+        setSelectedProductForPage(null);
+        setActiveCollectionCategory(null);
+        setActiveCmsPageSlug(null);
+        setActiveStaticSeoPage(null);
+        setNotFoundPath(null);
+        if (lowerPath === '/admin') {
+          setIsAdminOpen(true);
+        } else if (
+          lowerPath === '/login' ||
+          lowerPath === '/register' ||
+          lowerPath === '/signin' ||
+          lowerPath === '/signup' ||
+          lowerPath === '/account' ||
+          lowerPath === '/orders'
+        ) {
+          setIsCustomerAccountOpen(true);
+        } else if (lowerPath === '/cart') {
+          setIsCartOpen(true);
+        } else if (lowerPath === '/checkout') {
+          setIsCheckoutOpen(true);
+        } else if (lowerPath === '/wishlist') {
+          setIsWishlistOpen(true);
+        } else if (lowerPath === '/compare') {
+          setIsCompareOpen(true);
+        } else if (lowerPath === '/search') {
+          const sp = new URLSearchParams(window.location.search);
+          const q = sp.get('q') || sp.get('search') || '';
+          if (q) setSearchQuery(q);
+        }
+        return;
+      }
+
+      if (lowerPath === '/all-products' || lowerPath === '/collections') {
+        setSelectedProductForPage(null);
+        setActiveCmsPageSlug(null);
+        setActiveStaticSeoPage(null);
+        setNotFoundPath(null);
+        setSelectedCategory('all');
+        setActiveCollectionCategory('all');
+        return;
+      }
+
+      if (lowerPath === '/flash-deals') {
+        setSelectedProductForPage(null);
+        setActiveCmsPageSlug(null);
+        setActiveStaticSeoPage(null);
+        setNotFoundPath(null);
+        setSelectedCategory('Flash Deals');
+        setActiveCollectionCategory('Flash Deals');
+        return;
+      }
+
       // Check published CMS pages first
       const KNOWN_CMS_PATHS = new Set([
         '/about-us',
@@ -911,13 +1139,46 @@ export default function App() {
       ]);
       const matchedCmsPage = cmsPublic?.pages?.find(
         (pg) =>
-          pg.slug.toLowerCase() === pathname.toLowerCase() ||
-          (pg.slugBn && pg.slugBn.toLowerCase() === pathname.toLowerCase())
+          pg.slug.toLowerCase() === lowerPath ||
+          (pg.slugBn && pg.slugBn.toLowerCase() === lowerPath)
       );
-      if (matchedCmsPage || KNOWN_CMS_PATHS.has(pathname.toLowerCase())) {
+      if (matchedCmsPage || KNOWN_CMS_PATHS.has(lowerPath)) {
         setSelectedProductForPage(null);
         setActiveCollectionCategory(null);
+        setActiveStaticSeoPage(null);
+        setNotFoundPath(null);
         setActiveCmsPageSlug(matchedCmsPage ? matchedCmsPage.slug : pathname);
+        return;
+      }
+
+      // Check /collections/:slug
+      if (lowerPath.startsWith('/collections/')) {
+        const colSlug = pathname.slice('/collections/'.length).replace(/\/+$/, '');
+        const resolvedCol = resolveCategoryBySlug(colSlug, storeCategories, publicProducts);
+        if (resolvedCol) {
+          setSelectedProductForPage(null);
+          setActiveCmsPageSlug(null);
+          setActiveStaticSeoPage(null);
+          setNotFoundPath(null);
+          setSelectedCategory(resolvedCol.name);
+          setActiveCollectionCategory(resolvedCol.name);
+          return;
+        }
+      }
+
+      // Check SEO Blog / Static / Landing routes (/blog/..., /delivery-and-returns, etc.)
+      const matchedStaticSeo = publicSeoConfig?.pagesMetadata?.find(
+        (pm) =>
+          pm.path.toLowerCase() === lowerPath &&
+          (pm.pageType === 'blog' || pm.pageType === 'landing' || pm.pageType === 'static') &&
+          pm.path !== '/'
+      );
+      if (matchedStaticSeo) {
+        setSelectedProductForPage(null);
+        setActiveCollectionCategory(null);
+        setActiveCmsPageSlug(null);
+        setNotFoundPath(null);
+        setActiveStaticSeoPage(matchedStaticSeo);
         return;
       }
 
@@ -929,7 +1190,7 @@ export default function App() {
       const parsedProduct = parsedFromPath || parsedFromHash;
 
       if (parsedProduct) {
-        const found = products.find((prod) => {
+        const found = publicProducts.find((prod) => {
           const catMatch =
             getCategorySlug(prod.category) === parsedProduct.categorySlug ||
             parsedProduct.categorySlug === 'products' ||
@@ -944,6 +1205,8 @@ export default function App() {
         });
         if (found) {
           setActiveCmsPageSlug(null);
+          setActiveStaticSeoPage(null);
+          setNotFoundPath(null);
           setSelectedProductForPage(found);
           // Normalize legacy #/category/product URLs into clean path URLs without #
           if (parsedFromHash) {
@@ -967,9 +1230,11 @@ export default function App() {
       const catSlug = catSlugFromPath || catSlugFromHash;
 
       if (catSlug) {
-        const resolved = resolveCategoryBySlug(catSlug, storeCategories, products);
+        const resolved = resolveCategoryBySlug(catSlug, storeCategories, publicProducts);
         if (resolved) {
           setActiveCmsPageSlug(null);
+          setActiveStaticSeoPage(null);
+          setNotFoundPath(null);
           if (resolved.name === 'all') {
             setSelectedProductForPage(null);
             setActiveCollectionCategory(null);
@@ -995,7 +1260,36 @@ export default function App() {
         setSelectedProductForPage(null);
         setActiveCollectionCategory(null);
         setActiveCmsPageSlug(null);
+        setActiveStaticSeoPage(null);
+        setNotFoundPath(null);
         setSelectedCategory('all');
+        return;
+      }
+
+      // Unmatched deep link once catalog/CMS/SEO hydration finishes -> 404 + log
+      if (
+        pathname !== '/' &&
+        cmsLoaded &&
+        seoConfigLoaded &&
+        productsLoaded &&
+        collectionsLoaded &&
+        !lowerPath.startsWith('/cms-media/') &&
+        !lowerPath.startsWith('/assets/') &&
+        !lowerPath.startsWith('/api/')
+      ) {
+        setSelectedProductForPage(null);
+        setActiveCollectionCategory(null);
+        setActiveCmsPageSlug(null);
+        setActiveStaticSeoPage(null);
+        setNotFoundPath(pathname);
+        if (!logged404PathsRef.current.has(pathname)) {
+          logged404PathsRef.current.add(pathname);
+          fetch('/api/seo/log-404', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: pathname, referrer: document.referrer || '' })
+          }).catch(() => {});
+        }
       }
     };
 
@@ -1006,11 +1300,53 @@ export default function App() {
       window.removeEventListener('popstate', checkDeepLink);
       window.removeEventListener('hashchange', checkDeepLink);
     };
-  }, [products, storeCategories, cmsPublic]);
+  }, [
+    publicProducts,
+    storeCategories,
+    cmsPublic,
+    publicSeoConfig,
+    cmsLoaded,
+    seoConfigLoaded,
+    productsLoaded,
+    collectionsLoaded
+  ]);
 
-  // Keep browser document title & AEO structured data synced with active view
+  // Keep browser document title, canonicals, robots & AEO structured data synced with active view
   React.useEffect(() => {
-    if (selectedProductForPage) {
+    const storeTitle = theme.footer?.brandName || 'BanglaXpress';
+    const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const lowerCurrent = currentPath.toLowerCase();
+    const isPrivateView =
+      isAdminOpen ||
+      isCustomerAccountOpen ||
+      isCartOpen ||
+      isWishlistOpen ||
+      isCheckoutOpen ||
+      isCompareOpen ||
+      new Set([
+        '/admin',
+        '/login',
+        '/register',
+        '/signin',
+        '/signup',
+        '/account',
+        '/orders',
+        '/cart',
+        '/checkout',
+        '/wishlist',
+        '/compare',
+        '/search'
+      ]).has(lowerCurrent);
+
+    if (notFoundPath) {
+      applyCollectionOrPageSEOMetaTags({
+        title: `404 Page Not Found | ${storeTitle}`,
+        description: 'The requested page could not be found on BanglaXpress.',
+        path: notFoundPath,
+        robots: 'noindex, nofollow',
+        fallbackStoreName: storeTitle
+      });
+    } else if (selectedProductForPage) {
       trackMetaEcommerceEvent('ViewContent', {
         valueBDT: selectedProductForPage.price,
         currency: 'BDT',
@@ -1018,35 +1354,68 @@ export default function App() {
         contentName: selectedProductForPage.name
       });
     } else if (activeCollectionCategory) {
-      const storeTitle = theme.footer?.brandName || 'BanglaXpress';
-      document.title = `${activeCollectionCategory} | ${storeTitle}`;
-    } else {
-      applySEOMetaTags(theme.seo, theme.footer?.brandName || 'BanglaXpress');
-    }
-    if (publicSeoConfig) {
-      injectAeoStructuredData(
-        publicSeoConfig,
-        typeof window !== 'undefined' ? window.location.pathname : '/'
+      const isAll = activeCollectionCategory === 'all';
+      const isFlash = activeCollectionCategory === 'Flash Deals';
+      const pageMeta = publicSeoConfig?.pagesMetadata?.find(
+        (pm) => pm.path.toLowerCase() === (isFlash ? '/flash-deals' : lowerCurrent)
       );
+      applyCollectionOrPageSEOMetaTags({
+        title:
+          pageMeta?.seoTitle ||
+          (isAll
+            ? `All Products | ${storeTitle}`
+            : `${activeCollectionCategory} | ${storeTitle}`),
+        description:
+          pageMeta?.metaDescription ||
+          (isAll
+            ? `Explore all verified gadgets, electronics, fashion & lifestyle products at ${storeTitle} with Cash on Delivery across Bangladesh.`
+            : `Shop authentic ${activeCollectionCategory} products at best price in Bangladesh with Cash on Delivery from ${storeTitle}.`),
+        path: isAll ? '/all-products' : isFlash ? '/flash-deals' : getCategoryPath(activeCollectionCategory),
+        schemaType: 'CollectionPage',
+        breadcrumbName: isAll ? 'All Products' : activeCollectionCategory,
+        robots: 'index, follow',
+        fallbackStoreName: storeTitle
+      });
+    } else if (activeStaticSeoPage) {
+      applyCollectionOrPageSEOMetaTags({
+        title: activeStaticSeoPage.seoTitle || activeStaticSeoPage.entityName,
+        description:
+          activeStaticSeoPage.metaDescription ||
+          `${activeStaticSeoPage.entityName} on ${storeTitle}.`,
+        path: activeStaticSeoPage.path,
+        schemaType: activeStaticSeoPage.pageType === 'blog' ? 'Article' : 'WebPage',
+        breadcrumbName: activeStaticSeoPage.entityName,
+        robots: `${activeStaticSeoPage.robotsIndex}, ${activeStaticSeoPage.robotsFollow}`,
+        ogImage: activeStaticSeoPage.ogImage || undefined,
+        fallbackStoreName: storeTitle
+      });
+    } else if (!activeCmsPageSlug) {
+      applySEOMetaTags(theme.seo, storeTitle);
     }
-  }, [activeCollectionCategory, selectedProductForPage, theme.seo, theme.footer?.brandName, publicSeoConfig]);
-  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
-  const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isWishlistOpen, setIsWishlistOpen] = useState(false);
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [resumeCheckoutAfterLogin, setResumeCheckoutAfterLogin] = useState(false);
-  const [directCheckoutProduct, setDirectCheckoutProduct] = useState<{
-    product: Product;
-    quantity: number;
-    color?: string;
-    size?: string;
-  } | null>(null);
-  const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null);
-  const [isTrackingOpen, setIsTrackingOpen] = useState(false);
-  const [isCustomerAccountOpen, setIsCustomerAccountOpen] = useState(false);
-  const [trackingOrderId, setTrackingOrderId] = useState<string>('');
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
-  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+
+    if (isPrivateView) {
+      upsertRobotsMeta('noindex, nofollow');
+    }
+
+    if (publicSeoConfig) {
+      injectAeoStructuredData(publicSeoConfig, currentPath);
+    }
+  }, [
+    notFoundPath,
+    activeCollectionCategory,
+    activeStaticSeoPage,
+    activeCmsPageSlug,
+    selectedProductForPage,
+    theme.seo,
+    theme.footer?.brandName,
+    publicSeoConfig,
+    isAdminOpen,
+    isCustomerAccountOpen,
+    isCartOpen,
+    isWishlistOpen,
+    isCheckoutOpen,
+    isCompareOpen
+  ]);
 
   // Hydrate all backend store orders when Shop Admin Panel opens
   React.useEffect(() => {
@@ -1066,9 +1435,6 @@ export default function App() {
       cancelled = true;
     };
   }, [isAdminOpen]);
-  const [compareProducts, setCompareProducts] = useState<Product[]>([]);
-  const [isCompareOpen, setIsCompareOpen] = useState(false);
-  const [compareToast, setCompareToast] = useState<string | null>(null);
 
   // Compare handlers
   const handleToggleCompare = (product: Product) => {
@@ -1405,6 +1771,21 @@ export default function App() {
     setOrders((prev) => prev.map((ord) => (ord.id === updatedOrder.id ? updatedOrder : ord)));
   };
 
+  const syncCollectionsFromApiResponse = (nextCollections?: CollectionItem[]) => {
+    if (!Array.isArray(nextCollections)) return;
+    setBackendCollections(nextCollections);
+    try {
+      localStorage.setItem('bx_collections', JSON.stringify(nextCollections));
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(
+      new CustomEvent('bx_collections_updated', {
+        detail: { collections: nextCollections }
+      })
+    );
+  };
+
   // Admin product operations
   const handleAddNewProduct = (newProd: Product) => {
     setProducts((prev) => {
@@ -1418,7 +1799,20 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ products: updatedList })
-      }).catch(() => {});
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.products)) {
+            setProducts(data.products);
+            try {
+              localStorage.setItem('bx_custom_products', JSON.stringify(data.products));
+            } catch {
+              // ignore
+            }
+          }
+          syncCollectionsFromApiResponse(data?.collections);
+        })
+        .catch(() => {});
       return updatedList;
     });
   };
@@ -1435,7 +1829,28 @@ export default function App() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updated)
-      }).catch(() => {});
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.product) {
+            const syncedProd = data.product as Product;
+            setProducts((curr) => {
+              const next = curr.map((p) => (p.id === syncedProd.id ? syncedProd : p));
+              try {
+                localStorage.setItem('bx_custom_products', JSON.stringify(next));
+              } catch {
+                // ignore
+              }
+              return next;
+            });
+            setQuickViewProduct((curr) => (curr?.id === syncedProd.id ? syncedProd : curr));
+            setSelectedProductForPage((curr) =>
+              curr?.id === syncedProd.id ? syncedProd : curr
+            );
+          }
+          syncCollectionsFromApiResponse(data?.collections);
+        })
+        .catch(() => {});
       return updatedList;
     });
     // If quickView is showing this product, update it too
@@ -1468,6 +1883,27 @@ export default function App() {
   };
 
   const handleBulkImportProducts = (newProds: Product[], replace: boolean) => {
+    const syncList = (targetList: Product[]) => {
+      fetch('/api/products/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ products: targetList })
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.products)) {
+            setProducts(data.products);
+            try {
+              localStorage.setItem('bx_custom_products', JSON.stringify(data.products));
+            } catch {
+              // ignore
+            }
+          }
+          syncCollectionsFromApiResponse(data?.collections);
+        })
+        .catch(() => {});
+    };
+
     if (replace) {
       setProducts(newProds);
       try {
@@ -1475,11 +1911,7 @@ export default function App() {
       } catch (e) {
         console.error(e);
       }
-      fetch('/api/products/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ products: newProds })
-      }).catch(() => {});
+      syncList(newProds);
     } else {
       setProducts((prev) => {
         const combined = [...newProds, ...prev];
@@ -1488,11 +1920,7 @@ export default function App() {
         } catch (e) {
           console.error(e);
         }
-        fetch('/api/products/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ products: combined })
-        }).catch(() => {});
+        syncList(combined);
         return combined;
       });
     }
@@ -1745,8 +2173,17 @@ export default function App() {
         onOpenTracking={() => setIsTrackingOpen(true)}
       />
 
-      {/* Main Content Area - CMS Page OR Product Page OR Category Collection Page OR Home Shopfront */}
-      {activeCmsPageSlug ? (
+      {/* Main Content Area - 404 / CMS Page / SEO Blog & Static Page / Product Page / Collection Page / Home Shopfront */}
+      {notFoundPath ? (
+        <CmsPublicPageView
+          page={null}
+          unavailableSlug={notFoundPath}
+          cmsPublic={cmsPublic}
+          lang={lang}
+          onBackToHome={goHomePage}
+          onNavigatePath={openCmsPath}
+        />
+      ) : activeCmsPageSlug ? (
         <CmsPublicPageView
           page={
             cmsPublic?.pages?.find(
@@ -1756,6 +2193,48 @@ export default function App() {
             ) || null
           }
           unavailableSlug={activeCmsPageSlug}
+          cmsPublic={cmsPublic}
+          lang={lang}
+          onBackToHome={goHomePage}
+          onNavigatePath={openCmsPath}
+        />
+      ) : activeStaticSeoPage ? (
+        <CmsPublicPageView
+          page={{
+            id: activeStaticSeoPage.pageKey,
+            titleEn: activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName,
+            titleBn: activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName,
+            slug: activeStaticSeoPage.path,
+            descriptionEn: activeStaticSeoPage.metaDescription,
+            contentEn:
+              activeStaticSeoPage.bodyContent?.trim() ||
+              `<h2>${activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName}</h2><p>${
+                activeStaticSeoPage.metaDescription ||
+                `Explore ${activeStaticSeoPage.entityName} on BanglaXpress — fast nationwide delivery and authentic products.`
+              }</p><p><a href="/all-products">Browse All Products →</a></p>`,
+            contentBn: activeStaticSeoPage.bodyContent?.trim() || '',
+            featuredImage:
+              activeStaticSeoPage.ogImage || '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+            featuredImageAlt: activeStaticSeoPage.entityName,
+            category: activeStaticSeoPage.pageType === 'blog' ? 'Blog & Buying Guide' : 'Information',
+            templateId: 'custom_landing',
+            seo: {
+              seoTitleEn: activeStaticSeoPage.seoTitle || activeStaticSeoPage.entityName,
+              seoTitleBn: activeStaticSeoPage.seoTitle || activeStaticSeoPage.entityName,
+              metaDescriptionEn: activeStaticSeoPage.metaDescription,
+              metaDescriptionBn: activeStaticSeoPage.metaDescription,
+              focusKeyword: activeStaticSeoPage.focusKeyword,
+              canonicalUrl: activeStaticSeoPage.canonicalUrl,
+              robotsIndex: activeStaticSeoPage.robotsIndex,
+              robotsFollow: activeStaticSeoPage.robotsFollow,
+              ogTitle: activeStaticSeoPage.ogTitle || activeStaticSeoPage.seoTitle,
+              ogDescription:
+                activeStaticSeoPage.ogDescription || activeStaticSeoPage.metaDescription,
+              ogImage: activeStaticSeoPage.ogImage,
+              imageAltText: activeStaticSeoPage.entityName
+            },
+            updatedAt: activeStaticSeoPage.updatedAt || new Date().toISOString()
+          }}
           cmsPublic={cmsPublic}
           lang={lang}
           onBackToHome={goHomePage}

@@ -229,6 +229,47 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     };
   }, []);
 
+  const [adminCollections, setAdminCollections] = useState<{ id: string; title: string; published?: boolean; status?: string }[]>(() => {
+    try {
+      const cached = localStorage.getItem('bx_collections');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    const refreshCols = () => {
+      fetch('/api/collections', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.collections)) {
+            setAdminCollections(data.collections);
+          }
+        })
+        .catch(() => {});
+    };
+    const handleColsUpdate = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ collections?: any[] }>;
+      if (Array.isArray(customEv?.detail?.collections)) {
+        setAdminCollections(customEv.detail.collections);
+      } else {
+        refreshCols();
+      }
+    };
+    if (isOpen && isAuthenticated) {
+      refreshCols();
+    }
+    window.addEventListener('bx_collections_updated', handleColsUpdate);
+    return () => {
+      window.removeEventListener('bx_collections_updated', handleColsUpdate);
+    };
+  }, [isOpen, isAuthenticated]);
+
   const lowStockAlertSummary = getInventoryAlertSummary(
     products,
     lowStockThreshold,
@@ -511,6 +552,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     return matchesSearch && o.status === orderFilterStatus;
   });
 
+  // Dynamic product category filter choices (from backend collections + any unlinked product categories)
+  const productCategoryFilterOptions = React.useMemo(() => {
+    const map = new Map<string, string>();
+    [...adminCollections]
+      .filter((c) => c && c.title && c.published !== false && c.status !== 'archived')
+      .sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base', numeric: true }))
+      .forEach((c) => {
+        map.set(c.title.trim().toLowerCase(), c.title);
+      });
+    products.forEach((p) => {
+      if (p.category && p.category.trim()) {
+        const key = p.category.trim().toLowerCase();
+        if (!map.has(key)) map.set(key, p.category.trim());
+      }
+    });
+    return Array.from(map.values());
+  }, [adminCollections, products]);
+
   // Filtered products
   const filteredProducts = products.filter((p) => {
     const matchesSearch =
@@ -520,7 +579,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       p.brand.toLowerCase().includes(productSearchQuery.toLowerCase());
 
     if (productCategoryFilter === 'all') return matchesSearch;
-    return matchesSearch && p.category === productCategoryFilter;
+    if (productCategoryFilter === '__needs_review__') {
+      return matchesSearch && Boolean(p.needsCollectionReview);
+    }
+    const targetLower = productCategoryFilter.toLowerCase();
+    const matchesCat =
+      (p.category || '').toLowerCase() === targetLower ||
+      Boolean(p.collections?.some((c) => c.toLowerCase() === targetLower));
+    return matchesSearch && matchesCat;
   });
 
   if (!isOpen) return null;
@@ -1372,12 +1438,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             className="px-3 py-2 text-xs border border-gray-300 rounded-lg bg-white outline-none focus:border-gray-900"
                           >
                             <option value="all">All Categories</option>
-                            <option value="Smart Watches">Smart Watches</option>
-                            <option value="Earbuds & Audio">Earbuds & Audio</option>
-                            <option value="Power & Charging">Power & Charging</option>
-                            <option value="Computer & Gaming">Computer & Gaming</option>
-                            <option value="Home & Kitchen">Home & Kitchen</option>
-                            <option value="Men's Caps & Fashion">Men's Caps & Fashion</option>
+                            {products.some((p) => p.needsCollectionReview) && (
+                              <option value="__needs_review__">Needs Category Review</option>
+                            )}
+                            {productCategoryFilterOptions.map((catTitle) => (
+                              <option key={catTitle} value={catTitle}>
+                                {catTitle}
+                              </option>
+                            ))}
                           </select>
                         </div>
 
@@ -1415,19 +1483,29 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center justify-between gap-1">
                                       <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 truncate">
-                                        {p.category}
+                                        {p.category || 'Uncategorized'}
                                       </span>
-                                      <span
-                                        className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold ${
-                                          isOut
-                                            ? 'bg-rose-100 text-rose-800'
-                                            : isLow
-                                            ? 'bg-amber-100 text-amber-800'
-                                            : 'bg-emerald-100 text-emerald-800'
-                                        }`}
-                                      >
-                                        {isOut ? 'Out of stock' : isLow ? 'Low stock' : 'Active'}
-                                      </span>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {p.needsCollectionReview && (
+                                          <span
+                                            className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300"
+                                            title="Assigned collection was deleted, archived, or unlinked"
+                                          >
+                                            Review Category
+                                          </span>
+                                        )}
+                                        <span
+                                          className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold ${
+                                            isOut
+                                              ? 'bg-rose-100 text-rose-800'
+                                              : isLow
+                                              ? 'bg-amber-100 text-amber-800'
+                                              : 'bg-emerald-100 text-emerald-800'
+                                          }`}
+                                        >
+                                          {isOut ? 'Out of stock' : isLow ? 'Low stock' : 'Active'}
+                                        </span>
+                                      </div>
                                     </div>
 
                                     <h4 className="text-xs font-bold text-gray-900 truncate mt-0.5" title={p.name}>

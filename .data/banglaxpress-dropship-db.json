@@ -470,12 +470,12 @@
       "connectionStatus": "connected",
       "authStatus": "oauth_token_active",
       "integrationProviderMode": "official_api",
-      "lastSyncAt": "2026-11-26T08:06:07.002Z",
+      "lastSyncAt": "2026-11-28T08:31:32.514Z",
       "lastTestedAt": "2026-11-14T18:43:10.429Z",
       "lastError": null,
       "syncInterval": "6h",
       "autoSyncEnabled": true,
-      "nextScheduledSyncAt": "2026-11-26T14:06:07.002Z",
+      "nextScheduledSyncAt": "2026-11-28T14:31:32.514Z",
       "importedProductsCount": 0,
       "activeProductsCount": 0,
       "supplierOrdersCount": 0,
@@ -731,6 +731,20 @@
   "supplier_inventory_history": [],
   "supplier_sync_logs": [
     {
+      "id": "sync-1795854692514-944",
+      "supplierId": "1688",
+      "trigger": "scheduled",
+      "status": "success",
+      "productsChecked": 0,
+      "productsUpdated": 0,
+      "unavailableDetected": 0,
+      "errorCount": 0,
+      "durationMs": 7,
+      "message": "No imported products queued for this supplier yet.",
+      "startedAt": "2026-11-28T08:31:32.507Z",
+      "finishedAt": "2026-11-28T08:31:32.514Z"
+    },
+    {
       "id": "sync-1795680367002-983",
       "supplierId": "1688",
       "trigger": "scheduled",
@@ -869,6 +883,27 @@
     }
   ],
   "integration_logs": [
+    {
+      "id": "log-1795856904064-664",
+      "timestamp": "2026-11-28T09:08:24.064Z",
+      "actor": "AdminBX",
+      "actorRole": "super_admin",
+      "action": "Regenerated dynamic XML sitemap (34 URLs)",
+      "category": "publish",
+      "status": "success",
+      "details": "Served as urlset"
+    },
+    {
+      "id": "log-1795854692514-67",
+      "timestamp": "2026-11-28T08:31:32.514Z",
+      "actor": "Sync Scheduler",
+      "actorRole": "inventory_manager",
+      "supplierId": "1688",
+      "action": "Scheduled price & stock sync (success)",
+      "category": "sync",
+      "status": "success",
+      "details": "No imported products queued for this supplier yet."
+    },
     {
       "id": "log-1795680367002-554",
       "timestamp": "2026-11-26T08:06:07.002Z",
@@ -2579,13 +2614,15 @@
     ],
     "technicalSeo": {
       "primarySiteUrl": "https://banglaxpress.store",
-      "robotsTxt": "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /checkout\n\nSitemap: https://banglaxpress.store/sitemap.xml",
+      "robotsTxt": "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /login\nDisallow: /register\nDisallow: /signin\nDisallow: /signup\nDisallow: /account\nDisallow: /orders\nDisallow: /checkout\nDisallow: /cart\nDisallow: /wishlist\nDisallow: /compare\nDisallow: /search\nDisallow: /*?search=\nDisallow: /*?q=\n\nSitemap: https://banglaxpress.store/sitemap.xml",
       "sitemapEnabled": true,
       "sitemapIncludeProducts": true,
       "sitemapIncludeCategories": true,
       "sitemapIncludeCollections": true,
       "sitemapIncludeStaticPages": true,
       "sitemapChangeFreq": "daily",
+      "sitemapUseIndex": false,
+      "sitemapMaxUrlsPerFile": 50000,
       "enforceTrailingSlash": false,
       "enforceLowercaseUrls": true,
       "defaultCanonicalEnforced": true,
@@ -2603,7 +2640,57 @@
       ],
       "notFoundLogs": [],
       "updatedAt": "2026-11-20T09:21:51.238Z",
-      "updatedBy": "AdminBX"
+      "updatedBy": "AdminBX",
+      "sitemapLastStatus": {
+        "lastGeneratedAt": "2026-11-28T09:08:24.064Z",
+        "totalUrls": 34,
+        "isSitemapIndex": false,
+        "maxUrlsPerFile": 50000,
+        "counts": {
+          "homepage": 1,
+          "allProducts": 1,
+          "products": 13,
+          "collections": 9,
+          "pages": 9,
+          "blogs": 1
+        },
+        "excludedCounts": {
+          "draftOrUnapprovedProducts": 0,
+          "unpublishedCollections": 0,
+          "nonPublicCmsPages": 0,
+          "noindexPages": 0,
+          "redirectedPaths": 0,
+          "duplicatesRemoved": 0
+        },
+        "subSitemaps": [
+          {
+            "path": "/sitemap-pages.xml",
+            "url": "https://banglaxpress.store/sitemap-pages.xml",
+            "count": 11,
+            "type": "pages"
+          },
+          {
+            "path": "/sitemap-collections.xml",
+            "url": "https://banglaxpress.store/sitemap-collections.xml",
+            "count": 9,
+            "type": "collections"
+          },
+          {
+            "path": "/sitemap-products.xml",
+            "url": "https://banglaxpress.store/sitemap-products.xml",
+            "count": 13,
+            "type": "products"
+          },
+          {
+            "path": "/sitemap-blogs.xml",
+            "url": "https://banglaxpress.store/sitemap-blogs.xml",
+            "count": 1,
+            "type": "blogs"
+          }
+        ],
+        "warnings": [],
+        "lastError": null
+      }
     },
     "technicalBackups": [
       {
@@ -2983,6 +3070,15 @@
       }
     ],
     "syncLogs": [
+      {
+        "id": "seo-log-1795856904064-883",
+        "timestamp": "2026-11-28T09:08:24.064Z",
+        "provider": "technical_seo",
+        "action": "Regenerated XML sitemap (34 indexable URLs)",
+        "status": "success",
+        "details": "Products: 13 · Collections: 9 · Pages: 9 · Blogs: 1",
+        "actor": "AdminBX"
+      },
       {
         "id": "seo-log-1795251000883-547",
         "timestamp": "2026-11-21T08:50:00.883Z",
@@ -5246,6 +5342,52 @@
         "summer",
         "portable cooling"
       ]
+    }
+  ],
+  "custom_coupons": [
+    {
+      "code": "BANGLA10",
+      "title": "10% off for Smart Gadgets and Accessories",
+      "discountType": "percentage",
+      "amount": 10,
+      "minSpend": 1000,
+      "description": "10% instant discount on orders above ৳1,000",
+      "expiryDate": "2026-12-31",
+      "status": "active",
+      "usageCount": 89
+    },
+    {
+      "code": "EXPRESS50",
+      "title": "৳50 flat discount for first order",
+      "discountType": "fixed",
+      "amount": 50,
+      "minSpend": 800,
+      "description": "Flat ৳50 discount on your order",
+      "expiryDate": "2026-12-31",
+      "status": "active",
+      "usageCount": 142
+    },
+    {
+      "code": "EID20",
+      "title": "20% off Mega Festival Voucher",
+      "discountType": "percentage",
+      "amount": 20,
+      "minSpend": 1500,
+      "description": "20% special discount on orders above ৳1,500",
+      "expiryDate": "2026-06-30",
+      "status": "active",
+      "usageCount": 57
+    },
+    {
+      "code": "FREESHIP",
+      "title": "৳60 delivery subsidy on orders above ৳2,000",
+      "discountType": "fixed",
+      "amount": 60,
+      "minSpend": 2000,
+      "description": "৳60 off on delivery fee for orders above ৳2,000",
+      "expiryDate": "2026-06-30",
+      "status": "active",
+      "usageCount": 64
     }
   ],
   "customers": [],
