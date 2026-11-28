@@ -14,9 +14,13 @@ DirectoryIndex index.html
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
-  # Backend API -> local Node.js server (port 3100)
+  # Backend routes -> local Node.js server (port 3100)
+  RewriteRule ^sitemap\.xml$ http://127.0.0.1:3100/sitemap.xml [P,L,QSA,E=no-gzip:1]
+  RewriteRule ^robots\.txt$ http://127.0.0.1:3100/robots.txt [P,L,QSA,E=no-gzip:1]
   RewriteRule ^api$ http://127.0.0.1:3100/api [P,L,QSA,E=no-gzip:1]
-  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/$1 [P,L,QSA,E=no-gzip:1]
+  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/# Backend API -> local Node.js server (port 3100)
+  RewriteRule ^api$ http://127.0.0.1:3100/api [P,L,QSA,E=no-gzip:1]
+  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/$1 [P,L,QSA,E=no-gzip:1] [P,L,QSA,E=no-gzip:1]
 
   # SPA routing
   RewriteRule ^index.html$ - [L]
