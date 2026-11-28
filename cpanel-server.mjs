@@ -732,6 +732,244 @@ async function performLiveSslCheck(domain, autoRenewSupported) {
 // server/seoMarketingService.ts
 import crypto3 from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
+
+// src/utils/slugValidation.ts
+var MAX_PRODUCT_SLUG_LENGTH = 140;
+var AUTO_SUGGEST_MAX_LENGTH = 85;
+var DUPLICATE_SLUG_ERROR = "This URL handle is already in use. Please choose another unique handle.";
+var RESERVED_PRODUCT_SLUGS = /* @__PURE__ */ new Set([
+  "admin",
+  "login",
+  "register",
+  "signin",
+  "signup",
+  "account",
+  "orders",
+  "cart",
+  "checkout",
+  "wishlist",
+  "compare",
+  "search",
+  "api",
+  "assets",
+  "cms-media",
+  "collections",
+  "collection",
+  "all-products",
+  "flash-deals",
+  "about-us",
+  "contact-us",
+  "return-policy",
+  "terms",
+  "privacy-policy",
+  "delivery-guide",
+  "delivery-and-returns",
+  "faq",
+  "blog",
+  "products",
+  "product",
+  "category",
+  "categories",
+  "brands",
+  "brand",
+  "sitemap.xml",
+  "sitemap-products.xml",
+  "sitemap-collections.xml",
+  "sitemap-pages.xml",
+  "sitemap-blogs.xml",
+  "robots.txt",
+  "index.html",
+  "favicon.ico",
+  "favicon.svg",
+  "manifest.json",
+  "site.webmanifest",
+  "null",
+  "undefined",
+  "new",
+  "edit",
+  "create",
+  "delete"
+]);
+var SUGGEST_STOP_WORDS = /* @__PURE__ */ new Set([
+  "for",
+  "with",
+  "and",
+  "the",
+  "in",
+  "on",
+  "of",
+  "to",
+  "a",
+  "an",
+  "by",
+  "at",
+  "from"
+]);
+function slugifyUnicodeSegment(value) {
+  if (!value) return "";
+  return value.toString().normalize("NFC").toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^a-z0-9\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
+}
+function suggestProductSlugFromTitle(title) {
+  const cleanTitle = String(title || "").trim();
+  if (!cleanTitle) return "";
+  const compactBase = cleanTitle.normalize("NFC").toLowerCase().replace(/['"“”‘’`]/g, "").replace(/&/g, " ").replace(/[^a-z0-9\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
+  let tokens = compactBase.split("-").filter(Boolean);
+  if (compactBase.length > 50 && tokens.length > 4) {
+    const filtered = tokens.filter((tok, idx) => idx === 0 || !SUGGEST_STOP_WORDS.has(tok));
+    if (filtered.length >= 3) {
+      tokens = filtered;
+    }
+  }
+  let result = tokens.join("-");
+  if (result.length > AUTO_SUGGEST_MAX_LENGTH) {
+    const sliced = result.slice(0, AUTO_SUGGEST_MAX_LENGTH);
+    const lastDash = sliced.lastIndexOf("-");
+    result = (lastDash > 20 ? sliced.slice(0, lastDash) : sliced).replace(/-+$/, "");
+  }
+  if (!result) {
+    result = slugifyUnicodeSegment(cleanTitle).slice(0, AUTO_SUGGEST_MAX_LENGTH).replace(/-+$/, "");
+  }
+  if (RESERVED_PRODUCT_SLUGS.has(result)) {
+    result = `${result}-item`;
+  }
+  return result;
+}
+function validateProductSlugFormat(rawInput) {
+  const raw = typeof rawInput === "string" ? rawInput : "";
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: "URL handle cannot be empty."
+    };
+  }
+  if (raw.includes("..") || raw.includes("/") || raw.includes("\\") || raw.includes("?") || raw.includes("#") || raw.includes("%") || raw.includes("<") || raw.includes(">") || raw.includes("\0")) {
+    const suggestion2 = slugifyUnicodeSegment(trimmed.replace(/\.\./g, " "));
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: "Invalid characters or path traversal detected. Use only lowercase letters, numbers, Bangla text, and single hyphens.",
+      canAutoFormat: Boolean(suggestion2),
+      formattedSuggestion: suggestion2
+    };
+  }
+  const suggestion = slugifyUnicodeSegment(trimmed).slice(0, MAX_PRODUCT_SLUG_LENGTH).replace(/-+$/, "");
+  if (raw !== trimmed || /\s/.test(trimmed)) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: "Spaces are not allowed in a URL handle. Use hyphens (-) between words.",
+      canAutoFormat: Boolean(suggestion),
+      formattedSuggestion: suggestion
+    };
+  }
+  if (/[A-Z]/.test(trimmed)) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: "URL handle must be lowercase.",
+      canAutoFormat: Boolean(suggestion),
+      formattedSuggestion: suggestion
+    };
+  }
+  if (trimmed.startsWith("-") || trimmed.endsWith("-")) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: "URL handle cannot start or end with a hyphen (-).",
+      canAutoFormat: Boolean(suggestion),
+      formattedSuggestion: suggestion
+    };
+  }
+  if (trimmed.includes("--")) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: "URL handle cannot contain consecutive hyphens (--).",
+      canAutoFormat: Boolean(suggestion),
+      formattedSuggestion: suggestion
+    };
+  }
+  if (!/^[a-z0-9\u0980-\u09FF-]+$/.test(trimmed)) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: "Only lowercase English letters, numbers, Bangla characters, and single hyphens (-) are allowed.",
+      canAutoFormat: Boolean(suggestion),
+      formattedSuggestion: suggestion
+    };
+  }
+  if (trimmed.length > MAX_PRODUCT_SLUG_LENGTH) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: `URL handle is too long (${trimmed.length}/${MAX_PRODUCT_SLUG_LENGTH} characters max).`,
+      canAutoFormat: true,
+      formattedSuggestion: trimmed.slice(0, MAX_PRODUCT_SLUG_LENGTH).replace(/-+$/, "")
+    };
+  }
+  if (RESERVED_PRODUCT_SLUGS.has(trimmed)) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      error: `"${trimmed}" is a reserved route name. Please choose another unique handle.`
+    };
+  }
+  return {
+    valid: true,
+    normalizedSlug: trimmed
+  };
+}
+function checkProductSlugCollision(input) {
+  const prodSlug = input.slug.toLowerCase();
+  const catSlug = slugifyUnicodeSegment(input.category || "products") || "products";
+  const candidatePath = `/${catSlug}/${prodSlug}`.toLowerCase();
+  const currentProduct = input.excludeProductId ? input.products.find((p) => p.id === input.excludeProductId) : void 0;
+  const currentOwnPrevPaths = new Set(
+    (currentProduct?.previousPaths || []).map((p) => p.toLowerCase())
+  );
+  for (const other of input.products) {
+    if (input.excludeProductId && other.id === input.excludeProductId) continue;
+    const otherSlug = slugifyUnicodeSegment(
+      other.seo?.handle || other.slug || other.name || ""
+    ).toLowerCase();
+    const otherCatSlug = slugifyUnicodeSegment(other.category || "products") || "products";
+    const otherPath = `/${otherCatSlug}/${otherSlug}`.toLowerCase();
+    if (otherPath === candidatePath || otherSlug && otherSlug === prodSlug) {
+      return { unique: false, error: DUPLICATE_SLUG_ERROR };
+    }
+    if (Array.isArray(other.previousPaths)) {
+      if (other.previousPaths.some((pp) => pp.toLowerCase() === candidatePath)) {
+        return { unique: false, error: DUPLICATE_SLUG_ERROR };
+      }
+    }
+    if (Array.isArray(other.previousSlugs)) {
+      if (other.previousSlugs.some((ps) => ps.toLowerCase() === prodSlug)) {
+        return { unique: false, error: DUPLICATE_SLUG_ERROR };
+      }
+    }
+  }
+  if (Array.isArray(input.redirects)) {
+    const conflictingRedirect = input.redirects.find(
+      (r) => r.enabled && r.fromPath.toLowerCase() === candidatePath && !currentOwnPrevPaths.has(candidatePath)
+    );
+    if (conflictingRedirect) {
+      return { unique: false, error: DUPLICATE_SLUG_ERROR };
+    }
+  }
+  if (Array.isArray(input.cmsPages)) {
+    const conflictingCms = input.cmsPages.find(
+      (pg) => pg.slug?.toLowerCase() === candidatePath || pg.slugBn?.toLowerCase() === candidatePath
+    );
+    if (conflictingCms) {
+      return { unique: false, error: DUPLICATE_SLUG_ERROR };
+    }
+  }
+  return { unique: true };
+}
+
+// server/seoMarketingService.ts
 var DEFAULT_PRIMARY_SITE_URL = "https://banglaxpress.store";
 var META_STANDARD_EVENTS = [
   "PageView",
@@ -772,7 +1010,7 @@ function clearProviderCache(prefix) {
   }
 }
 function slugifyStoreSegment(input) {
-  return String(input || "").toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^\w\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "") || "page";
+  return slugifyUnicodeSegment(input) || "page";
 }
 function slugifyText(input) {
   return slugifyStoreSegment(input);
@@ -1294,9 +1532,9 @@ function buildUnifiedPagesList(state, products, collections, cmsPages = []) {
     const key = `product:${prod.id}`;
     const saved = savedMap.get(key);
     const catSlug = slugifyStoreSegment(prod.category || "all");
-    const prodSlug = slugifyStoreSegment(prod.slug || prod.name || prod.id);
+    const prodSlug = slugifyStoreSegment(prod.seo?.handle || prod.slug || prod.name || prod.id);
     const path6 = `/${catSlug}/${prodSlug}`;
-    const effectivePath = saved?.path ? saved.path.startsWith("/") ? saved.path : `/${saved.path}` : path6;
+    const effectivePath = path6;
     const bodyText = stripHtml(prod.description || prod.shortDescription || prod.banglaDescription || "");
     const defaultTitle = prod.seo?.title?.trim() || `${prod.name.trim().slice(0, 44)} | BanglaXpress`;
     const defaultDesc = prod.seo?.description?.trim() || (bodyText ? `${bodyText.slice(0, 128)} Price \u09F3${prod.price} in Bangladesh.` : `Buy ${prod.name} at \u09F3${prod.price} from BanglaXpress. Fast Cash on Delivery across Bangladesh.`);
@@ -1306,13 +1544,13 @@ function buildUnifiedPagesList(state, products, collections, cmsPages = []) {
       pageType: "product",
       entityId: prod.id,
       entityName: prod.name,
-      slug: saved?.slug || prodSlug,
+      slug: prodSlug,
       path: effectivePath,
       seoTitle: saved?.seoTitle ?? defaultTitle,
       metaDescription: saved?.metaDescription ?? defaultDesc.slice(0, 160),
       focusKeyword: saved?.focusKeyword ?? `${prod.name.split(" ").slice(0, 3).join(" ").toLowerCase()} price in bd`,
       secondaryKeywords: saved?.secondaryKeywords ?? Array.from(new Set([prod.category, prod.brand, ...prod.tags || []].filter(Boolean))).slice(0, 6),
-      canonicalUrl: normalizeCanonicalHref(saved?.canonicalUrl || `${site}${effectivePath}`, site),
+      canonicalUrl: normalizeCanonicalHref(`${site}${effectivePath}`, site),
       ogTitle: saved?.ogTitle || prod.seo?.ogTitle || defaultTitle,
       ogDescription: saved?.ogDescription || prod.seo?.ogDescription || defaultDesc.slice(0, 160),
       ogImage: saved?.ogImage || prod.seo?.ogImage || prod.images?.[0] || "",
@@ -1798,6 +2036,7 @@ function buildSitemapBundle(state, products, collections, cmsPages = [], bypassC
     redirects: redirects.filter((r) => r.enabled).map((r) => [r.fromPath, r.toPath]),
     products: (products || []).map((p) => [
       p.id,
+      p.seo?.handle,
       p.slug,
       p.category,
       p.status,
@@ -16376,8 +16615,21 @@ function registerCustomerRoutes(app, getRequestActor2) {
 // server.ts
 var PORT = Number(process.env.PORT || 3e3);
 function getRequestActor(req) {
-  const rawRole = String(req.header("x-admin-role") || "super_admin");
-  const permissions = ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole) || ROLE_PERMISSIONS_LIST[0];
+  const headerRole = req.header("x-admin-role");
+  const rawRole = String(headerRole || "super_admin");
+  const matched = ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole);
+  const permissions = matched || {
+    role: rawRole,
+    label: headerRole ? String(headerRole) : "Restricted",
+    description: "Restricted Read-Only Role",
+    canManageConnections: false,
+    canImportAndEditProducts: false,
+    canPublishProducts: false,
+    canSyncInventory: false,
+    canManageOrders: false,
+    canManagePricingAndFinance: false,
+    canViewCredentialsMeta: false
+  };
   const actor = String(req.header("x-admin-user") || "AdminBX").slice(0, 80);
   return { actor, role: permissions.role, permissions };
 }
@@ -16398,29 +16650,77 @@ async function startServer() {
   app.use((req, res, next) => {
     if (req.path.startsWith("/api/") || req.method !== "GET" && req.method !== "HEAD") return next();
     const rawHost = String(req.headers.host || "").split(":")[0].toLowerCase();
-    if (!rawHost || rawHost === "localhost" || rawHost === "127.0.0.1" || rawHost === "0.0.0.0" || rawHost.endsWith(".run.app")) {
-      return next();
-    }
+    const isPreviewOrLocal = !rawHost || rawHost === "localhost" || rawHost === "127.0.0.1" || rawHost === "0.0.0.0" || rawHost.endsWith(".run.app");
     const db = readDb();
     const cfg = db.domain_config;
-    if (!cfg || !cfg.primaryDomain) return next();
-    const cleanHost = rawHost.replace(/^www\./, "");
-    const primaryNorm = normalizeDomainName(cfg.primaryDomain);
-    const primaryRec = cfg.domains.find((d) => d.id === cfg.primaryDomainId || d.domain === primaryNorm);
-    const forwardedProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim().toLowerCase();
-    if (primaryNorm && !primaryNorm.startsWith("www.") && rawHost === `www.${primaryNorm}`) {
-      return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+    const primaryNorm = cfg?.primaryDomain ? normalizeDomainName(cfg.primaryDomain) : "banglaxpress.store";
+    if (!isPreviewOrLocal && cfg && cfg.primaryDomain) {
+      const cleanHost = rawHost.replace(/^www\./, "");
+      const primaryRec = cfg.domains.find((d) => d.id === cfg.primaryDomainId || d.domain === primaryNorm);
+      const forwardedProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim().toLowerCase();
+      if (primaryNorm && !primaryNorm.startsWith("www.") && rawHost === `www.${primaryNorm}`) {
+        return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+      }
+      const matchedSecondary = cfg.domains.find(
+        (d) => d.role !== "primary" && d.redirectToPrimary && normalizeDomainName(d.domain) === cleanHost
+      );
+      if (matchedSecondary && primaryRec && primaryRec.status === "verified" && primaryNorm !== cleanHost) {
+        const targetProto = cfg.enforceHttps ? "https" : forwardedProto || "https";
+        const targetUrl = `${targetProto}://${primaryNorm}${req.originalUrl}`;
+        return res.redirect(matchedSecondary.redirectType === 302 ? 302 : 301, targetUrl);
+      }
+      if (cfg.enforceHttps && cfg.httpToHttpsRedirect && forwardedProto === "http" && cleanHost === primaryNorm && primaryRec?.ssl?.httpsEnabled) {
+        return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+      }
     }
-    const matchedSecondary = cfg.domains.find(
-      (d) => d.role !== "primary" && d.redirectToPrimary && normalizeDomainName(d.domain) === cleanHost
-    );
-    if (matchedSecondary && primaryRec && primaryRec.status === "verified" && primaryNorm !== cleanHost) {
-      const targetProto = cfg.enforceHttps ? "https" : forwardedProto || "https";
-      const targetUrl = `${targetProto}://${primaryNorm}${req.originalUrl}`;
-      return res.redirect(matchedSecondary.redirectType === 302 ? 302 : 301, targetUrl);
-    }
-    if (cfg.enforceHttps && cfg.httpToHttpsRedirect && forwardedProto === "http" && cleanHost === primaryNorm && primaryRec?.ssl?.httpsEnabled) {
-      return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+    const reqPathRaw = req.path || "/";
+    const isSystemOrAssetPath = reqPathRaw === "/" || reqPathRaw.startsWith("/assets/") || reqPathRaw.startsWith("/cms-media/") || reqPathRaw === "/robots.txt" || reqPathRaw === "/sitemap.xml" || reqPathRaw.startsWith("/sitemap-") || /\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|json|map|txt|xml)$/i.test(reqPathRaw);
+    if (!isSystemOrAssetPath) {
+      let decodedPath = reqPathRaw;
+      try {
+        decodedPath = decodeURIComponent(reqPathRaw);
+      } catch {
+        decodedPath = reqPathRaw;
+      }
+      const cleanReqPath = decodedPath.length > 1 ? decodedPath.replace(/\/+$/, "") : decodedPath;
+      const redirects = db.seo_marketing?.technicalSeo?.redirects || [];
+      const firstRule = redirects.find(
+        (r) => r.enabled && r.fromPath.toLowerCase() === cleanReqPath.toLowerCase()
+      );
+      if (firstRule) {
+        let currentTarget = firstRule.toPath;
+        const visited = /* @__PURE__ */ new Set([cleanReqPath.toLowerCase()]);
+        let statusCode = firstRule.statusCode === 302 ? 302 : 301;
+        let loopDetected = false;
+        for (let hop = 0; hop < 5; hop++) {
+          const targetLower = currentTarget.toLowerCase();
+          if (visited.has(targetLower)) {
+            loopDetected = true;
+            break;
+          }
+          visited.add(targetLower);
+          const nextRule = redirects.find(
+            (r) => r.enabled && r.fromPath.toLowerCase() === targetLower
+          );
+          if (!nextRule) break;
+          currentTarget = nextRule.toPath;
+          if (nextRule.statusCode === 301) statusCode = 301;
+        }
+        if (!loopDetected && currentTarget && currentTarget.toLowerCase() !== cleanReqPath.toLowerCase()) {
+          firstRule.hits = (firstRule.hits || 0) + 1;
+          writeDb(db);
+          const qIdx = req.originalUrl.indexOf("?");
+          const queryPart = qIdx >= 0 ? req.originalUrl.slice(qIdx) : "";
+          let finalLocation = currentTarget;
+          if (queryPart) {
+            finalLocation += currentTarget.includes("?") ? `&${queryPart.slice(1)}` : queryPart;
+          }
+          if (!isPreviewOrLocal && finalLocation.startsWith("/") && primaryNorm) {
+            finalLocation = `https://${primaryNorm}${finalLocation}`;
+          }
+          return res.redirect(statusCode, finalLocation);
+        }
+      }
     }
     return next();
   });
@@ -17809,7 +18109,123 @@ async function startServer() {
     }
   });
   const normalizeCollectionTitleKey = (value) => value.trim().replace(/\s+/g, " ").toLowerCase();
-  const slugifySegment = (value) => value.toLowerCase().trim().replace(/&/g, " and ").replace(/[^a-z0-9\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
+  const slugifySegment = (value) => slugifyUnicodeSegment(value);
+  const getCanonicalOriginForDb = (db) => {
+    const rawHost = normalizeDomainName(
+      db.seo_marketing?.technicalSeo?.primarySiteUrl || db.seo_marketing?.primarySiteUrl || db.domain_config?.primaryDomain || "banglaxpress.store"
+    ).replace(/^www\./, "");
+    return `https://${rawHost || "banglaxpress.store"}`;
+  };
+  const applyProductUrlChangeAndRedirect = (db, existingProduct, nextProduct, actor, role, reasonPrefix = "Product URL handle updated") => {
+    const origin = getCanonicalOriginForDb(db);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const newCatSlug = slugifyUnicodeSegment(nextProduct.category || "products") || "products";
+    const rawCandidateSlug = nextProduct.seo?.handle || nextProduct.slug || nextProduct.name || nextProduct.id;
+    const newProdSlug = slugifyUnicodeSegment(rawCandidateSlug) || slugifyUnicodeSegment(nextProduct.id);
+    const newPath = `/${newCatSlug}/${newProdSlug}`;
+    const newFullUrl = `${origin}${newPath}`;
+    const prevSlugs = new Set(
+      Array.isArray(nextProduct.previousSlugs) ? nextProduct.previousSlugs : []
+    );
+    const prevPaths = new Set(
+      Array.isArray(nextProduct.previousPaths) ? nextProduct.previousPaths : []
+    );
+    let oldPath = null;
+    let oldSlug = null;
+    let redirectCreated = false;
+    if (existingProduct) {
+      const oldCatSlug = slugifyUnicodeSegment(existingProduct.category || "products") || "products";
+      oldSlug = slugifyUnicodeSegment(
+        existingProduct.seo?.handle || existingProduct.slug || existingProduct.name || existingProduct.id
+      ) || null;
+      if (oldSlug) {
+        oldPath = `/${oldCatSlug}/${oldSlug}`;
+      }
+    }
+    const updatedProduct = {
+      ...nextProduct,
+      slug: newProdSlug,
+      url: newFullUrl,
+      seo: {
+        ...nextProduct.seo || {},
+        handle: newProdSlug,
+        url: newFullUrl
+      }
+    };
+    if (oldPath && oldPath.toLowerCase() !== newPath.toLowerCase()) {
+      if (oldSlug && oldSlug.toLowerCase() !== newProdSlug.toLowerCase()) {
+        prevSlugs.add(oldSlug);
+      }
+      prevPaths.add(oldPath);
+      prevSlugs.delete(newProdSlug);
+      prevPaths.delete(newPath);
+      const seoState = db.seo_marketing;
+      if (seoState?.technicalSeo) {
+        if (!Array.isArray(seoState.technicalSeo.redirects)) {
+          seoState.technicalSeo.redirects = [];
+        }
+        seoState.technicalSeo.redirects = seoState.technicalSeo.redirects.filter(
+          (r) => !(r.fromPath.toLowerCase() === newPath.toLowerCase() && (r.toPath.toLowerCase() === oldPath.toLowerCase() || r.toPath.toLowerCase() === newPath.toLowerCase()))
+        );
+        if (existingProduct?.status === "active") {
+          seoState.technicalSeo.redirects = seoState.technicalSeo.redirects.map(
+            (r) => r.toPath.toLowerCase() === oldPath.toLowerCase() && r.fromPath.toLowerCase() !== newPath.toLowerCase() ? { ...r, toPath: newPath } : r
+          );
+          const existingRule = seoState.technicalSeo.redirects.find(
+            (r) => r.fromPath.toLowerCase() === oldPath.toLowerCase()
+          );
+          if (existingRule) {
+            existingRule.toPath = newPath;
+            existingRule.statusCode = 301;
+            existingRule.enabled = true;
+          } else {
+            seoState.technicalSeo.redirects.unshift({
+              id: `redir-prod-${Date.now()}-${Math.floor(Math.random() * 1e3)}`,
+              fromPath: oldPath,
+              toPath: newPath,
+              statusCode: 301,
+              enabled: true,
+              hits: 0,
+              createdAt: now,
+              createdBy: actor
+            });
+          }
+          redirectCreated = true;
+          appendSeoSyncLog(seoState, {
+            provider: "technical_seo",
+            action: `${reasonPrefix}: created 301 redirect ${oldPath} \u2192 ${newPath}`,
+            status: "success",
+            details: `Product "${updatedProduct.name}" (${updatedProduct.id})`,
+            actor
+          });
+        }
+        if (Array.isArray(seoState.pagesMetadata)) {
+          const pageKey = `product:${updatedProduct.id}`;
+          seoState.pagesMetadata = seoState.pagesMetadata.map(
+            (pm) => pm.pageKey === pageKey || pm.path.toLowerCase() === oldPath.toLowerCase() ? {
+              ...pm,
+              slug: newProdSlug,
+              path: newPath,
+              canonicalUrl: newFullUrl,
+              updatedAt: now,
+              updatedBy: actor
+            } : pm
+          );
+        }
+      }
+      appendAuditLog(db, {
+        actor,
+        actorRole: role,
+        action: `${reasonPrefix}: ${oldPath} \u2192 ${newPath}`,
+        category: "publish",
+        status: "success",
+        details: `Product ID: ${updatedProduct.id}${redirectCreated ? " \xB7 301 redirect active" : ""}`
+      });
+    }
+    if (prevSlugs.size > 0) updatedProduct.previousSlugs = Array.from(prevSlugs);
+    if (prevPaths.size > 0) updatedProduct.previousPaths = Array.from(prevPaths);
+    return { product: updatedProduct, redirectCreated, oldPath, newPath };
+  };
   const isCollectionActiveForAssignment = (col) => col.published !== false && col.status !== "archived";
   const syncProductCollectionAssignments = (db, product) => {
     const collections = Array.isArray(db.collections) ? db.collections : [];
@@ -18166,7 +18582,7 @@ async function startServer() {
           changed = true;
         }
         if (!changed) return prod;
-        const result = {
+        let result = {
           ...prod,
           category: nextCategory,
           collectionId: nextCollectionId,
@@ -18178,6 +18594,17 @@ async function startServer() {
           result.needsCollectionReview = true;
         } else {
           delete result.needsCollectionReview;
+        }
+        if (renamed && isPrimaryLinked) {
+          const urlOutcome = applyProductUrlChangeAndRedirect(
+            db,
+            prod,
+            result,
+            actor,
+            role,
+            `Collection "${updated.title}" renamed`
+          );
+          result = urlOutcome.product;
         }
         return result;
       });
@@ -18583,8 +19010,117 @@ async function startServer() {
       products: Array.isArray(db.custom_products) ? db.custom_products : null
     });
   });
+  app.get("/api/products/check-slug", (req, res) => {
+    const rawSlug = String(req.query.slug || "");
+    const category = String(req.query.category || "products");
+    const excludeId = req.query.excludeId ? String(req.query.excludeId) : void 0;
+    const formatCheck = validateProductSlugFormat(rawSlug);
+    if (!formatCheck.valid) {
+      return res.json({
+        ok: true,
+        valid: false,
+        normalizedSlug: formatCheck.normalizedSlug,
+        formattedSuggestion: formatCheck.formattedSuggestion,
+        error: formatCheck.error
+      });
+    }
+    const db = readDb();
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category,
+      excludeProductId: excludeId,
+      products: db.custom_products || [],
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+    if (!collisionCheck.unique) {
+      return res.json({
+        ok: true,
+        valid: false,
+        normalizedSlug: formatCheck.normalizedSlug,
+        error: collisionCheck.error
+      });
+    }
+    const origin = getCanonicalOriginForDb(db);
+    const catSlug = slugifyUnicodeSegment(category || "products") || "products";
+    const canonicalUrl = `${origin}/${catSlug}/${formatCheck.normalizedSlug}`;
+    return res.json({
+      ok: true,
+      valid: true,
+      normalizedSlug: formatCheck.normalizedSlug,
+      canonicalUrl
+    });
+  });
+  app.patch("/api/products/:id/slug", (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update product handles.`
+      });
+    }
+    const rawSlug = String(req.body?.slug || "");
+    const formatCheck = validateProductSlugFormat(rawSlug);
+    if (!formatCheck.valid) {
+      return res.status(400).json({
+        ok: false,
+        error: formatCheck.error || "Invalid product URL handle."
+      });
+    }
+    const db = readDb();
+    const list = Array.isArray(db.custom_products) ? [...db.custom_products] : [];
+    const idx = list.findIndex((p) => p.id === req.params.id);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: "Product not found." });
+    }
+    const existingProd = list[idx];
+    const effectiveCategory = typeof req.body?.category === "string" && req.body.category.trim() ? req.body.category.trim() : existingProd.category;
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category: effectiveCategory,
+      excludeProductId: existingProd.id,
+      products: list,
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+    if (!collisionCheck.unique) {
+      return res.status(409).json({
+        ok: false,
+        error: collisionCheck.error
+      });
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const candidateProduct = {
+      ...existingProd,
+      slug: formatCheck.normalizedSlug,
+      seo: {
+        ...existingProd.seo || {},
+        handle: formatCheck.normalizedSlug
+      },
+      updatedAt: now
+    };
+    const outcome = applyProductUrlChangeAndRedirect(
+      db,
+      existingProd,
+      candidateProduct,
+      actor,
+      role,
+      "Edited product handle / slug"
+    );
+    list[idx] = outcome.product;
+    db.custom_products = list;
+    invalidateSitemapCache();
+    writeDb(db);
+    return res.json({
+      ok: true,
+      product: outcome.product,
+      redirectCreated: outcome.redirectCreated,
+      oldPath: outcome.oldPath,
+      newPath: outcome.newPath
+    });
+  });
   app.post("/api/products/sync", (req, res) => {
-    const { permissions } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
         ok: false,
@@ -18598,15 +19134,43 @@ async function startServer() {
     const db = readDb();
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const existingById = new Map((db.custom_products || []).map((p) => [p.id, p]));
-    db.custom_products = incoming.map((p) => {
-      const prev = existingById.get(p.id);
-      const synced = syncProductCollectionAssignments(db, p);
-      return {
+    const nextProducts = [];
+    for (const rawProd of incoming) {
+      const prev = existingById.get(rawProd.id);
+      const synced = syncProductCollectionAssignments(db, rawProd);
+      const candidateSlugRaw = synced.seo?.handle || synced.slug || suggestProductSlugFromTitle(synced.name) || synced.id;
+      const slugVal = validateProductSlugFormat(candidateSlugRaw);
+      const cleanSlug = slugVal.valid ? slugVal.normalizedSlug : suggestProductSlugFromTitle(synced.name) || slugifyUnicodeSegment(synced.id);
+      const collision = checkProductSlugCollision({
+        slug: cleanSlug,
+        category: synced.category,
+        excludeProductId: synced.id,
+        products: nextProducts,
+        redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+        cmsPages: db.cms?.pages || []
+      });
+      const resolvedSlug = collision.unique ? cleanSlug : `${cleanSlug}-${slugifyUnicodeSegment(synced.id).slice(-6)}`;
+      const stamped = {
         ...synced,
+        slug: resolvedSlug,
+        seo: {
+          ...synced.seo || {},
+          handle: resolvedSlug
+        },
         createdAt: synced.createdAt || prev?.createdAt || now,
         updatedAt: now
       };
-    });
+      const urlOutcome = applyProductUrlChangeAndRedirect(
+        db,
+        prev,
+        stamped,
+        actor,
+        role,
+        "Synced product handle"
+      );
+      nextProducts.push(urlOutcome.product);
+    }
+    db.custom_products = nextProducts;
     invalidateSitemapCache();
     writeDb(db);
     return res.json({
@@ -18617,7 +19181,7 @@ async function startServer() {
     });
   });
   app.put("/api/products/:id", (req, res) => {
-    const { permissions } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
         ok: false,
@@ -18633,8 +19197,38 @@ async function startServer() {
     const list = Array.isArray(db.custom_products) ? [...db.custom_products] : [];
     const idx = list.findIndex((p) => p.id === req.params.id || p.id === incomingProduct.id);
     const existingProd = idx >= 0 ? list[idx] : void 0;
-    const productToSave = {
-      ...incomingProduct,
+    const syncedCollectionProd = syncProductCollectionAssignments(db, incomingProduct);
+    const rawSlugInput = String(
+      syncedCollectionProd.seo?.handle || syncedCollectionProd.slug || suggestProductSlugFromTitle(syncedCollectionProd.name || "") || ""
+    );
+    const formatCheck = validateProductSlugFormat(rawSlugInput);
+    if (!formatCheck.valid) {
+      return res.status(400).json({
+        ok: false,
+        error: formatCheck.error || "Invalid product URL handle."
+      });
+    }
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category: syncedCollectionProd.category,
+      excludeProductId: syncedCollectionProd.id,
+      products: list,
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+    if (!collisionCheck.unique) {
+      return res.status(409).json({
+        ok: false,
+        error: collisionCheck.error
+      });
+    }
+    let productToSave = {
+      ...syncedCollectionProd,
+      slug: formatCheck.normalizedSlug,
+      seo: {
+        ...syncedCollectionProd.seo || {},
+        handle: formatCheck.normalizedSlug
+      },
       createdAt: incomingProduct.createdAt || existingProd?.createdAt || now,
       updatedAt: now
     };
@@ -18643,19 +19237,32 @@ async function startServer() {
       productToSave.mediaItems = sortedMedia;
       productToSave.images = sortedMedia.map((m) => m.url);
     }
-    const syncedProduct = syncProductCollectionAssignments(db, productToSave);
+    const urlOutcome = applyProductUrlChangeAndRedirect(
+      db,
+      existingProd,
+      productToSave,
+      actor,
+      role,
+      "Saved product details"
+    );
+    productToSave = urlOutcome.product;
     if (idx >= 0) {
-      list[idx] = syncedProduct;
+      list[idx] = productToSave;
     } else {
-      list.unshift(syncedProduct);
+      list.unshift(productToSave);
     }
     db.custom_products = list;
-    if (typeof syncedProduct.stockCount === "number" && Number.isFinite(syncedProduct.stockCount)) {
-      db.product_stock_ledger[syncedProduct.id] = Math.max(0, Math.floor(syncedProduct.stockCount));
+    if (typeof productToSave.stockCount === "number" && Number.isFinite(productToSave.stockCount)) {
+      db.product_stock_ledger[productToSave.id] = Math.max(0, Math.floor(productToSave.stockCount));
     }
     invalidateSitemapCache();
     writeDb(db);
-    return res.json({ ok: true, product: syncedProduct, collections: db.collections });
+    return res.json({
+      ok: true,
+      product: productToSave,
+      collections: db.collections,
+      redirectCreated: urlOutcome.redirectCreated
+    });
   });
   app.get("/api/coupons", (_req, res) => {
     const db = readDb();
