@@ -189,10 +189,10 @@ export function buildDefaultProductSeo(
     product.images?.[0] ||
     'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=1200&auto=format&fit=crop&q=80';
 
-  const rawUrl =
-    product.seo?.url ||
-    product.url ||
-    generateProductUrl(product.category, product.slug || product.name);
+  const rawUrl = generateProductUrl(
+    product.category,
+    product.seo?.handle || product.slug || product.name
+  );
   const url = rawUrl.replace(/^https?:\/\/www\.banglaxpress\.store/i, 'https://banglaxpress.store');
 
   return {
@@ -221,7 +221,10 @@ export function applyProductSEOMetaTags(
   const ogDescription = product.seo?.ogDescription?.trim() || seoDescription;
   const ogImage = product.seo?.ogImage?.trim() || defaults.ogImage;
 
-  const dynamicCanonical = generateProductUrl(product.category, product.slug || product.name);
+  const dynamicCanonical = generateProductUrl(
+    product.category,
+    product.seo?.handle || product.slug || product.name
+  ).replace(/^https?:\/\/www\.banglaxpress\.store/i, 'https://banglaxpress.store');
   const categoryCanonical = buildCanonicalUrlForPath(getCategoryPath(product.category));
   const isDraftOrArchived = product.status === 'draft' || product.status === 'archived';
 
@@ -257,7 +260,7 @@ export function applyProductSEOMetaTags(
     name: product.name,
     description: seoDescription,
     image: product.images?.length ? product.images : [ogImage],
-    sku: product.sku || getProductSlug(product.name),
+    sku: product.sku || getProductSlug(product.seo?.handle || product.slug || product.name),
     category: product.category,
     brand: {
       '@type': 'Brand',

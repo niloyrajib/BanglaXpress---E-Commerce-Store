@@ -4,6 +4,8 @@
  * https://banglaxpress.store/<category>/<product-name>
  */
 
+import { slugifyUnicodeSegment } from './slugValidation';
+
 export const DEFAULT_PRIMARY_DOMAIN = 'banglaxpress.store';
 export const BASE_STORE_URL = `https://${DEFAULT_PRIMARY_DOMAIN}`;
 const DOMAIN_STORAGE_KEY = 'bx_primary_domain';
@@ -93,17 +95,7 @@ export const getStoreBaseUrl = (): string => {
  * Supports Latin alphanumeric characters, numbers, and Bengali Unicode characters.
  */
 export const slugify = (text: string): string => {
-  if (!text) return '';
-  return text
-    .toString()
-    .toLowerCase()
-    .trim()
-    .replace(/&/g, '-and-')
-    .replace(/['"“”‘’`]/g, '')
-    .replace(/[^\w\u0980-\u09FF-]+/g, '-') // Supports alphanumeric and Bengali script
-    .replace(/--+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '');
+  return slugifyUnicodeSegment(text);
 };
 
 /**

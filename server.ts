@@ -54,16 +54,35 @@ import { registerCmsRoutes } from './server/cmsRoutes.ts';
 import { registerCustomerRoutes } from './server/customerRoutes.ts';
 import { startContactEmailQueueLoop } from './server/contactEmailService.ts';
 import {
+  appendSeoSyncLog,
   invalidateSitemapCache,
   normalizeCanonicalSiteUrl
 } from './server/seoMarketingService.ts';
+import {
+  checkProductSlugCollision,
+  slugifyUnicodeSegment,
+  suggestProductSlugFromTitle,
+  validateProductSlugFormat
+} from './src/utils/slugValidation.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 
 function getRequestActor(req: Request): { actor: string; role: AdminRole; permissions: RolePermissions } {
-  const rawRole = String(req.header('x-admin-role') || 'super_admin') as AdminRole;
-  const permissions =
-    ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole) || ROLE_PERMISSIONS_LIST[0];
+  const headerRole = req.header('x-admin-role');
+  const rawRole = String(headerRole || 'super_admin') as AdminRole;
+  const matched = ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole);
+  const permissions: RolePermissions = matched || {
+    role: rawRole,
+    label: headerRole ? String(headerRole) : 'Restricted',
+    description: 'Restricted Read-Only Role',
+    canManageConnections: false,
+    canImportAndEditProducts: false,
+    canPublishProducts: false,
+    canSyncInventory: false,
+    canManageOrders: false,
+    canManagePricingAndFinance: false,
+    canViewCredentialsMeta: false
+  };
   const actor = String(req.header('x-admin-user') || 'AdminBX').slice(0, 80);
   return { actor, role: permissions.role, permissions };
 }
@@ -84,70 +103,135 @@ async function startServer() {
   app.set('trust proxy', true);
   app.use(express.json({ limit: '30mb' }));
 
-  // Loop-safe HTTPS Enforcement & Secondary Domain Redirect Middleware
-  // Skips /api/*, local development, and managed preview hosts (*.run.app) so admin & preview never break.
+  // Loop-safe HTTPS Enforcement, Secondary Domain Redirect & Dynamic 301/302 Redirect Middleware
+  // Skips /api/* and static files so admin, APIs & assets never break.
   app.use((req, res, next) => {
     if (req.path.startsWith('/api/') || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+
     const rawHost = String(req.headers.host || '').split(':')[0].toLowerCase();
-    if (
+    const isPreviewOrLocal =
       !rawHost ||
       rawHost === 'localhost' ||
       rawHost === '127.0.0.1' ||
       rawHost === '0.0.0.0' ||
-      rawHost.endsWith('.run.app')
-    ) {
-      return next();
-    }
+      rawHost.endsWith('.run.app');
 
     const db = readDb();
     const cfg = db.domain_config;
-    if (!cfg || !cfg.primaryDomain) return next();
+    const primaryNorm = cfg?.primaryDomain ? normalizeDomainName(cfg.primaryDomain) : 'banglaxpress.store';
 
-    const cleanHost = rawHost.replace(/^www\./, '');
-    const primaryNorm = normalizeDomainName(cfg.primaryDomain);
-    const primaryRec = cfg.domains.find((d) => d.id === cfg.primaryDomainId || d.domain === primaryNorm);
-    const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
-      .split(',')[0]
-      .trim()
-      .toLowerCase();
+    if (!isPreviewOrLocal && cfg && cfg.primaryDomain) {
+      const cleanHost = rawHost.replace(/^www\./, '');
+      const primaryRec = cfg.domains.find((d) => d.id === cfg.primaryDomainId || d.domain === primaryNorm);
+      const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
 
-    // 0. Canonical non-www enforcement (301 permanent redirect: www.<primary> -> https://<primary>)
-    if (
-      primaryNorm &&
-      !primaryNorm.startsWith('www.') &&
-      rawHost === `www.${primaryNorm}`
-    ) {
-      return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+      // 0. Canonical non-www enforcement (301 permanent redirect: www.<primary> -> https://<primary>)
+      if (
+        primaryNorm &&
+        !primaryNorm.startsWith('www.') &&
+        rawHost === `www.${primaryNorm}`
+      ) {
+        return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+      }
+
+      // 1. Secondary domain -> Primary domain redirect (strictly prevents self-redirect & loops)
+      const matchedSecondary = cfg.domains.find(
+        (d) =>
+          d.role !== 'primary' &&
+          d.redirectToPrimary &&
+          normalizeDomainName(d.domain) === cleanHost
+      );
+
+      if (
+        matchedSecondary &&
+        primaryRec &&
+        primaryRec.status === 'verified' &&
+        primaryNorm !== cleanHost
+      ) {
+        const targetProto = cfg.enforceHttps ? 'https' : forwardedProto || 'https';
+        const targetUrl = `${targetProto}://${primaryNorm}${req.originalUrl}`;
+        return res.redirect(matchedSecondary.redirectType === 302 ? 302 : 301, targetUrl);
+      }
+
+      // 2. HTTP -> HTTPS enforcement on primary domain (only when SSL is active & behind proxy)
+      if (
+        cfg.enforceHttps &&
+        cfg.httpToHttpsRedirect &&
+        forwardedProto === 'http' &&
+        cleanHost === primaryNorm &&
+        primaryRec?.ssl?.httpsEnabled
+      ) {
+        return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+      }
     }
 
-    // 1. Secondary domain -> Primary domain redirect (strictly prevents self-redirect & loops)
-    const matchedSecondary = cfg.domains.find(
-      (d) =>
-        d.role !== 'primary' &&
-        d.redirectToPrimary &&
-        normalizeDomainName(d.domain) === cleanHost
-    );
+    // 3. Dynamic Product / CMS / Technical SEO 301 & 302 Redirects (runs on local, preview & cPanel production)
+    const reqPathRaw = req.path || '/';
+    const isSystemOrAssetPath =
+      reqPathRaw === '/' ||
+      reqPathRaw.startsWith('/assets/') ||
+      reqPathRaw.startsWith('/cms-media/') ||
+      reqPathRaw === '/robots.txt' ||
+      reqPathRaw === '/sitemap.xml' ||
+      reqPathRaw.startsWith('/sitemap-') ||
+      /\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|json|map|txt|xml)$/i.test(reqPathRaw);
 
-    if (
-      matchedSecondary &&
-      primaryRec &&
-      primaryRec.status === 'verified' &&
-      primaryNorm !== cleanHost
-    ) {
-      const targetProto = cfg.enforceHttps ? 'https' : forwardedProto || 'https';
-      const targetUrl = `${targetProto}://${primaryNorm}${req.originalUrl}`;
-      return res.redirect(matchedSecondary.redirectType === 302 ? 302 : 301, targetUrl);
-    }
+    if (!isSystemOrAssetPath) {
+      let decodedPath = reqPathRaw;
+      try {
+        decodedPath = decodeURIComponent(reqPathRaw);
+      } catch {
+        decodedPath = reqPathRaw;
+      }
+      const cleanReqPath = decodedPath.length > 1 ? decodedPath.replace(/\/+$/, '') : decodedPath;
+      const redirects = db.seo_marketing?.technicalSeo?.redirects || [];
+      const firstRule = redirects.find(
+        (r) => r.enabled && r.fromPath.toLowerCase() === cleanReqPath.toLowerCase()
+      );
 
-    // 2. HTTP -> HTTPS enforcement on primary domain (only when SSL is active & behind proxy)
-    if (
-      cfg.enforceHttps &&
-      cfg.httpToHttpsRedirect &&
-      forwardedProto === 'http' &&
-      cleanHost === primaryNorm &&
-      primaryRec?.ssl?.httpsEnabled
-    ) {
-      return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+      if (firstRule) {
+        // Resolve multi-hop chains safely up to 5 hops & guard against circular loops
+        let currentTarget = firstRule.toPath;
+        const visited = new Set<string>([cleanReqPath.toLowerCase()]);
+        let statusCode = firstRule.statusCode === 302 ? 302 : 301;
+        let loopDetected = false;
+
+        for (let hop = 0; hop < 5; hop++) {
+          const targetLower = currentTarget.toLowerCase();
+          if (visited.has(targetLower)) {
+            loopDetected = true;
+            break;
+          }
+          visited.add(targetLower);
+          const nextRule = redirects.find(
+            (r) => r.enabled && r.fromPath.toLowerCase() === targetLower
+          );
+          if (!nextRule) break;
+          currentTarget = nextRule.toPath;
+          if (nextRule.statusCode === 301) statusCode = 301;
+        }
+
+        if (!loopDetected && currentTarget && currentTarget.toLowerCase() !== cleanReqPath.toLowerCase()) {
+          // Track hit counter
+          firstRule.hits = (firstRule.hits || 0) + 1;
+          writeDb(db);
+
+          // Preserve query string cleanly
+          const qIdx = req.originalUrl.indexOf('?');
+          const queryPart = qIdx >= 0 ? req.originalUrl.slice(qIdx) : '';
+          let finalLocation = currentTarget;
+          if (queryPart) {
+            finalLocation += currentTarget.includes('?') ? `&${queryPart.slice(1)}` : queryPart;
+          }
+          if (!isPreviewOrLocal && finalLocation.startsWith('/') && primaryNorm) {
+            finalLocation = `https://${primaryNorm}${finalLocation}`;
+          }
+          return res.redirect(statusCode, finalLocation);
+        }
+      }
     }
 
     return next();
@@ -1823,14 +1907,166 @@ async function startServer() {
   const normalizeCollectionTitleKey = (value: string): string =>
     value.trim().replace(/\s+/g, ' ').toLowerCase();
 
-  const slugifySegment = (value: string): string =>
-    value
-      .toLowerCase()
-      .trim()
-      .replace(/&/g, ' and ')
-      .replace(/[^a-z0-9\s-]/g, '')
-      .replace(/[\s_-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
+  const slugifySegment = (value: string): string => slugifyUnicodeSegment(value);
+
+  const getCanonicalOriginForDb = (db: ReturnType<typeof readDb>): string => {
+    const rawHost = normalizeDomainName(
+      db.seo_marketing?.technicalSeo?.primarySiteUrl ||
+        db.seo_marketing?.primarySiteUrl ||
+        db.domain_config?.primaryDomain ||
+        'banglaxpress.store'
+    ).replace(/^www\./, '');
+    return `https://${rawHost || 'banglaxpress.store'}`;
+  };
+
+  const applyProductUrlChangeAndRedirect = (
+    db: ReturnType<typeof readDb>,
+    existingProduct: Product | undefined,
+    nextProduct: Product,
+    actor: string,
+    role: AdminRole,
+    reasonPrefix = 'Product URL handle updated'
+  ): { product: Product; redirectCreated: boolean; oldPath: string | null; newPath: string } => {
+    const origin = getCanonicalOriginForDb(db);
+    const now = new Date().toISOString();
+
+    const newCatSlug = slugifyUnicodeSegment(nextProduct.category || 'products') || 'products';
+    const rawCandidateSlug = nextProduct.seo?.handle || nextProduct.slug || nextProduct.name || nextProduct.id;
+    const newProdSlug = slugifyUnicodeSegment(rawCandidateSlug) || slugifyUnicodeSegment(nextProduct.id);
+    const newPath = `/${newCatSlug}/${newProdSlug}`;
+    const newFullUrl = `${origin}${newPath}`;
+
+    const prevSlugs = new Set<string>(
+      Array.isArray(nextProduct.previousSlugs) ? nextProduct.previousSlugs : []
+    );
+    const prevPaths = new Set<string>(
+      Array.isArray(nextProduct.previousPaths) ? nextProduct.previousPaths : []
+    );
+
+    let oldPath: string | null = null;
+    let oldSlug: string | null = null;
+    let redirectCreated = false;
+
+    if (existingProduct) {
+      const oldCatSlug = slugifyUnicodeSegment(existingProduct.category || 'products') || 'products';
+      oldSlug =
+        slugifyUnicodeSegment(
+          existingProduct.seo?.handle || existingProduct.slug || existingProduct.name || existingProduct.id
+        ) || null;
+      if (oldSlug) {
+        oldPath = `/${oldCatSlug}/${oldSlug}`;
+      }
+    }
+
+    const updatedProduct: Product = {
+      ...nextProduct,
+      slug: newProdSlug,
+      url: newFullUrl,
+      seo: {
+        ...(nextProduct.seo || {}),
+        handle: newProdSlug,
+        url: newFullUrl
+      }
+    };
+
+    if (oldPath && oldPath.toLowerCase() !== newPath.toLowerCase()) {
+      if (oldSlug && oldSlug.toLowerCase() !== newProdSlug.toLowerCase()) {
+        prevSlugs.add(oldSlug);
+      }
+      prevPaths.add(oldPath);
+
+      // Remove newPath/newProdSlug from historical lists if reverting back to a previous slug
+      prevSlugs.delete(newProdSlug);
+      prevPaths.delete(newPath);
+
+      const seoState = db.seo_marketing;
+      if (seoState?.technicalSeo) {
+        if (!Array.isArray(seoState.technicalSeo.redirects)) {
+          seoState.technicalSeo.redirects = [];
+        }
+
+        // Remove any inverse or self redirect that would cause a loop upon restoring/updating
+        seoState.technicalSeo.redirects = seoState.technicalSeo.redirects.filter(
+          (r) =>
+            !(
+              r.fromPath.toLowerCase() === newPath.toLowerCase() &&
+              (r.toPath.toLowerCase() === oldPath!.toLowerCase() || r.toPath.toLowerCase() === newPath.toLowerCase())
+            )
+        );
+
+        // Create 301 redirect only when the old URL belonged to a published active product
+        if (existingProduct?.status === 'active') {
+          // Flatten any chained redirects previously pointing to oldPath -> point directly to newPath
+          seoState.technicalSeo.redirects = seoState.technicalSeo.redirects.map((r) =>
+            r.toPath.toLowerCase() === oldPath!.toLowerCase() &&
+            r.fromPath.toLowerCase() !== newPath.toLowerCase()
+              ? { ...r, toPath: newPath }
+              : r
+          );
+
+          const existingRule = seoState.technicalSeo.redirects.find(
+            (r) => r.fromPath.toLowerCase() === oldPath!.toLowerCase()
+          );
+          if (existingRule) {
+            existingRule.toPath = newPath;
+            existingRule.statusCode = 301;
+            existingRule.enabled = true;
+          } else {
+            seoState.technicalSeo.redirects.unshift({
+              id: `redir-prod-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              fromPath: oldPath,
+              toPath: newPath,
+              statusCode: 301,
+              enabled: true,
+              hits: 0,
+              createdAt: now,
+              createdBy: actor
+            });
+          }
+          redirectCreated = true;
+
+          appendSeoSyncLog(seoState, {
+            provider: 'technical_seo',
+            action: `${reasonPrefix}: created 301 redirect ${oldPath} → ${newPath}`,
+            status: 'success',
+            details: `Product "${updatedProduct.name}" (${updatedProduct.id})`,
+            actor
+          });
+        }
+
+        // Sync stored pagesMetadata if a custom SEO override record exists for this product
+        if (Array.isArray(seoState.pagesMetadata)) {
+          const pageKey = `product:${updatedProduct.id}`;
+          seoState.pagesMetadata = seoState.pagesMetadata.map((pm) =>
+            pm.pageKey === pageKey || pm.path.toLowerCase() === oldPath!.toLowerCase()
+              ? {
+                  ...pm,
+                  slug: newProdSlug,
+                  path: newPath,
+                  canonicalUrl: newFullUrl,
+                  updatedAt: now,
+                  updatedBy: actor
+                }
+              : pm
+          );
+        }
+      }
+
+      appendAuditLog(db, {
+        actor,
+        actorRole: role,
+        action: `${reasonPrefix}: ${oldPath} → ${newPath}`,
+        category: 'publish',
+        status: 'success',
+        details: `Product ID: ${updatedProduct.id}${redirectCreated ? ' · 301 redirect active' : ''}`
+      });
+    }
+
+    if (prevSlugs.size > 0) updatedProduct.previousSlugs = Array.from(prevSlugs);
+    if (prevPaths.size > 0) updatedProduct.previousPaths = Array.from(prevPaths);
+
+    return { product: updatedProduct, redirectCreated, oldPath, newPath };
+  };
 
   const isCollectionActiveForAssignment = (col: StoreCollectionRecord): boolean =>
     col.published !== false && col.status !== 'archived';
@@ -2344,7 +2580,7 @@ async function startServer() {
         }
 
         if (!changed) return prod;
-        const result: Product = {
+        let result: Product = {
           ...prod,
           category: nextCategory,
           collectionId: nextCollectionId,
@@ -2356,6 +2592,17 @@ async function startServer() {
           result.needsCollectionReview = true;
         } else {
           delete result.needsCollectionReview;
+        }
+        if (renamed && isPrimaryLinked) {
+          const urlOutcome = applyProductUrlChangeAndRedirect(
+            db,
+            prod,
+            result,
+            actor,
+            role,
+            `Collection "${updated.title}" renamed`
+          );
+          result = urlOutcome.product;
         }
         return result;
       });
@@ -2828,8 +3075,138 @@ async function startServer() {
     });
   });
 
+  // Validate candidate product handle / slug for format, reserved routes & uniqueness
+  app.get('/api/products/check-slug', (req, res) => {
+    const rawSlug = String(req.query.slug || '');
+    const category = String(req.query.category || 'products');
+    const excludeId = req.query.excludeId ? String(req.query.excludeId) : undefined;
+
+    const formatCheck = validateProductSlugFormat(rawSlug);
+    if (!formatCheck.valid) {
+      return res.json({
+        ok: true,
+        valid: false,
+        normalizedSlug: formatCheck.normalizedSlug,
+        formattedSuggestion: formatCheck.formattedSuggestion,
+        error: formatCheck.error
+      });
+    }
+
+    const db = readDb();
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category,
+      excludeProductId: excludeId,
+      products: db.custom_products || [],
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+
+    if (!collisionCheck.unique) {
+      return res.json({
+        ok: true,
+        valid: false,
+        normalizedSlug: formatCheck.normalizedSlug,
+        error: collisionCheck.error
+      });
+    }
+
+    const origin = getCanonicalOriginForDb(db);
+    const catSlug = slugifyUnicodeSegment(category || 'products') || 'products';
+    const canonicalUrl = `${origin}/${catSlug}/${formatCheck.normalizedSlug}`;
+
+    return res.json({
+      ok: true,
+      valid: true,
+      normalizedSlug: formatCheck.normalizedSlug,
+      canonicalUrl
+    });
+  });
+
+  // Dedicated endpoint to update ONLY a product's URL handle / slug without discarding unsaved editor fields
+  app.patch('/api/products/:id/slug', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update product handles.`
+      });
+    }
+
+    const rawSlug = String(req.body?.slug || '');
+    const formatCheck = validateProductSlugFormat(rawSlug);
+    if (!formatCheck.valid) {
+      return res.status(400).json({
+        ok: false,
+        error: formatCheck.error || 'Invalid product URL handle.'
+      });
+    }
+
+    const db = readDb();
+    const list = Array.isArray(db.custom_products) ? [...db.custom_products] : [];
+    const idx = list.findIndex((p) => p.id === req.params.id);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: 'Product not found.' });
+    }
+
+    const existingProd = list[idx];
+    const effectiveCategory =
+      typeof req.body?.category === 'string' && req.body.category.trim()
+        ? req.body.category.trim()
+        : existingProd.category;
+
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category: effectiveCategory,
+      excludeProductId: existingProd.id,
+      products: list,
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+
+    if (!collisionCheck.unique) {
+      return res.status(409).json({
+        ok: false,
+        error: collisionCheck.error
+      });
+    }
+
+    const now = new Date().toISOString();
+    const candidateProduct: Product = {
+      ...existingProd,
+      slug: formatCheck.normalizedSlug,
+      seo: {
+        ...(existingProd.seo || {}),
+        handle: formatCheck.normalizedSlug
+      },
+      updatedAt: now
+    };
+
+    const outcome = applyProductUrlChangeAndRedirect(
+      db,
+      existingProd,
+      candidateProduct,
+      actor,
+      role,
+      'Edited product handle / slug'
+    );
+
+    list[idx] = outcome.product;
+    db.custom_products = list;
+    invalidateSitemapCache();
+    writeDb(db);
+
+    return res.json({
+      ok: true,
+      product: outcome.product,
+      redirectCreated: outcome.redirectCreated,
+      oldPath: outcome.oldPath,
+      newPath: outcome.newPath
+    });
+  });
+
   app.post('/api/products/sync', (req, res) => {
-    const { permissions } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
         ok: false,
@@ -2843,15 +3220,55 @@ async function startServer() {
     const db = readDb();
     const now = new Date().toISOString();
     const existingById = new Map((db.custom_products || []).map((p) => [p.id, p]));
-    db.custom_products = (incoming as Product[]).map((p) => {
-      const prev = existingById.get(p.id);
-      const synced = syncProductCollectionAssignments(db, p);
-      return {
+    const nextProducts: Product[] = [];
+
+    for (const rawProd of incoming as Product[]) {
+      const prev = existingById.get(rawProd.id);
+      const synced = syncProductCollectionAssignments(db, rawProd);
+
+      const candidateSlugRaw =
+        synced.seo?.handle || synced.slug || suggestProductSlugFromTitle(synced.name) || synced.id;
+      const slugVal = validateProductSlugFormat(candidateSlugRaw);
+      const cleanSlug = slugVal.valid
+        ? slugVal.normalizedSlug
+        : suggestProductSlugFromTitle(synced.name) || slugifyUnicodeSegment(synced.id);
+
+      const collision = checkProductSlugCollision({
+        slug: cleanSlug,
+        category: synced.category,
+        excludeProductId: synced.id,
+        products: nextProducts,
+        redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+        cmsPages: db.cms?.pages || []
+      });
+
+      const resolvedSlug = collision.unique
+        ? cleanSlug
+        : `${cleanSlug}-${slugifyUnicodeSegment(synced.id).slice(-6)}`;
+
+      const stamped: Product = {
         ...synced,
+        slug: resolvedSlug,
+        seo: {
+          ...(synced.seo || {}),
+          handle: resolvedSlug
+        },
         createdAt: synced.createdAt || prev?.createdAt || now,
         updatedAt: now
       };
-    });
+
+      const urlOutcome = applyProductUrlChangeAndRedirect(
+        db,
+        prev,
+        stamped,
+        actor,
+        role,
+        'Synced product handle'
+      );
+      nextProducts.push(urlOutcome.product);
+    }
+
+    db.custom_products = nextProducts;
     invalidateSitemapCache();
     writeDb(db);
     return res.json({
@@ -2863,7 +3280,7 @@ async function startServer() {
   });
 
   app.put('/api/products/:id', (req, res) => {
-    const { permissions } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
         ok: false,
@@ -2880,8 +3297,43 @@ async function startServer() {
     const idx = list.findIndex((p) => p.id === req.params.id || p.id === incomingProduct.id);
     const existingProd = idx >= 0 ? list[idx] : undefined;
 
-    const productToSave: Product = {
-      ...incomingProduct,
+    const syncedCollectionProd = syncProductCollectionAssignments(db, incomingProduct);
+    const rawSlugInput = String(
+      syncedCollectionProd.seo?.handle ||
+        syncedCollectionProd.slug ||
+        suggestProductSlugFromTitle(syncedCollectionProd.name || '') ||
+        ''
+    );
+    const formatCheck = validateProductSlugFormat(rawSlugInput);
+    if (!formatCheck.valid) {
+      return res.status(400).json({
+        ok: false,
+        error: formatCheck.error || 'Invalid product URL handle.'
+      });
+    }
+
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category: syncedCollectionProd.category,
+      excludeProductId: syncedCollectionProd.id,
+      products: list,
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+    if (!collisionCheck.unique) {
+      return res.status(409).json({
+        ok: false,
+        error: collisionCheck.error
+      });
+    }
+
+    let productToSave: Product = {
+      ...syncedCollectionProd,
+      slug: formatCheck.normalizedSlug,
+      seo: {
+        ...(syncedCollectionProd.seo || {}),
+        handle: formatCheck.normalizedSlug
+      },
       createdAt: incomingProduct.createdAt || existingProd?.createdAt || now,
       updatedAt: now
     };
@@ -2895,20 +3347,33 @@ async function startServer() {
       productToSave.images = sortedMedia.map((m) => m.url);
     }
 
-    const syncedProduct = syncProductCollectionAssignments(db, productToSave);
+    const urlOutcome = applyProductUrlChangeAndRedirect(
+      db,
+      existingProd,
+      productToSave,
+      actor,
+      role,
+      'Saved product details'
+    );
+    productToSave = urlOutcome.product;
 
     if (idx >= 0) {
-      list[idx] = syncedProduct;
+      list[idx] = productToSave;
     } else {
-      list.unshift(syncedProduct);
+      list.unshift(productToSave);
     }
     db.custom_products = list;
-    if (typeof syncedProduct.stockCount === 'number' && Number.isFinite(syncedProduct.stockCount)) {
-      db.product_stock_ledger[syncedProduct.id] = Math.max(0, Math.floor(syncedProduct.stockCount));
+    if (typeof productToSave.stockCount === 'number' && Number.isFinite(productToSave.stockCount)) {
+      db.product_stock_ledger[productToSave.id] = Math.max(0, Math.floor(productToSave.stockCount));
     }
     invalidateSitemapCache();
     writeDb(db);
-    return res.json({ ok: true, product: syncedProduct, collections: db.collections });
+    return res.json({
+      ok: true,
+      product: productToSave,
+      collections: db.collections,
+      redirectCreated: urlOutcome.redirectCreated
+    });
   });
 
   app.get('/api/coupons', (_req, res) => {

@@ -118,6 +118,7 @@ interface AdminPanelModalProps {
   products: Product[];
   onAddNewProduct: (product: Product) => void;
   onUpdateProduct: (product: Product) => void;
+  onSyncProductState?: (product: Product) => void;
   onDeleteProduct: (productId: string) => void;
   onResetDefaultProducts?: () => void;
   onBulkImportProducts?: (products: Product[], replaceExisting: boolean) => void;
@@ -140,6 +141,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   products,
   onAddNewProduct,
   onUpdateProduct,
+  onSyncProductState,
   onDeleteProduct,
   onResetDefaultProducts,
   onBulkImportProducts,
@@ -476,9 +478,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   // Save from Shopify Product Editor
   const handleSaveFromEditor = (productToSave: Product) => {
-    const prodUrl =
-      productToSave.url ||
-      generateProductUrl(productToSave.category, productToSave.slug || productToSave.name);
+    const prodUrl = generateProductUrl(
+      productToSave.category,
+      productToSave.seo?.handle || productToSave.slug || productToSave.name
+    );
 
     const exists = products.some((p) => p.id === productToSave.id);
 
@@ -991,6 +994,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     initialProduct={editingProduct}
                     onSave={handleSaveFromEditor}
                     onUpdateProduct={onUpdateProduct}
+                    onSyncProductState={(syncedProd) => {
+                      if (editingProduct?.id === syncedProd.id) {
+                        setEditingProduct(syncedProd);
+                      }
+                      if (onSyncProductState) {
+                        onSyncProductState(syncedProd);
+                      } else {
+                        onUpdateProduct(syncedProd);
+                      }
+                    }}
                     onCancel={() => {
                       setIsEditorActive(false);
                       setEditingProduct(null);
@@ -1600,10 +1613,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
                                 {/* Generated Product Link Bar */}
                                 {(() => {
-                                  const cardUrl =
-                                    p.url && !p.url.includes('#')
-                                      ? p.url
-                                      : generateProductUrl(p.category, p.slug || p.name);
+                                  const cardUrl = generateProductUrl(
+                                    p.category,
+                                    p.seo?.handle || p.slug || p.name
+                                  );
                                   return (
                                     <div className="pt-1.5 border-t border-gray-100 flex items-center justify-between gap-1 text-[10px] bg-gray-50 -mx-3.5 -mb-3.5 px-3 py-1.5 rounded-b-xl border-b border-gray-200/60">
                                       <div className="flex items-center gap-1 min-w-0 text-emerald-800 font-mono truncate">

@@ -21,18 +21,18 @@ export interface ProductSharePayload {
  * Always prioritizes valid non-hash canonical URLs and falls back to clean dynamic route generation.
  */
 export function resolveCanonicalProductUrl(product: Product): string {
-  const candidates = [product.seo?.url, product.url];
-  for (const candidate of candidates) {
-    const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
-    if (!trimmed || trimmed.includes('#')) continue;
-    if (/^https?:\/\//i.test(trimmed)) {
-      return trimmed;
-    }
-    if (trimmed.startsWith('/')) {
-      return `${getStoreBaseUrl()}${trimmed}`;
-    }
+  const dynamicUrl = generateProductUrl(
+    product.category,
+    product.seo?.handle || product.slug || product.name
+  );
+  if (dynamicUrl) {
+    return dynamicUrl.replace(/^https?:\/\/www\.banglaxpress\.store/i, 'https://banglaxpress.store');
   }
-  return generateProductUrl(product.category, product.slug || product.name);
+  const fallback = String(product.seo?.url || product.url || '').trim();
+  if (fallback && !fallback.includes('#')) {
+    return fallback.startsWith('/') ? `${getStoreBaseUrl()}${fallback}` : fallback;
+  }
+  return getStoreBaseUrl();
 }
 
 /**

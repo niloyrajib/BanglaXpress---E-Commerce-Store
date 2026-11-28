@@ -41,6 +41,7 @@ import type {
 import type { CmsPageRecord } from '../src/types/cms.ts';
 import type { StoreCollectionRecord } from './db.ts';
 import { decryptSecret, encryptSecret, maskSecret } from './crypto.ts';
+import { slugifyUnicodeSegment } from '../src/utils/slugValidation.ts';
 
 export interface StoredIntegrationCredential {
   provider: IntegrationProviderId;
@@ -136,17 +137,7 @@ export function clearProviderCache(prefix?: string): void {
 }
 
 export function slugifyStoreSegment(input: string): string {
-  return (
-    String(input || '')
-      .toLowerCase()
-      .trim()
-      .replace(/&/g, '-and-')
-      .replace(/['"“”‘’`]/g, '')
-      .replace(/[^\w\u0980-\u09FF-]+/g, '-')
-      .replace(/--+/g, '-')
-      .replace(/^-+/, '')
-      .replace(/-+$/, '') || 'page'
-  );
+  return slugifyUnicodeSegment(input) || 'page';
 }
 
 export function slugifyText(input: string): string {
@@ -743,9 +734,9 @@ export function buildUnifiedPagesList(
     const key = `product:${prod.id}`;
     const saved = savedMap.get(key);
     const catSlug = slugifyStoreSegment(prod.category || 'all');
-    const prodSlug = slugifyStoreSegment(prod.slug || prod.name || prod.id);
+    const prodSlug = slugifyStoreSegment(prod.seo?.handle || prod.slug || prod.name || prod.id);
     const path = `/${catSlug}/${prodSlug}`;
-    const effectivePath = saved?.path ? (saved.path.startsWith('/') ? saved.path : `/${saved.path}`) : path;
+    const effectivePath = path;
     const bodyText = stripHtml(prod.description || prod.shortDescription || prod.banglaDescription || '');
     const defaultTitle =
       prod.seo?.title?.trim() || `${prod.name.trim().slice(0, 44)} | BanglaXpress`;
@@ -765,7 +756,7 @@ export function buildUnifiedPagesList(
       pageType: 'product',
       entityId: prod.id,
       entityName: prod.name,
-      slug: saved?.slug || prodSlug,
+      slug: prodSlug,
       path: effectivePath,
       seoTitle: saved?.seoTitle ?? defaultTitle,
       metaDescription: saved?.metaDescription ?? defaultDesc.slice(0, 160),
@@ -773,7 +764,7 @@ export function buildUnifiedPagesList(
       secondaryKeywords:
         saved?.secondaryKeywords ??
         Array.from(new Set([prod.category, prod.brand, ...(prod.tags || [])].filter(Boolean))).slice(0, 6),
-      canonicalUrl: normalizeCanonicalHref(saved?.canonicalUrl || `${site}${effectivePath}`, site),
+      canonicalUrl: normalizeCanonicalHref(`${site}${effectivePath}`, site),
       ogTitle: saved?.ogTitle || prod.seo?.ogTitle || defaultTitle,
       ogDescription: saved?.ogDescription || prod.seo?.ogDescription || defaultDesc.slice(0, 160),
       ogImage: saved?.ogImage || prod.seo?.ogImage || prod.images?.[0] || '',
@@ -1384,6 +1375,7 @@ export function buildSitemapBundle(
     redirects: redirects.filter((r) => r.enabled).map((r) => [r.fromPath, r.toPath]),
     products: (products || []).map((p) => [
       p.id,
+      p.seo?.handle,
       p.slug,
       p.category,
       p.status,

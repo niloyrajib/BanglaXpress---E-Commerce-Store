@@ -864,7 +864,7 @@ export default function App() {
     setNotFoundPath(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
-      const targetPath = getProductPath(p.category, p.slug || p.name);
+      const targetPath = getProductPath(p.category, p.seo?.handle || p.slug || p.name);
       if (window.location.pathname !== targetPath || window.location.hash) {
         window.history.pushState({ productId: p.id, fromCategory: activeCollectionCategory }, '', targetPath);
       }
@@ -1190,32 +1190,56 @@ export default function App() {
       const parsedProduct = parsedFromPath || parsedFromHash;
 
       if (parsedProduct) {
+        const cleanCurrentPath =
+          pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : pathname.toLowerCase();
         const found = publicProducts.find((prod) => {
           const catMatch =
             getCategorySlug(prod.category) === parsedProduct.categorySlug ||
             parsedProduct.categorySlug === 'products' ||
             parsedProduct.categorySlug === 'product' ||
             parsedProduct.categorySlug === 'all';
-          const prodSlug = getProductSlug(prod.slug || prod.name);
-          return (
+          const prodSlug = getProductSlug(prod.seo?.handle || prod.slug || prod.name);
+          if (
             (catMatch && prodSlug === parsedProduct.productSlug) ||
             prodSlug === parsedProduct.productSlug ||
             prod.id === parsedProduct.productSlug
-          );
+          ) {
+            return true;
+          }
+          if (
+            Array.isArray(prod.previousPaths) &&
+            prod.previousPaths.some((pp) => pp.replace(/\/+$/, '').toLowerCase() === cleanCurrentPath)
+          ) {
+            return true;
+          }
+          if (
+            Array.isArray(prod.previousSlugs) &&
+            prod.previousSlugs.some((ps) => ps.toLowerCase() === parsedProduct.productSlug)
+          ) {
+            return true;
+          }
+          return false;
         });
         if (found) {
           setActiveCmsPageSlug(null);
           setActiveStaticSeoPage(null);
           setNotFoundPath(null);
           setSelectedProductForPage(found);
-          // Normalize legacy #/category/product URLs into clean path URLs without #
-          if (parsedFromHash) {
-            try {
-              const cleanPath = getProductPath(found.category, found.slug || found.name);
-              window.history.replaceState({ productId: found.id }, '', cleanPath + window.location.search);
-            } catch {
-              // fallback
+          // Normalize legacy #/category/product or old redirected paths to the current canonical URL
+          try {
+            const canonicalCleanPath = getProductPath(
+              found.category,
+              found.seo?.handle || found.slug || found.name
+            );
+            if (parsedFromHash || cleanCurrentPath !== canonicalCleanPath.toLowerCase()) {
+              window.history.replaceState(
+                { productId: found.id },
+                '',
+                canonicalCleanPath + window.location.search
+              );
             }
+          } catch {
+            // fallback
           }
           return;
         }
@@ -1859,6 +1883,21 @@ export default function App() {
     }
     // If currently viewing this product on the full-screen Product Page, update it immediately!
     setSelectedProductForPage((prev) => (prev?.id === updated.id ? updated : prev));
+  };
+
+  // Sync product already persisted via targeted backend endpoint (e.g. PATCH /api/products/:id/slug) without triggering a duplicate PUT
+  const handleSyncProductStateOnly = (synced: Product) => {
+    setProducts((prev) => {
+      const next = prev.map((p) => (p.id === synced.id ? synced : p));
+      try {
+        localStorage.setItem('bx_custom_products', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    setQuickViewProduct((curr) => (curr?.id === synced.id ? synced : curr));
+    setSelectedProductForPage((curr) => (curr?.id === synced.id ? synced : curr));
   };
 
   const handleDeleteProduct = (productId: string) => {
@@ -2557,6 +2596,7 @@ export default function App() {
         products={products}
         onAddNewProduct={handleAddNewProduct}
         onUpdateProduct={handleUpdateProduct}
+        onSyncProductState={handleSyncProductStateOnly}
         onDeleteProduct={handleDeleteProduct}
         onResetDefaultProducts={handleResetDefaultProducts}
         onBulkImportProducts={handleBulkImportProducts}
