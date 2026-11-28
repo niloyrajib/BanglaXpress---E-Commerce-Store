@@ -16615,8 +16615,21 @@ function registerCustomerRoutes(app, getRequestActor2) {
 // server.ts
 var PORT = Number(process.env.PORT || 3e3);
 function getRequestActor(req) {
-  const rawRole = String(req.header("x-admin-role") || "super_admin");
-  const permissions = ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole) || ROLE_PERMISSIONS_LIST[0];
+  const headerRole = req.header("x-admin-role");
+  const rawRole = String(headerRole || "super_admin");
+  const matched = ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole);
+  const permissions = matched || {
+    role: rawRole,
+    label: headerRole ? String(headerRole) : "Restricted",
+    description: "Restricted Read-Only Role",
+    canManageConnections: false,
+    canImportAndEditProducts: false,
+    canPublishProducts: false,
+    canSyncInventory: false,
+    canManageOrders: false,
+    canManagePricingAndFinance: false,
+    canViewCredentialsMeta: false
+  };
   const actor = String(req.header("x-admin-user") || "AdminBX").slice(0, 80);
   return { actor, role: permissions.role, permissions };
 }
