@@ -220,10 +220,10 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   };
 
   const handleShare = () => {
-    const shareUrl = generateProductUrl(
-      product.category,
-      product.seo?.handle || product.slug || product.name
-    );
+    const shareUrl =
+      product.url && !product.url.includes('#')
+        ? product.url
+        : generateProductUrl(product.category, product.slug || product.name);
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shareUrl);
     }

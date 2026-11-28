@@ -133,8 +133,6 @@ export interface Product {
     url?: string;
   };
   faqs?: Array<{ id: string; question: string; answer: string }>;
-  previousSlugs?: string[];
-  previousPaths?: string[];
   createdAt?: string;
   updatedAt?: string;
 }

@@ -54,20 +54,7 @@ import {
   getStoredPricingRule
 } from '../../utils/dropshipImporter';
 import { getColorHex, detectColorName, getDisplayNameForColor, getColorSummaryStatement } from '../../utils/colorUtils';
-import {
-  generateProductUrl,
-  getCategorySlug,
-  getProductSlug,
-  getStoreBaseUrl,
-  slugify
-} from '../../utils/productUrl';
-import {
-  checkProductSlugCollision,
-  MAX_PRODUCT_SLUG_LENGTH,
-  slugifyUnicodeSegment,
-  suggestProductSlugFromTitle,
-  validateProductSlugFormat
-} from '../../utils/slugValidation';
+import { generateProductUrl, getCategorySlug, getProductSlug, getStoreBaseUrl, slugify } from '../../utils/productUrl';
 import { stripHtmlToText } from '../../utils/richText';
 import { normalizeBulkTiers } from '../../utils/bulkPricing';
 import { RichTextDescriptionEditor } from './RichTextDescriptionEditor';
@@ -89,7 +76,6 @@ interface ShopifyProductEditorProps {
   initialProduct?: Product | null;
   onSave: (product: Product) => void;
   onUpdateProduct?: (product: Product) => void;
-  onSyncProductState?: (product: Product) => void;
   onCancel: () => void;
   allProducts?: Product[];
   themeConfig?: ThemeConfig;
@@ -101,7 +87,6 @@ export const ShopifyProductEditor: React.FC<ShopifyProductEditorProps> = ({
   initialProduct,
   onSave,
   onUpdateProduct,
-  onSyncProductState,
   onCancel,
   allProducts = [],
   themeConfig,
@@ -1562,195 +1547,22 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   );
 
   // 13. SEARCH ENGINE LISTING & PRODUCT URL (SEO PREVIEW & EDIT)
-  const initialSavedHandle =
-    initialProduct?.seo?.handle ||
-    initialProduct?.slug ||
-    (initialProduct?.name ? suggestProductSlugFromTitle(initialProduct.name) : '');
   const [seoTitle, setSeoTitle] = useState(
     initialProduct?.seo?.title || initialProduct?.name || ''
   );
   const [seoDescription, setSeoDescription] = useState(
     stripHtmlToText(initialProduct?.seo?.description || initialProduct?.shortDescription || '')
   );
-  const [seoHandle, setSeoHandle] = useState(initialSavedHandle);
-  const [savedHandle, setSavedHandle] = useState(initialSavedHandle);
-  const [isHandleCustomized, setIsHandleCustomized] = useState(
-    Boolean(initialProduct?.seo?.handle || initialProduct?.slug)
+  const [seoHandle, setSeoHandle] = useState(
+    initialProduct?.seo?.handle || initialProduct?.slug || (initialProduct?.name ? slugify(initialProduct.name) : '')
   );
+  const [isHandleCustomized, setIsHandleCustomized] = useState(Boolean(initialProduct?.seo?.handle));
   const [isEditingSeo, setIsEditingSeo] = useState(false);
   const [copiedUrlToast, setCopiedUrlToast] = useState(false);
 
-  // Inline Handle / Slug Editor State inside Generated Product Link card
-  const [isInlineHandleEditorOpen, setIsInlineHandleEditorOpen] = useState(false);
-  const [handleDraft, setHandleDraft] = useState(initialSavedHandle);
-  const [handleError, setHandleError] = useState<string | null>(null);
-  const [handleSuggestion, setHandleSuggestion] = useState<string | null>(null);
-  const [isSavingHandle, setIsSavingHandle] = useState(false);
-  const [handleSavedNotice, setHandleSavedNotice] = useState<string | null>(null);
-  const handleSectionRef = useRef<HTMLDivElement | null>(null);
-
-  // Live Canonical Product URL: https://banglaxpress.store/<category>/<product-handle>
-  const currentProductSlug = seoHandle || (name ? suggestProductSlugFromTitle(name) : 'new-product');
-  const currentProductUrl = generateProductUrl(category || 'products', currentProductSlug);
-  const liveHandlePreviewSlug = isInlineHandleEditorOpen
-    ? handleDraft.trim() || currentProductSlug
-    : currentProductSlug;
-  const liveHandlePreviewUrl = `${getStoreBaseUrl()}/${getCategorySlug(category || 'products')}/${liveHandlePreviewSlug}`;
-
-  const evaluateCandidateHandle = useCallback(
-    (rawVal: string): { valid: boolean; normalizedSlug: string; error?: string; formattedSuggestion?: string } => {
-      const formatRes = validateProductSlugFormat(rawVal);
-      if (!formatRes.valid) {
-        return {
-          valid: false,
-          normalizedSlug: formatRes.normalizedSlug,
-          error: formatRes.error,
-          formattedSuggestion: formatRes.formattedSuggestion
-        };
-      }
-      const collisionRes = checkProductSlugCollision({
-        slug: formatRes.normalizedSlug,
-        category: category || 'products',
-        excludeProductId: initialProduct?.id,
-        products: allProducts
-      });
-      if (!collisionRes.unique) {
-        return {
-          valid: false,
-          normalizedSlug: formatRes.normalizedSlug,
-          error: collisionRes.error
-        };
-      }
-      return {
-        valid: true,
-        normalizedSlug: formatRes.normalizedSlug
-      };
-    },
-    [allProducts, category, initialProduct?.id]
-  );
-
-  const handleOpenInlineHandleEditor = () => {
-    const startSlug = seoHandle || (name ? suggestProductSlugFromTitle(name) : '');
-    setHandleDraft(startSlug);
-    setHandleError(null);
-    setHandleSuggestion(null);
-    setIsInlineHandleEditorOpen(true);
-  };
-
-  const handleCancelInlineHandleEditor = () => {
-    setHandleDraft(seoHandle);
-    setHandleError(null);
-    setHandleSuggestion(null);
-    setIsInlineHandleEditorOpen(false);
-  };
-
-  const handleChangeDraftSlug = (nextRaw: string) => {
-    setHandleDraft(nextRaw);
-    setHandleSavedNotice(null);
-    const check = evaluateCandidateHandle(nextRaw);
-    setHandleError(check.valid ? null : check.error || null);
-    setHandleSuggestion(check.formattedSuggestion || null);
-  };
-
-  const handleRegenerateHandleFromTitle = () => {
-    const suggested = suggestProductSlugFromTitle(name || 'product');
-    if (!suggested) {
-      setHandleError('অনুগ্রহ করে প্রথমে Product Title লিখুন (Enter a product title first).');
-      return;
-    }
-    setHandleDraft(suggested);
-    const check = evaluateCandidateHandle(suggested);
-    setHandleError(check.valid ? null : check.error || null);
-    setHandleSuggestion(null);
-  };
-
-  const handleSaveInlineSlug = async () => {
-    const localCheck = evaluateCandidateHandle(handleDraft);
-    if (!localCheck.valid) {
-      setHandleError(localCheck.error || 'Invalid URL handle.');
-      setHandleSuggestion(localCheck.formattedSuggestion || null);
-      return;
-    }
-
-    const candidateSlug = localCheck.normalizedSlug;
-    setIsSavingHandle(true);
-    setHandleError(null);
-    setHandleSuggestion(null);
-
-    try {
-      // Server-side uniqueness & reserved-route check (includes historical URLs & redirects)
-      const qs = new URLSearchParams({
-        slug: candidateSlug,
-        category: category || 'products',
-        ...(initialProduct?.id ? { excludeId: initialProduct.id } : {})
-      }).toString();
-      const checkRes = await fetch(`/api/products/check-slug?${qs}`);
-      const checkJson = await checkRes.json().catch(() => null);
-      if (checkRes.ok && checkJson && checkJson.valid === false) {
-        setHandleError(checkJson.error || 'This URL handle is already in use. Please choose another unique handle.');
-        if (checkJson.formattedSuggestion) {
-          setHandleSuggestion(checkJson.formattedSuggestion);
-        }
-        return;
-      }
-
-      const persistedInBackend = Boolean(
-        initialProduct?.id && allProducts.some((p) => p.id === initialProduct.id)
-      );
-
-      if (persistedInBackend && initialProduct?.id) {
-        const patchRes = await fetch(`/api/products/${encodeURIComponent(initialProduct.id)}/slug`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            slug: candidateSlug,
-            category: category || initialProduct.category
-          })
-        });
-        const patchJson = await patchRes.json().catch(() => null);
-        if (!patchRes.ok || !patchJson?.ok) {
-          setHandleError(patchJson?.error || 'Failed to save product URL handle.');
-          return;
-        }
-        const updatedServerProduct = patchJson.product as Product;
-        const confirmedSlug =
-          updatedServerProduct.seo?.handle || updatedServerProduct.slug || candidateSlug;
-
-        setSeoHandle(confirmedSlug);
-        setSavedHandle(confirmedSlug);
-        setHandleDraft(confirmedSlug);
-        setIsHandleCustomized(true);
-        setIsInlineHandleEditorOpen(false);
-        (onSyncProductState || onUpdateProduct)?.(updatedServerProduct);
-
-        const noticeMsg = patchJson.redirectCreated
-          ? 'Handle saved & 301 redirect created from previous URL.'
-          : 'Product handle saved to database!';
-        setHandleSavedNotice(noticeMsg);
-        setTimeout(() => setHandleSavedNotice(null), 5000);
-        showToast(
-          patchJson.redirectCreated
-            ? 'নতুন URL হ্যান্ডেল সংরক্ষণ হয়েছে এবং পুরনো লিঙ্কে 301 রিডাইরেক্ট সেট করা হয়েছে!'
-            : 'প্রোডাক্টের URL হ্যান্ডেল সফলভাবে সংরক্ষণ করা হয়েছে!'
-        );
-      } else {
-        // New or unsaved product: apply validated custom handle to form state
-        setSeoHandle(candidateSlug);
-        setSavedHandle(candidateSlug);
-        setHandleDraft(candidateSlug);
-        setIsHandleCustomized(true);
-        setIsInlineHandleEditorOpen(false);
-        notifyChange();
-        setHandleSavedNotice('Custom handle ready — save product to publish.');
-        setTimeout(() => setHandleSavedNotice(null), 5000);
-        showToast('কাস্টম URL হ্যান্ডেল সেট করা হয়েছে! প্রোডাক্ট Save করলে ডাটাবেসে সংরক্ষিত হবে।');
-      }
-    } catch {
-      setHandleError('Network error while validating or saving handle. Please try again.');
-    } finally {
-      setIsSavingHandle(false);
-    }
-  };
+  // Live Canonical Product URL: https://www.banglaxpress.store/<category>/<product-name>
+  const currentProductSlug = seoHandle || (name ? slugify(name) : 'new-product');
+  const currentProductUrl = generateProductUrl(category, currentProductSlug);
 
   // DROPSHIP 1-CLICK IMPORTER STATE (CJ, ALIEXPRESS, 1688, ALIBABA, TAOBAO)
   const [isDropshipQuickImportOpen, setIsDropshipQuickImportOpen] = useState(false);
@@ -1882,18 +1694,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     if (prod.seo) {
       if (prod.seo.title) setSeoTitle(prod.seo.title);
       if (prod.seo.description) setSeoDescription(prod.seo.description);
-      if (prod.seo.handle) {
-        setSeoHandle(prod.seo.handle);
-        setHandleDraft(prod.seo.handle);
-      }
+      if (prod.seo.handle) setSeoHandle(prod.seo.handle);
     }
-    if (!prod.seo?.handle && !isHandleCustomized && prod.name) {
-      const nextHandle = suggestProductSlugFromTitle(prod.name);
-      setSeoHandle(nextHandle);
-      setHandleDraft(nextHandle);
-    }
-    setHandleError(null);
-    setHandleSuggestion(null);
     if (prod.bulkPricingTiers) {
       setBulkPricingTiers(prod.bulkPricingTiers.map((t) => ({ ...t })));
     }
@@ -2366,7 +2168,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   };
 
   // Final Save Handler
-  const handleSaveProduct = async () => {
+  const handleSaveProduct = () => {
     if (!name.trim()) {
       showToast('অনুগ্রহ করে প্রোডাক্টের শিরোনাম (Title) প্রদান করুন!');
       return;
@@ -2400,42 +2202,6 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
 
     const finalCategoryName = selectedPrimaryCol ? selectedPrimaryCol.title : category;
     const finalCollectionId = selectedPrimaryCol ? selectedPrimaryCol.id : undefined;
-
-    // Validate product URL handle / slug before saving (supports inline draft or committed seoHandle)
-    const rawCandidateHandle = (
-      isInlineHandleEditorOpen ? handleDraft : seoHandle || suggestProductSlugFromTitle(name)
-    ).trim();
-    const slugCheck = evaluateCandidateHandle(rawCandidateHandle);
-    if (!slugCheck.valid) {
-      setHandleDraft(rawCandidateHandle);
-      setHandleError(slugCheck.error || 'Invalid product URL handle.');
-      setHandleSuggestion(slugCheck.formattedSuggestion || null);
-      setIsInlineHandleEditorOpen(true);
-      handleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      showToast(slugCheck.error || 'অনুগ্রহ করে একটি বৈধ ও ইউনিক URL হ্যান্ডেল দিন!');
-      return;
-    }
-
-    // Server-side uniqueness verification against persisted products, historical URLs & redirects
-    try {
-      const qs = new URLSearchParams({
-        slug: slugCheck.normalizedSlug,
-        category: finalCategoryName || 'products',
-        ...(initialProduct?.id ? { excludeId: initialProduct.id } : {})
-      }).toString();
-      const srvRes = await fetch(`/api/products/check-slug?${qs}`);
-      const srvJson = await srvRes.json().catch(() => null);
-      if (srvRes.ok && srvJson && srvJson.valid === false) {
-        setHandleDraft(slugCheck.normalizedSlug);
-        setHandleError(srvJson.error || 'This URL handle is already in use. Please choose another unique handle.');
-        setIsInlineHandleEditorOpen(true);
-        handleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        showToast(srvJson.error || 'This URL handle is already in use. Please choose another unique handle.');
-        return;
-      }
-    } catch {
-      // Fallback to client validation if check endpoint temporarily unreachable
-    }
 
     // Resolve all assigned collection IDs & titles (deduplicated)
     const validIdsSet = new Set<string>();
@@ -2502,12 +2268,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
         ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100)
         : 0;
 
-    const finalProductSlug = slugCheck.normalizedSlug;
+    const finalProductSlug = getProductSlug(seoHandle || name || `product-${Date.now()}`);
     const finalProductUrl = generateProductUrl(finalCategoryName || 'products', finalProductSlug);
-    setSeoHandle(finalProductSlug);
-    setSavedHandle(finalProductSlug);
-    setHandleError(null);
-    setIsInlineHandleEditorOpen(false);
 
     const colorOpt = options.find((o) => {
       const l = o.name.toLowerCase();
@@ -2547,8 +2309,6 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
         name.trim(),
       slug: finalProductSlug,
       url: finalProductUrl,
-      previousSlugs: initialProduct?.previousSlugs,
-      previousPaths: initialProduct?.previousPaths,
       category: finalCategoryName,
       collectionId: finalCollectionId,
       collectionIds: finalCollectionIds,
@@ -2773,11 +2533,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                 const newName = e.target.value;
                 setName(newName);
                 if (!isHandleCustomized) {
-                  const autoSlug = suggestProductSlugFromTitle(newName);
+                  const autoSlug = slugify(newName);
                   setSeoHandle(autoSlug);
-                  if (isInlineHandleEditorOpen) {
-                    setHandleDraft(autoSlug);
-                  }
                 }
                 if (!seoTitle || seoTitle === name) {
                   setSeoTitle(newName);
@@ -2809,10 +2566,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
             />
 
             {/* Generated Product Link Banner matching user specification */}
-            <div
-              ref={handleSectionRef}
-              className="p-3 bg-gradient-to-r from-emerald-50/80 via-slate-50 to-emerald-50/40 border border-emerald-200/90 rounded-xl space-y-2"
-            >
+            <div className="p-3 bg-gradient-to-r from-emerald-50/80 via-slate-50 to-emerald-50/40 border border-emerald-200/90 rounded-xl space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
                   <Globe className="w-3.5 h-3.5 text-emerald-600" />
@@ -2822,17 +2576,11 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                   <button
                     type="button"
                     onClick={() => {
-                      const urlToCopy = currentProductUrl;
                       if (navigator.clipboard) {
-                        navigator.clipboard.writeText(urlToCopy).then(() => {
-                          setCopiedUrlToast(true);
-                          setTimeout(() => setCopiedUrlToast(false), 2000);
-                          showToast('প্রোডাক্ট লিঙ্ক কপি হয়েছে!');
-                        }).catch(() => {
-                          showToast('ক্লিপবোর্ডে কপি করা যায়নি।');
-                        });
-                      } else {
-                        showToast(urlToCopy);
+                        navigator.clipboard.writeText(currentProductUrl);
+                        setCopiedUrlToast(true);
+                        setTimeout(() => setCopiedUrlToast(false), 2000);
+                        showToast('প্রোডাক্ট লিঙ্ক কপি হয়েছে!');
                       }
                     }}
                     className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
@@ -2854,29 +2602,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                     href={currentProductUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={(e) => {
-                      if (status !== 'active') {
-                        e.preventDefault();
-                        showToast(
-                          `এই পণ্যটি বর্তমানে "${status}" অবস্থায় রয়েছে। লাইভ প্রোডাক্ট লিঙ্ক দেখতে Status "Active" করে Save করুন।`
-                        );
-                        return;
-                      }
-                      if (isInlineHandleEditorOpen && handleDraft.trim() !== seoHandle) {
-                        e.preventDefault();
-                        showToast('প্রথমে নতুন handle টি Save করুন, তারপর লাইভ লিঙ্ক ওপেন করুন।');
-                      }
-                    }}
-                    className={`p-1 rounded transition-colors ${
-                      status !== 'active'
-                        ? 'text-amber-600 hover:bg-amber-100'
-                        : 'hover:bg-emerald-100 text-emerald-700'
-                    }`}
-                    title={
-                      status !== 'active'
-                        ? 'Draft / Archived products are not publicly accessible yet'
-                        : 'Open saved product link in new tab'
-                    }
+                    className="p-1 hover:bg-emerald-100 text-emerald-700 rounded transition-colors"
+                    title="Open product link in new tab"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
@@ -2889,138 +2616,18 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                   {currentProductUrl}
                 </span>
               </div>
-
-              {handleSavedNotice && (
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-100/80 border border-emerald-300 rounded-lg px-2.5 py-1.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                  <span>{handleSavedNotice}</span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-500 pt-0.5">
-                <span className="break-all">
-                  Category: <span className="font-semibold text-gray-700">{category || 'Unassigned'}</span> • Slug:{' '}
-                  <span className="font-mono text-gray-700">{currentProductSlug}</span>
+              <div className="flex items-center justify-between text-[10px] text-gray-500 pt-0.5">
+                <span>
+                  Category: <span className="font-semibold text-gray-700">{category}</span> • Slug: <span className="font-mono text-gray-700">{currentProductSlug}</span>
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    isInlineHandleEditorOpen
-                      ? handleCancelInlineHandleEditor()
-                      : handleOpenInlineHandleEditor()
-                  }
-                  className="text-[#008060] font-semibold hover:underline cursor-pointer shrink-0"
+                  onClick={() => setIsEditingSeo(true)}
+                  className="text-[#008060] font-semibold hover:underline"
                 >
-                  {isInlineHandleEditorOpen ? 'Close handle editor' : 'Edit handle / slug'}
+                  Edit handle / slug
                 </button>
               </div>
-
-              {/* Inline Editable Handle / Slug Panel */}
-              {isInlineHandleEditorOpen && (
-                <div className="mt-2 p-3 bg-white border border-emerald-300 rounded-xl space-y-2.5 shadow-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <label className="block text-[11px] font-bold text-gray-800">
-                        Product URL Handle / Slug (ইউআরএল স্লাগ পরিবর্তন)
-                      </label>
-                      <p className="text-[10px] text-gray-500">
-                        Only the product slug changes; domain and category segment stay protected.
-                        {initialProduct?.status === 'active'
-                          ? ' A permanent 301 redirect is created automatically for the previous URL.'
-                          : ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleRegenerateHandleFromTitle}
-                      className="px-2 py-1 rounded-md border border-gray-300 hover:bg-gray-50 text-[10px] font-semibold text-gray-700 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>Regenerate from title</span>
-                    </button>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row sm:items-stretch rounded-lg border border-gray-300 focus-within:border-[#008060] focus-within:ring-1 focus-within:ring-[#008060] overflow-hidden bg-white">
-                    <span className="px-2.5 py-1.5 bg-gray-100 border-b sm:border-b-0 sm:border-r border-gray-300 text-[11px] font-mono text-gray-500 flex items-center truncate sm:max-w-[260px]">
-                      {getStoreBaseUrl()}/{getCategorySlug(category || 'products')}/
-                    </span>
-                    <input
-                      type="text"
-                      value={handleDraft}
-                      maxLength={MAX_PRODUCT_SLUG_LENGTH + 20}
-                      onChange={(e) => handleChangeDraftSlug(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleSaveInlineSlug();
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault();
-                          handleCancelInlineHandleEditor();
-                        }
-                      }}
-                      placeholder={suggestProductSlugFromTitle(name || 'product-handle')}
-                      className="flex-1 px-2.5 py-1.5 text-xs font-mono text-gray-900 outline-none bg-white"
-                      aria-label="Product URL handle"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] text-gray-500">
-                    <span className="font-mono break-all">
-                      Live preview:{' '}
-                      <span className="font-semibold text-emerald-700">{liveHandlePreviewUrl}</span>
-                    </span>
-                    <span className="shrink-0 ml-2 font-mono">
-                      {handleDraft.trim().length}/{MAX_PRODUCT_SLUG_LENGTH}
-                    </span>
-                  </div>
-
-                  {handleError && (
-                    <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800 flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold flex items-center gap-1">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{handleError}</span>
-                      </span>
-                      {handleSuggestion && (
-                        <button
-                          type="button"
-                          onClick={() => handleChangeDraftSlug(handleSuggestion)}
-                          className="px-2 py-0.5 rounded bg-white border border-rose-300 hover:bg-rose-100 text-[10px] font-bold text-rose-800 cursor-pointer"
-                        >
-                          Use "{handleSuggestion}"
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <span className="text-[10px] text-gray-400">
-                      Current saved:{' '}
-                      <code className="font-mono text-gray-600">
-                        {savedHandle || currentProductSlug}
-                      </code>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleCancelInlineHandleEditor}
-                        disabled={isSavingHandle}
-                        className="px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-700 cursor-pointer disabled:opacity-50"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSaveInlineSlug}
-                        disabled={isSavingHandle || Boolean(handleError)}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>{isSavingHandle ? 'Saving...' : 'Save Handle'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
@@ -4985,44 +4592,24 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between text-[11px] text-gray-600 mb-1">
-                    <label className="font-bold">URL handle (Slug)</label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const regen = suggestProductSlugFromTitle(name || 'product');
-                        if (regen) {
-                          setSeoHandle(regen);
-                          setIsHandleCustomized(false);
-                          notifyChange();
-                        }
-                      }}
-                      className="text-[10px] text-[#008060] font-semibold hover:underline cursor-pointer"
-                    >
-                      Reset from title
-                    </button>
-                  </div>
+                  <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                    URL handle (Slug)
+                  </label>
                   <div className="flex items-center">
                     <span className="px-3 py-1.5 bg-gray-100 border border-r-0 border-gray-300 rounded-l-lg text-[11px] text-gray-500 font-mono truncate max-w-[240px]">
-                      {getStoreBaseUrl()}/{getCategorySlug(category || 'products')}/
+                      {getStoreBaseUrl()}/{getCategorySlug(category)}/
                     </span>
                     <input
                       type="text"
                       value={seoHandle}
-                      placeholder={suggestProductSlugFromTitle(name || 'product-title')}
+                      placeholder={getProductSlug(name || 'product-title')}
                       onChange={(e) => {
                         setSeoHandle(e.target.value);
-                        setIsHandleCustomized(true);
                         notifyChange();
                       }}
                       className="flex-1 px-3 py-1.5 text-xs font-mono border border-gray-300 rounded-r-lg outline-none focus:border-[#008060]"
                     />
                   </div>
-                  {seoHandle.trim() && !validateProductSlugFormat(seoHandle).valid && (
-                    <p className="text-[10px] text-rose-600 mt-1 font-medium">
-                      {validateProductSlugFormat(seoHandle).error}
-                    </p>
-                  )}
                   <p className="text-[10px] text-gray-500 mt-1">
                     লাইভ লিঙ্ক: <span className="font-mono text-[#008060] font-medium">{currentProductUrl}</span>
                   </p>
