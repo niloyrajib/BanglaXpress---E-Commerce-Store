@@ -639,7 +639,39 @@ export default function App() {
   };
 
   // Modals, Collection Page, CMS Public Page, Static/Blog SEO Page & Product Page state
-  const [selectedProductForPage, setSelectedProductForPage] = useState<Product | null>(null);
+  const getInitialProductRouteMatch = (): { categorySlug: string; productSlug: string; pathname: string } | null => {
+    try {
+      const rawPath = window.location.pathname || '/';
+      const pathname = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+      const lower = pathname.toLowerCase();
+      const reserved = new Set(['/','/all-products','/collections','/flash-deals','/about-us','/return-policy','/terms','/privacy-policy','/delivery-guide','/contact-us','/faq','/admin','/login','/register','/signin','/signup','/account','/orders','/cart','/checkout','/wishlist','/compare','/search']);
+      if (reserved.has(lower)) return null;
+      if (lower.startsWith('/collections/') || lower.startsWith('/cms-media/') || lower.startsWith('/assets/') || lower.startsWith('/api/')) return null;
+      const parsed = parseProductPath(pathname);
+      return parsed ? { ...parsed, pathname } : null;
+    } catch { return null; }
+  };
+  const initialProductRouteMatch = getInitialProductRouteMatch();
+  const [selectedProductForPage, setSelectedProductForPage] = useState<Product | null>(() => {
+    if (!initialProductRouteMatch) return null;
+    try {
+      const seed = (() => {
+        try { const saved = localStorage.getItem('bx_custom_products'); if (saved) { const parsed = JSON.parse(saved); if (Array.isArray(parsed) && parsed.length > 0) return parsed; } } catch {}
+        return PRODUCTS;
+      })();
+      const cleanCurrentPath = initialProductRouteMatch.pathname.toLowerCase();
+      const found = seed.find((prod: any) => {
+        const catMatch = getCategorySlug(prod.category) === initialProductRouteMatch.categorySlug || initialProductRouteMatch.categorySlug === 'products' || initialProductRouteMatch.categorySlug === 'product' || initialProductRouteMatch.categorySlug === 'all';
+        const prodSlug = getProductSlug(prod.seo?.handle || prod.slug || prod.name);
+        if ((catMatch && prodSlug === initialProductRouteMatch.productSlug) || prodSlug === initialProductRouteMatch.productSlug || prod.id === initialProductRouteMatch.productSlug) return true;
+        if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp: string) => pp.replace(/\/+$/, '').toLowerCase() === cleanCurrentPath)) return true;
+        if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps: string) => String(ps).toLowerCase() === initialProductRouteMatch.productSlug)) return true;
+        return false;
+      });
+      return found || null;
+    } catch { return null; }
+  });
+  const [pendingProductRoute, setPendingProductRoute] = useState<boolean>(() => Boolean(initialProductRouteMatch) && !selectedProductForPage);
   const [activeCollectionCategory, setActiveCollectionCategory] = useState<string | null>(null);
   const [activeCmsPageSlug, setActiveCmsPageSlug] = useState<string | null>(null);
   const [activeStaticSeoPage, setActiveStaticSeoPage] = useState<SeoPageMetadataRecord | null>(null);
@@ -1076,6 +1108,7 @@ export default function App() {
       ]);
       if (privateUtilityRoutes.has(lowerPath)) {
         setSelectedProductForPage(null);
+        setPendingProductRoute(false);
         setActiveCollectionCategory(null);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
@@ -1109,6 +1142,7 @@ export default function App() {
 
       if (lowerPath === '/all-products' || lowerPath === '/collections') {
         setSelectedProductForPage(null);
+        setPendingProductRoute(false);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
         setNotFoundPath(null);
@@ -1119,6 +1153,7 @@ export default function App() {
 
       if (lowerPath === '/flash-deals') {
         setSelectedProductForPage(null);
+        setPendingProductRoute(false);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
         setNotFoundPath(null);
@@ -1144,6 +1179,7 @@ export default function App() {
       );
       if (matchedCmsPage || KNOWN_CMS_PATHS.has(lowerPath)) {
         setSelectedProductForPage(null);
+        setPendingProductRoute(false);
         setActiveCollectionCategory(null);
         setActiveStaticSeoPage(null);
         setNotFoundPath(null);
@@ -1157,6 +1193,7 @@ export default function App() {
         const resolvedCol = resolveCategoryBySlug(colSlug, storeCategories, publicProducts);
         if (resolvedCol) {
           setSelectedProductForPage(null);
+          setPendingProductRoute(false);
           setActiveCmsPageSlug(null);
           setActiveStaticSeoPage(null);
           setNotFoundPath(null);
@@ -1175,6 +1212,7 @@ export default function App() {
       );
       if (matchedStaticSeo) {
         setSelectedProductForPage(null);
+        setPendingProductRoute(false);
         setActiveCollectionCategory(null);
         setActiveCmsPageSlug(null);
         setNotFoundPath(null);
@@ -1190,6 +1228,7 @@ export default function App() {
       const parsedProduct = parsedFromPath || parsedFromHash;
 
       if (parsedProduct) {
+        setPendingProductRoute(true);
         const cleanCurrentPath =
           pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : pathname.toLowerCase();
         const found = publicProducts.find((prod) => {
@@ -1225,6 +1264,7 @@ export default function App() {
           setActiveStaticSeoPage(null);
           setNotFoundPath(null);
           setSelectedProductForPage(found);
+          setPendingProductRoute(false);
           // Normalize legacy #/category/product or old redirected paths to the current canonical URL
           try {
             const canonicalCleanPath = getProductPath(
@@ -1261,10 +1301,12 @@ export default function App() {
           setNotFoundPath(null);
           if (resolved.name === 'all') {
             setSelectedProductForPage(null);
+            setPendingProductRoute(false);
             setActiveCollectionCategory(null);
             setSelectedCategory('all');
           } else {
             setSelectedProductForPage(null);
+            setPendingProductRoute(false);
             setSelectedCategory(resolved.name);
             setActiveCollectionCategory(resolved.name);
           }
@@ -1282,6 +1324,7 @@ export default function App() {
 
       if (pathname === '/' && !hash) {
         setSelectedProductForPage(null);
+        setPendingProductRoute(false);
         setActiveCollectionCategory(null);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
@@ -1305,6 +1348,7 @@ export default function App() {
         setActiveCollectionCategory(null);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
+        setPendingProductRoute(false);
         setNotFoundPath(pathname);
         if (!logged404PathsRef.current.has(pathname)) {
           logged404PathsRef.current.add(pathname);
@@ -1334,6 +1378,45 @@ export default function App() {
     productsLoaded,
     collectionsLoaded
   ]);
+
+  // Fast direct product resolve for deep links (resolve-pending-product)
+  React.useEffect(() => {
+    if (!pendingProductRoute || selectedProductForPage) return;
+    const rawPath = window.location.pathname || '/';
+    const pathname = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+    const parsed = parseProductPath(pathname);
+    if (!parsed) { setPendingProductRoute(false); return; }
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    (async () => {
+      try {
+        const qs = new URLSearchParams({ slug: parsed.productSlug, category: parsed.categorySlug, path: pathname });
+        const res = await fetch('/api/products/resolve?' + qs.toString(), { signal: ctrl.signal, cache: 'no-store' });
+        if (cancelled) return;
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          const prod = data?.product;
+          if (prod && prod.id) {
+            setProducts((prev) => prev.some((p) => p.id === prod.id) ? prev.map((p) => p.id === prod.id ? { ...p, ...prod } : p) : [...prev, prod]);
+            setSelectedProductForPage(prod);
+            setPendingProductRoute(false);
+            setNotFoundPath(null);
+            return;
+          }
+        }
+        if (res.status === 404 && productsLoaded && cmsLoaded && seoConfigLoaded && collectionsLoaded) {
+          setPendingProductRoute(false);
+          setNotFoundPath(pathname);
+        }
+      } catch {
+        // keep pending; full catalog load/deep-link effect will resolve or 404
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
+  }, [pendingProductRoute, selectedProductForPage, productsLoaded, cmsLoaded, seoConfigLoaded, collectionsLoaded]);
 
   // Keep browser document title, canonicals, robots & AEO structured data synced with active view
   React.useEffect(() => {
@@ -2279,6 +2362,26 @@ export default function App() {
           onBackToHome={goHomePage}
           onNavigatePath={openCmsPath}
         />
+      ) : pendingProductRoute && !selectedProductForPage ? (
+        <main className="flex-1 bg-white">
+          <div className="max-w-7xl mx-auto px-4 py-6 sm:py-10">
+            <div className="h-4 w-48 bg-gray-200 rounded animate-pulse mb-6" />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div className="aspect-square bg-gray-100 rounded-2xl animate-pulse" />
+              <div className="space-y-4">
+                <div className="h-7 bg-gray-200 rounded w-4/5 animate-pulse" />
+                <div className="h-5 bg-gray-100 rounded w-2/5 animate-pulse" />
+                <div className="h-10 bg-gray-200 rounded w-1/3 animate-pulse" />
+                <div className="h-24 bg-gray-100 rounded-xl animate-pulse" />
+                <div className="flex gap-3 pt-2">
+                  <div className="h-12 flex-1 bg-gray-200 rounded-xl animate-pulse" />
+                  <div className="h-12 flex-1 bg-rose-100 rounded-xl animate-pulse" />
+                </div>
+                <div className="h-20 bg-gray-50 rounded-xl animate-pulse" />
+              </div>
+            </div>
+          </div>
+        </main>
       ) : selectedProductForPage ? (
         <ProductDetailPage
           product={products.find((p) => p.id === selectedProductForPage.id) || selectedProductForPage}

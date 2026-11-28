@@ -1,11 +1,43 @@
+# BanglaXpress - cPanel / LiteSpeed hosting config
+Options -MultiViews
+DirectoryIndex index.html
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
+
+  # Let's Encrypt / AutoSSL validation - never redirect or proxy
+  RewriteRule ^.well-known/acme-challenge/ - [L]
+
+  # Force HTTPS (only when the origin really is HTTP)
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+  # Backend routes -> local Node.js server (port 3100)
+  RewriteRule ^sitemap\.xml$ http://127.0.0.1:3100/sitemap.xml [P,L,QSA,E=no-gzip:1]
+  RewriteRule ^robots\.txt$ http://127.0.0.1:3100/robots.txt [P,L,QSA,E=no-gzip:1]
+  RewriteRule ^api$ http://127.0.0.1:3100/api [P,L,QSA,E=no-gzip:1]
+  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/$1 [P,L,QSA,E=no-gzip:1]
+
+  # SPA routing - preserve real files/assets, rewrite frontend routes to index.html
   RewriteRule ^index\.html$ - [L]
-  RewriteCond %{REQUEST_URI} !^/api/
-  RewriteCond %{REQUEST_URI} !^/cms-media/
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_FILENAME} !-l
   RewriteRule . /index.html [L]
 </IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+PassengerAppRoot "/home/kashmirp/banglaxpress.store"
+PassengerBaseURI "/"
+PassengerNodejs "/home/kashmirp/nodevenv/banglaxpress.store/24/bin/node"
+PassengerAppType node
+PassengerStartupFile app.cjs
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END

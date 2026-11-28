@@ -3205,6 +3205,41 @@ async function startServer() {
     });
   });
 
+  // Resolve a single storefront product by slug/handle/path for direct-link fast loading
+  app.get('/api/products/resolve', (req, res) => {
+    try {
+      const rawSlug = String(req.query.slug || '').trim().toLowerCase();
+      const rawCategory = String(req.query.category || '').trim().toLowerCase();
+      const rawPath = String(req.query.path || '').trim().toLowerCase().replace(/\/+$/, '');
+      if (!rawSlug && !rawPath) return res.status(400).json({ ok: false, error: 'slug or path required' });
+      const db = readDb();
+      const list = Array.isArray(db.custom_products) ? db.custom_products : [];
+      const slugify = (v) => String(v||'').toLowerCase().trim().replace(/&/g,'-and-').replace(/['"“”‘’`]/g,'').replace(/[^a-z0-9\u0980-\u09FF-]+/g,'-').replace(/--+/g,'-').replace(/^-+|-+$/g,'');
+      const found = list.find((prod) => {
+        if (!prod || typeof prod !== 'object') return false;
+        const pSlug = slugify((prod.seo && prod.seo.handle) || prod.slug || prod.name);
+        const pCat = slugify(prod.category);
+        if (rawPath) {
+          const prodPath = '/' + pCat + '/' + pSlug;
+          if (prodPath === rawPath) return true;
+          if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp) => String(pp).toLowerCase().replace(/\/+$/,'') === rawPath)) return true;
+        }
+        if (rawSlug) {
+          const catMatch = !rawCategory || rawCategory === 'products' || rawCategory === 'product' || rawCategory === 'all' || pCat === rawCategory;
+          if ((catMatch && pSlug === rawSlug) || pSlug === rawSlug || String(prod.id).toLowerCase() === rawSlug) return true;
+          if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps) => slugify(ps) === rawSlug)) return true;
+        }
+        return false;
+      });
+      if (!found) return res.status(404).json({ ok: false, error: 'Product not found' });
+      const isPublic = found.status !== 'draft' && found.status !== 'archived' && found.dropshipApprovalStatus !== 'draft' && found.dropshipApprovalStatus !== 'pending_approval';
+      if (!isPublic) return res.status(404).json({ ok: false, error: 'Product not found' });
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      return res.json({ ok: true, product: found });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: 'Failed to resolve product' });
+    }
+  });
   app.post('/api/products/sync', (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
