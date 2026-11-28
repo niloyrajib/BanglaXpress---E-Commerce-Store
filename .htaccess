@@ -18,12 +18,10 @@ DirectoryIndex index.html
   RewriteRule ^sitemap\.xml$ http://127.0.0.1:3100/sitemap.xml [P,L,QSA,E=no-gzip:1]
   RewriteRule ^robots\.txt$ http://127.0.0.1:3100/robots.txt [P,L,QSA,E=no-gzip:1]
   RewriteRule ^api$ http://127.0.0.1:3100/api [P,L,QSA,E=no-gzip:1]
-  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/# Backend API -> local Node.js server (port 3100)
-  RewriteRule ^api$ http://127.0.0.1:3100/api [P,L,QSA,E=no-gzip:1]
-  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/$1 [P,L,QSA,E=no-gzip:1] [P,L,QSA,E=no-gzip:1]
+  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/$1 [P,L,QSA,E=no-gzip:1]
 
-  # SPA routing
-  RewriteRule ^index.html$ - [L]
+  # SPA routing - preserve real files/assets, rewrite frontend routes to index.html
+  RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_FILENAME} !-l
