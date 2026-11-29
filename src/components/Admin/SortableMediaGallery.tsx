@@ -22,6 +22,11 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Eye, GripVertical, Plus, Star, Trash2, X } from 'lucide-react';
 import { ProductMediaItem } from '../../types';
+import {
+  PRODUCT_PLACEHOLDER_SVG,
+  handleImgErrorWithFallbacks,
+  normalizeStoreImageUrl
+} from '../../utils/imageFallback';
 
 export function createMediaItemId(prefix = 'media'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -147,8 +152,10 @@ const SortableMediaTile: React.FC<SortableMediaTileProps> = ({
       }`}
     >
       <img
-        src={item.url}
+        src={normalizeStoreImageUrl(item.url) || PRODUCT_PLACEHOLDER_SVG}
         alt={`Product media ${index + 1}`}
+        referrerPolicy="no-referrer"
+        onError={(e) => handleImgErrorWithFallbacks(e, [item.url], PRODUCT_PLACEHOLDER_SVG)}
         draggable={false}
         className={`w-full h-full object-cover pointer-events-none transition-opacity duration-150 ${
           isDragging ? 'opacity-30' : 'opacity-100'
@@ -426,8 +433,10 @@ export const SortableMediaGallery: React.FC<SortableMediaGalleryProps> = ({
             </div>
             <div className="p-4 bg-gray-950/5 flex items-center justify-center max-h-[70vh]">
               <img
-                src={previewItem.url}
+                src={normalizeStoreImageUrl(previewItem.url) || PRODUCT_PLACEHOLDER_SVG}
                 alt="Preview"
+                referrerPolicy="no-referrer"
+                onError={(e) => handleImgErrorWithFallbacks(e, [previewItem.url], PRODUCT_PLACEHOLDER_SVG)}
                 className="max-h-[62vh] max-w-full object-contain rounded-lg shadow-sm"
               />
             </div>

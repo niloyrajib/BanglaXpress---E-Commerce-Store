@@ -206,6 +206,7 @@ export function buildDefaultRobotsTxt(siteUrl: string): string {
   return [
     'User-agent: *',
     'Allow: /',
+    'Allow: /api/cms-media/',
     'Disallow: /api/',
     'Disallow: /admin',
     'Disallow: /login',

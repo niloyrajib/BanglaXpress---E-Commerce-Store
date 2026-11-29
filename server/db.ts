@@ -99,8 +99,19 @@ export function upgradeStorefrontImageUrl(rawUrl: string): string {
   let next = rawUrl.trim();
   if (!next) return rawUrl;
 
-  if (next.startsWith('cms-media/') || next.startsWith('assets/')) {
+  if (next.startsWith('cms-media/') || next.startsWith('assets/') || next.startsWith('api/cms-media/')) {
     next = `/${next}`;
+  }
+
+  // Upgrade same-domain absolute HTTP/HTTPS links into root-relative paths first
+  const sameHostMatch = next.match(/^https?:\/\/(?:www\.)?banglaxpress\.(?:store|com)(\/.*)$/i);
+  if (sameHostMatch && sameHostMatch[1]) {
+    next = sameHostMatch[1];
+  }
+
+  // Route uploaded /cms-media/* files via /api/cms-media/* so cPanel/LiteSpeed SPA rules never intercept images
+  if (next.startsWith('/cms-media/')) {
+    next = `/api${next}`;
   }
 
   for (const [pngPath, webpPath] of Object.entries(OPTIMIZED_AISTUDIO_WEBP_MAP)) {
@@ -155,7 +166,7 @@ export function extractDataUriImageToMedia(rawUrl: string, prefix = 'asset'): st
     if (!fs.existsSync(destPath)) {
       fs.writeFileSync(destPath, buf);
     }
-    return `/cms-media/${fileName}`;
+    return `/api/cms-media/${fileName}`;
   } catch {
     return rawUrl;
   }
@@ -1573,10 +1584,19 @@ export function readDb(): DropshipDatabaseState {
             .join('\n');
         const legacyDefaultRobots =
           'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /checkout\nSitemap: https://banglaxpress.store/sitemap.xml';
-        const upgradedRobotsTxt =
+        let upgradedRobotsTxt =
           !rawRobots.trim() || normLines(rawRobots) === legacyDefaultRobots
             ? buildDefaultRobotsTxt(normalizedTechSiteUrl)
             : rawRobots;
+        if (
+          upgradedRobotsTxt.includes('Disallow: /api/') &&
+          !upgradedRobotsTxt.includes('Allow: /api/cms-media/')
+        ) {
+          upgradedRobotsTxt = upgradedRobotsTxt.replace(
+            'Disallow: /api/',
+            'Allow: /api/cms-media/\nDisallow: /api/'
+          );
+        }
 
         return {
           ...defaultSeo,
@@ -1797,7 +1817,7 @@ export function readDb(): DropshipDatabaseState {
       });
     }
 
-    // Extract heavy inline base64 images from collections & custom_products to /cms-media files & upgrade legacy PNGs
+    // Extract heavy inline base64 images from collections & custom_products (images, mediaItems, variants, seo) and normalize /cms-media -> /api/cms-media
     let mediaExtracted = false;
     merged.collections = merged.collections.map((col) => {
       if (!col.image) return col;
@@ -1828,9 +1848,49 @@ export function readDb(): DropshipDatabaseState {
               return m;
             })
           : prod.mediaItems;
+        const nextVariants = Array.isArray(prod.variants)
+          ? prod.variants.map((v, idx) => {
+              if (!v?.image) return v;
+              const out = extractDataUriImageToMedia(v.image, `${prod.id || 'prod'}-v-${idx}`);
+              if (out !== v.image) {
+                changed = true;
+                return { ...v, image: out };
+              }
+              return v;
+            })
+          : prod.variants;
+        let nextSeo = prod.seo;
+        if (nextSeo && typeof nextSeo === 'object') {
+          const seoCopy = { ...nextSeo } as Record<string, unknown>;
+          let seoChanged = false;
+          if (typeof seoCopy.ogImage === 'string' && seoCopy.ogImage.trim()) {
+            const outOg = extractDataUriImageToMedia(seoCopy.ogImage, `${prod.id || 'prod'}-og`);
+            if (outOg !== seoCopy.ogImage) {
+              seoCopy.ogImage = outOg;
+              seoChanged = true;
+            }
+          }
+          if (typeof seoCopy.twitterImage === 'string' && seoCopy.twitterImage.trim()) {
+            const outTw = extractDataUriImageToMedia(seoCopy.twitterImage, `${prod.id || 'prod'}-tw`);
+            if (outTw !== seoCopy.twitterImage) {
+              seoCopy.twitterImage = outTw;
+              seoChanged = true;
+            }
+          }
+          if (seoChanged) {
+            nextSeo = seoCopy as typeof prod.seo;
+            changed = true;
+          }
+        }
         if (!changed) return prod;
         mediaExtracted = true;
-        return { ...prod, images: nextImages, mediaItems: nextMedia };
+        return {
+          ...prod,
+          images: nextImages,
+          mediaItems: nextMedia,
+          variants: nextVariants,
+          seo: nextSeo
+        };
       });
     }
 

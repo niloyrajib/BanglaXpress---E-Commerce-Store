@@ -29,7 +29,8 @@ export function normalizeStoreImageUrl(raw?: string | null): string {
     /^https?:\/\/(?:www\.)?banglaxpress\.(?:store|com)(\/.*)$/i
   );
   if (sameHostMatch && sameHostMatch[1]) {
-    return sameHostMatch[1];
+    const rel = sameHostMatch[1];
+    return rel.startsWith('/cms-media/') ? `/api${rel}` : rel;
   }
 
   // Upgrade insecure HTTP supplier links to HTTPS where safe
@@ -46,7 +47,12 @@ export function normalizeStoreImageUrl(raw?: string | null): string {
   }
 
   // Ensure local static paths always begin with a leading slash so nested routes resolve cleanly
-  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const rooted = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  // Route CMS media through Express /api/cms-media so cPanel/LiteSpeed SPA rules never return HTML instead of the image
+  if (rooted.startsWith('/cms-media/')) {
+    return `/api${rooted}`;
+  }
+  return rooted;
 }
 
 export function getWebpPngFallbackUrl(url: string): string | null {
@@ -132,6 +138,23 @@ export function handleImgErrorWithFallbacks(
     recordTried(pngSibling);
     img.src = pngSibling;
     return;
+  }
+
+  // 1b. Bidirectional /api/cms-media <-> /cms-media fallback in case one prefix is proxied differently
+  if (currentSrc.includes('/api/cms-media/')) {
+    const legacyCms = currentSrc.replace('/api/cms-media/', '/cms-media/');
+    if (!tried.includes(legacyCms)) {
+      recordTried(legacyCms);
+      img.src = legacyCms;
+      return;
+    }
+  } else if (currentSrc.includes('/cms-media/')) {
+    const apiCms = currentSrc.replace('/cms-media/', '/api/cms-media/');
+    if (!tried.includes(apiCms)) {
+      recordTried(apiCms);
+      img.src = apiCms;
+      return;
+    }
   }
 
   // 2. Try remaining candidate URLs (secondary product images, mediaItems, etc.)

@@ -50,8 +50,32 @@ const contactDuplicateHashMap = new Map<string, { submissionId: string; timestam
 const contactIdempotencyMap = new Map<string, { submissionId: string; timestamp: number }>();
 
 export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
-  // Serve uploaded CMS assets securely (images, videos, PDFs, sanitized SVGs)
-  app.use('/cms-media', express.static(getCmsUploadsDir(), { maxAge: '7d', dotfiles: 'deny' }));
+  // Serve uploaded CMS assets securely under both /api/cms-media (bypasses cPanel/LiteSpeed SPA rewrites) and /cms-media
+  const cmsUploadsDir = getCmsUploadsDir();
+  const cmsStaticOptions = { maxAge: '7d', dotfiles: 'deny' as const };
+  app.use('/api/cms-media', express.static(cmsUploadsDir, cmsStaticOptions));
+  app.use('/cms-media', express.static(cmsUploadsDir, cmsStaticOptions));
+
+  const handleMissingCmsMedia = (req: Request, res: express.Response) => {
+    const rawName = String(req.params.filename || '').split('?')[0];
+    if (rawName && !rawName.includes('..') && !rawName.includes('/')) {
+      const candidates = [
+        rawName.startsWith('prod-prod-') ? rawName.replace(/^prod-prod-/, 'prod-') : `prod-${rawName}`,
+        decodeURIComponent(rawName)
+      ];
+      for (const candidate of candidates) {
+        if (!candidate || candidate.includes('..') || candidate.includes('/')) continue;
+        const full = path.join(cmsUploadsDir, candidate);
+        if (fs.existsSync(full)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800');
+          return res.sendFile(full);
+        }
+      }
+    }
+    return res.status(404).type('text/plain').send('CMS media file not found');
+  };
+  app.get('/api/cms-media/:filename', handleMissingCmsMedia);
+  app.get('/cms-media/:filename', handleMissingCmsMedia);
 
   const getCmsActorAndRole = (req: Request) => {
     const { actor } = getRequestActor(req);
@@ -1170,8 +1194,8 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
 
     db.cms.mediaAssets.splice(idx, 1);
 
-    // Clean up local disk upload if stored under /cms-media/
-    if (asset.url.startsWith('/cms-media/')) {
+    // Clean up local disk upload if stored under /cms-media/ or /api/cms-media/
+    if (asset.url.startsWith('/cms-media/') || asset.url.startsWith('/api/cms-media/')) {
       const localPath = path.join(getCmsUploadsDir(), path.basename(asset.url));
       if (fs.existsSync(localPath)) {
         try {

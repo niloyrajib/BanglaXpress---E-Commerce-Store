@@ -822,6 +822,7 @@ function buildDefaultRobotsTxt(siteUrl) {
   return [
     "User-agent: *",
     "Allow: /",
+    "Allow: /api/cms-media/",
     "Disallow: /api/",
     "Disallow: /admin",
     "Disallow: /login",
@@ -5056,7 +5057,7 @@ function analyzeCmsPageSeo(page, allPages) {
     (m) => m[1].toLowerCase()
   );
   const brokenInside = hrefs.filter(
-    (h) => !validSlugs.has(h) && !h.startsWith("/collections/") && !h.startsWith("/cms-media/")
+    (h) => !validSlugs.has(h) && !h.startsWith("/collections/") && !h.startsWith("/cms-media/") && !h.startsWith("/api/cms-media/")
   );
   if (brokenInside.length > 0) {
     score -= 10;
@@ -5175,7 +5176,7 @@ function saveUploadedCmsFile(params) {
   const sizeFormatted = sizeBytes >= 1024 * 1024 ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
   return {
     ok: true,
-    publicUrl: `/cms-media/${safeFilename}`,
+    publicUrl: `/api/cms-media/${safeFilename}`,
     sizeBytes,
     sizeFormatted
   };
@@ -6136,8 +6137,15 @@ function upgradeStorefrontImageUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
   let next = rawUrl.trim();
   if (!next) return rawUrl;
-  if (next.startsWith("cms-media/") || next.startsWith("assets/")) {
+  if (next.startsWith("cms-media/") || next.startsWith("assets/") || next.startsWith("api/cms-media/")) {
     next = `/${next}`;
+  }
+  const sameHostMatch = next.match(/^https?:\/\/(?:www\.)?banglaxpress\.(?:store|com)(\/.*)$/i);
+  if (sameHostMatch && sameHostMatch[1]) {
+    next = sameHostMatch[1];
+  }
+  if (next.startsWith("/cms-media/")) {
+    next = `/api${next}`;
   }
   for (const [pngPath, webpPath] of Object.entries(OPTIMIZED_AISTUDIO_WEBP_MAP)) {
     if (next.endsWith(pngPath)) {
@@ -6185,7 +6193,7 @@ function extractDataUriImageToMedia(rawUrl, prefix = "asset") {
     if (!fs3.existsSync(destPath)) {
       fs3.writeFileSync(destPath, buf);
     }
-    return `/cms-media/${fileName}`;
+    return `/api/cms-media/${fileName}`;
   } catch {
     return rawUrl;
   }
@@ -7319,7 +7327,13 @@ function readDb() {
         const rawRobots = replaceComDomain(savedSeo.technicalSeo?.robotsTxt) || "";
         const normLines = (s) => s.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
         const legacyDefaultRobots = "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /checkout\nSitemap: https://banglaxpress.store/sitemap.xml";
-        const upgradedRobotsTxt = !rawRobots.trim() || normLines(rawRobots) === legacyDefaultRobots ? buildDefaultRobotsTxt(normalizedTechSiteUrl) : rawRobots;
+        let upgradedRobotsTxt = !rawRobots.trim() || normLines(rawRobots) === legacyDefaultRobots ? buildDefaultRobotsTxt(normalizedTechSiteUrl) : rawRobots;
+        if (upgradedRobotsTxt.includes("Disallow: /api/") && !upgradedRobotsTxt.includes("Allow: /api/cms-media/")) {
+          upgradedRobotsTxt = upgradedRobotsTxt.replace(
+            "Disallow: /api/",
+            "Allow: /api/cms-media/\nDisallow: /api/"
+          );
+        }
         return {
           ...defaultSeo,
           ...savedSeo,
@@ -7516,9 +7530,47 @@ function readDb() {
           }
           return m;
         }) : prod.mediaItems;
+        const nextVariants = Array.isArray(prod.variants) ? prod.variants.map((v, idx) => {
+          if (!v?.image) return v;
+          const out = extractDataUriImageToMedia(v.image, `${prod.id || "prod"}-v-${idx}`);
+          if (out !== v.image) {
+            changed = true;
+            return { ...v, image: out };
+          }
+          return v;
+        }) : prod.variants;
+        let nextSeo = prod.seo;
+        if (nextSeo && typeof nextSeo === "object") {
+          const seoCopy = { ...nextSeo };
+          let seoChanged = false;
+          if (typeof seoCopy.ogImage === "string" && seoCopy.ogImage.trim()) {
+            const outOg = extractDataUriImageToMedia(seoCopy.ogImage, `${prod.id || "prod"}-og`);
+            if (outOg !== seoCopy.ogImage) {
+              seoCopy.ogImage = outOg;
+              seoChanged = true;
+            }
+          }
+          if (typeof seoCopy.twitterImage === "string" && seoCopy.twitterImage.trim()) {
+            const outTw = extractDataUriImageToMedia(seoCopy.twitterImage, `${prod.id || "prod"}-tw`);
+            if (outTw !== seoCopy.twitterImage) {
+              seoCopy.twitterImage = outTw;
+              seoChanged = true;
+            }
+          }
+          if (seoChanged) {
+            nextSeo = seoCopy;
+            changed = true;
+          }
+        }
         if (!changed) return prod;
         mediaExtracted = true;
-        return { ...prod, images: nextImages, mediaItems: nextMedia };
+        return {
+          ...prod,
+          images: nextImages,
+          mediaItems: nextMedia,
+          variants: nextVariants,
+          seo: nextSeo
+        };
       });
     }
     const defaultCmsMedia = createDefaultCmsState().mediaAssets;
@@ -12039,7 +12091,30 @@ var contactRateLimitMap = /* @__PURE__ */ new Map();
 var contactDuplicateHashMap = /* @__PURE__ */ new Map();
 var contactIdempotencyMap = /* @__PURE__ */ new Map();
 function registerCmsRoutes(app, getRequestActor2) {
-  app.use("/cms-media", express.static(getCmsUploadsDir(), { maxAge: "7d", dotfiles: "deny" }));
+  const cmsUploadsDir = getCmsUploadsDir();
+  const cmsStaticOptions = { maxAge: "7d", dotfiles: "deny" };
+  app.use("/api/cms-media", express.static(cmsUploadsDir, cmsStaticOptions));
+  app.use("/cms-media", express.static(cmsUploadsDir, cmsStaticOptions));
+  const handleMissingCmsMedia = (req, res) => {
+    const rawName = String(req.params.filename || "").split("?")[0];
+    if (rawName && !rawName.includes("..") && !rawName.includes("/")) {
+      const candidates = [
+        rawName.startsWith("prod-prod-") ? rawName.replace(/^prod-prod-/, "prod-") : `prod-${rawName}`,
+        decodeURIComponent(rawName)
+      ];
+      for (const candidate of candidates) {
+        if (!candidate || candidate.includes("..") || candidate.includes("/")) continue;
+        const full = path4.join(cmsUploadsDir, candidate);
+        if (fs4.existsSync(full)) {
+          res.setHeader("Cache-Control", "public, max-age=604800");
+          return res.sendFile(full);
+        }
+      }
+    }
+    return res.status(404).type("text/plain").send("CMS media file not found");
+  };
+  app.get("/api/cms-media/:filename", handleMissingCmsMedia);
+  app.get("/cms-media/:filename", handleMissingCmsMedia);
   const getCmsActorAndRole = (req) => {
     const { actor } = getRequestActor2(req);
     const cmsRoleHeader = String(req.header("x-cms-role") || "super_admin");
@@ -12981,7 +13056,7 @@ function registerCmsRoutes(app, getRequestActor2) {
       });
     }
     db.cms.mediaAssets.splice(idx, 1);
-    if (asset.url.startsWith("/cms-media/")) {
+    if (asset.url.startsWith("/cms-media/") || asset.url.startsWith("/api/cms-media/")) {
       const localPath = path4.join(getCmsUploadsDir(), path4.basename(asset.url));
       if (fs4.existsSync(localPath)) {
         try {
@@ -16801,7 +16876,7 @@ function classifyInitialRoute(rawPathname, rawHash = "") {
   if (lower.startsWith("/blog/") || lower === "/blog") {
     return { kind: "static-seo", pathname };
   }
-  if (lower.startsWith("/assets/") || lower.startsWith("/cms-media/") || lower.startsWith("/api/")) {
+  if (lower.startsWith("/assets/") || lower.startsWith("/cms-media/") || lower.startsWith("/api/") || lower.startsWith("/api/cms-media/")) {
     return { kind: "home" };
   }
   const pathSegments = pathname.split("/").filter(Boolean);
@@ -16969,7 +17044,7 @@ async function startServer() {
       }
     }
     const reqPathRaw = req.path || "/";
-    const isSystemOrAssetPath = reqPathRaw === "/" || reqPathRaw.startsWith("/assets/") || reqPathRaw.startsWith("/cms-media/") || reqPathRaw === "/robots.txt" || reqPathRaw === "/sitemap.xml" || reqPathRaw.startsWith("/sitemap-") || /\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|json|map|txt|xml)$/i.test(reqPathRaw);
+    const isSystemOrAssetPath = reqPathRaw === "/" || reqPathRaw.startsWith("/assets/") || reqPathRaw.startsWith("/cms-media/") || reqPathRaw.startsWith("/api/cms-media/") || reqPathRaw === "/robots.txt" || reqPathRaw === "/sitemap.xml" || reqPathRaw.startsWith("/sitemap-") || /\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|json|map|txt|xml)$/i.test(reqPathRaw);
     if (!isSystemOrAssetPath) {
       let decodedPath = reqPathRaw;
       try {

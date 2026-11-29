@@ -14,6 +14,10 @@ import { Product, ThemeConfig } from '../../../types';
 import { CollectionItem } from '../../../data/mockData';
 import { getCollectionProducts } from '../../../utils/categoryMatcher';
 import { ShopifyAddCollectionView } from './ShopifyAddCollectionView';
+import {
+  handleImgErrorWithFallbacks,
+  normalizeStoreImageUrl
+} from '../../../utils/imageFallback';
 
 export const BX_COLLECTIONS_UPDATED_EVENT = 'bx_collections_updated';
 export const BX_PRODUCTS_UPDATED_EVENT = 'bx_products_updated';
@@ -489,14 +493,10 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-md border border-gray-200 overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center relative">
                             <img
-                              src={col.image || '/favicon.svg'}
+                              src={normalizeStoreImageUrl(col.image) || '/favicon.svg'}
                               alt={col.title}
-                              onError={(e) => {
-                                const img = e.currentTarget;
-                                if (img.dataset.fallbackApplied) return;
-                                img.dataset.fallbackApplied = '1';
-                                img.src = '/favicon.svg';
-                              }}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImgErrorWithFallbacks(e, [col.image], '/favicon.svg')}
                               className="w-full h-full object-cover"
                             />
                           </div>

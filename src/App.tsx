@@ -1709,6 +1709,7 @@ export default function App() {
         pathname !== '/' &&
         allHydrated &&
         !lowerPath.startsWith('/cms-media/') &&
+        !lowerPath.startsWith('/api/cms-media/') &&
         !lowerPath.startsWith('/assets/') &&
         !lowerPath.startsWith('/api/')
       ) {

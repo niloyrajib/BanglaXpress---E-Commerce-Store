@@ -1385,7 +1385,11 @@ export function analyzeCmsPageSeo(
     m[1].toLowerCase()
   );
   const brokenInside = hrefs.filter(
-    (h) => !validSlugs.has(h) && !h.startsWith('/collections/') && !h.startsWith('/cms-media/')
+    (h) =>
+      !validSlugs.has(h) &&
+      !h.startsWith('/collections/') &&
+      !h.startsWith('/cms-media/') &&
+      !h.startsWith('/api/cms-media/')
   );
   if (brokenInside.length > 0) {
     score -= 10;
@@ -1543,7 +1547,7 @@ export function saveUploadedCmsFile(params: {
 
   return {
     ok: true,
-    publicUrl: `/cms-media/${safeFilename}`,
+    publicUrl: `/api/cms-media/${safeFilename}`,
     sizeBytes,
     sizeFormatted
   };

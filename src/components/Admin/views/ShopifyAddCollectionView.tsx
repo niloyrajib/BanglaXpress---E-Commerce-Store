@@ -23,6 +23,11 @@ import {
 } from 'lucide-react';
 import { Product } from '../../../types';
 import { CollectionItem } from '../../../data/mockData';
+import {
+  PRODUCT_PLACEHOLDER_SVG,
+  handleImgErrorWithFallbacks,
+  normalizeStoreImageUrl
+} from '../../../utils/imageFallback';
 
 interface ShopifyAddCollectionViewProps {
   products: Product[];
@@ -607,8 +612,10 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
                 >
                   {imageUrl ? (
                     <img
-                      src={imageUrl}
+                      src={normalizeStoreImageUrl(imageUrl) || '/favicon.svg'}
                       alt={title || 'Collection preview'}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleImgErrorWithFallbacks(e, [imageUrl], '/favicon.svg')}
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -984,8 +991,10 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
                         {/* Product Thumbnail */}
                         <div className="aspect-[4/3] w-full bg-gray-100 overflow-hidden border-b border-gray-100">
                           <img
-                            src={prod.image}
+                            src={normalizeStoreImageUrl(prod.image) || PRODUCT_PLACEHOLDER_SVG}
                             alt={prod.name}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImgErrorWithFallbacks(e, prod.images || [prod.image], PRODUCT_PLACEHOLDER_SVG)}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
                         </div>
@@ -1023,8 +1032,10 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <img
-                            src={prod.image}
+                            src={normalizeStoreImageUrl(prod.image) || PRODUCT_PLACEHOLDER_SVG}
                             alt={prod.name}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImgErrorWithFallbacks(e, prod.images || [prod.image], PRODUCT_PLACEHOLDER_SVG)}
                             className="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0"
                           />
                           <div className="min-w-0">
@@ -1332,8 +1343,10 @@ export const ShopifyAddCollectionView: React.FC<ShopifyAddCollectionViewProps> =
                         className="w-4 h-4 rounded border-gray-300 text-gray-900 focus:ring-gray-900"
                       />
                       <img
-                        src={prod.image}
+                        src={normalizeStoreImageUrl(prod.image) || PRODUCT_PLACEHOLDER_SVG}
                         alt={prod.name}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleImgErrorWithFallbacks(e, prod.images || [prod.image], PRODUCT_PLACEHOLDER_SVG)}
                         className="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0"
                       />
                       <div className="min-w-0">

@@ -203,7 +203,7 @@ export const CmsPublicPageView: React.FC<CmsPublicPageViewProps> = ({
     if (!anchor) return;
     const href = anchor.getAttribute('href');
     if (!href) return;
-    if (href.startsWith('/') && !href.startsWith('/cms-media/')) {
+    if (href.startsWith('/') && !href.startsWith('/cms-media/') && !href.startsWith('/api/cms-media/')) {
       e.preventDefault();
       onNavigatePath(href);
     }

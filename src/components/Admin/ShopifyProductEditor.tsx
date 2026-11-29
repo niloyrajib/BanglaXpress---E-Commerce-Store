@@ -44,6 +44,11 @@ import { Product, ProductMediaItem, Category, ThemeConfig, DropshipPlatform, Pro
 import { CollectionItem } from '../../data/mockData';
 import { DEFAULT_THEME_CONFIG } from '../../data/defaultThemeConfig';
 import {
+  PRODUCT_PLACEHOLDER_SVG,
+  handleImgErrorWithFallbacks,
+  normalizeStoreImageUrl
+} from '../../utils/imageFallback';
+import {
   fetchCJProductData,
   CJ_WINNING_CATALOG_DATABASE,
   getStoredCJConfig
@@ -5487,8 +5492,10 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
             <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-2xs">
               <div className="aspect-video bg-gray-100 relative">
                 <img
-                  src={images[0] || 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800'}
+                  src={normalizeStoreImageUrl(images[0]) || PRODUCT_PLACEHOLDER_SVG}
                   alt=""
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleImgErrorWithFallbacks(e, images, PRODUCT_PLACEHOLDER_SVG)}
                   className="w-full h-full object-cover"
                 />
                 {compareAtPrice > price && (
@@ -6253,7 +6260,13 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                 dropshipActiveImgIdx === i ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 opacity-70'
                               }`}
                             >
-                              <img src={img} alt="" className="w-full h-full object-cover" />
+                              <img
+                                src={normalizeStoreImageUrl(img) || PRODUCT_PLACEHOLDER_SVG}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                onError={(e) => handleImgErrorWithFallbacks(e, [img], PRODUCT_PLACEHOLDER_SVG)}
+                                className="w-full h-full object-cover"
+                              />
                             </button>
                           ))}
                         </div>

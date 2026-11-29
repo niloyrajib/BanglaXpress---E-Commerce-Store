@@ -105,7 +105,8 @@ export function classifyInitialRoute(rawPathname: string, rawHash = ''): Initial
   if (
     lower.startsWith('/assets/') ||
     lower.startsWith('/cms-media/') ||
-    lower.startsWith('/api/')
+    lower.startsWith('/api/') ||
+    lower.startsWith('/api/cms-media/')
   ) {
     return { kind: 'home' };
   }

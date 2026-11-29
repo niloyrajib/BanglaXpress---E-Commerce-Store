@@ -191,6 +191,7 @@ async function startServer() {
       reqPathRaw === '/' ||
       reqPathRaw.startsWith('/assets/') ||
       reqPathRaw.startsWith('/cms-media/') ||
+      reqPathRaw.startsWith('/api/cms-media/') ||
       reqPathRaw === '/robots.txt' ||
       reqPathRaw === '/sitemap.xml' ||
       reqPathRaw.startsWith('/sitemap-') ||
