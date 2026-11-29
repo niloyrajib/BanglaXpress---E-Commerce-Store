@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { fileURLToPath } from 'url';
 import type { Coupon, DomainManagementConfig, DropshipPlatform, Order, Product } from '../src/types.ts';
 import type {
   CustomerAccountStatus,
@@ -43,15 +44,47 @@ import type { CmsDatabaseState } from '../src/types/cms.ts';
 import { createDefaultCmsState, runCmsScheduler } from './cmsService.ts';
 import { PRODUCTS, VALID_COUPONS } from '../src/data/mockData.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT_CANDIDATES = Array.from(
+  new Set([
+    process.cwd(),
+    MODULE_DIR,
+    path.resolve(MODULE_DIR, '..')
+  ])
+);
+
+const resolveAppRootDir = (): string => {
+  for (const candidate of REPO_ROOT_CANDIDATES) {
+    if (
+      fs.existsSync(path.join(candidate, '.data', 'banglaxpress-dropship-db.json')) ||
+      fs.existsSync(path.join(candidate, 'package.json'))
+    ) {
+      return candidate;
+    }
+  }
+  return process.cwd();
+};
+
+const APP_ROOT_DIR = resolveAppRootDir();
+const DATA_DIR = path.join(APP_ROOT_DIR, '.data');
 const DB_FILE = path.join(DATA_DIR, 'banglaxpress-dropship-db.json');
-const CMS_UPLOADS_DIR = path.resolve(process.cwd(), '.data', 'cms-uploads');
+const CMS_UPLOADS_DIR = path.join(DATA_DIR, 'cms-uploads');
 
 let dbWriteVersion = 1;
 
 export function getDbVersion(): number {
   return dbWriteVersion;
 }
+
+const aistudioAssetExists = (assetUrlPath: string): boolean => {
+  if (!assetUrlPath.startsWith('/assets/aistudio/')) return false;
+  const fileName = assetUrlPath.slice('/assets/aistudio/'.length).split('?')[0];
+  if (!fileName || fileName.includes('..') || fileName.includes('/')) return false;
+  return (
+    fs.existsSync(path.join(APP_ROOT_DIR, 'dist', 'assets', 'aistudio', fileName)) ||
+    fs.existsSync(path.join(APP_ROOT_DIR, 'public', 'assets', 'aistudio', fileName))
+  );
+};
 
 const OPTIMIZED_AISTUDIO_WEBP_MAP: Record<string, string> = {
   '/assets/aistudio/BanglaXpress_H1_d3ff8166.png': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
@@ -63,11 +96,33 @@ const OPTIMIZED_AISTUDIO_WEBP_MAP: Record<string, string> = {
 
 export function upgradeStorefrontImageUrl(rawUrl: string): string {
   if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
-  let next = rawUrl;
+  let next = rawUrl.trim();
+  if (!next) return rawUrl;
+
+  if (next.startsWith('cms-media/') || next.startsWith('assets/')) {
+    next = `/${next}`;
+  }
+
   for (const [pngPath, webpPath] of Object.entries(OPTIMIZED_AISTUDIO_WEBP_MAP)) {
     if (next.endsWith(pngPath)) {
-      next = next.slice(0, next.length - pngPath.length) + webpPath;
-      break;
+      if (aistudioAssetExists(webpPath)) {
+        next = next.slice(0, next.length - pngPath.length) + webpPath;
+      }
+      return next;
+    }
+    if (next.endsWith(webpPath)) {
+      if (!aistudioAssetExists(webpPath) && aistudioAssetExists(pngPath)) {
+        next = next.slice(0, next.length - webpPath.length) + pngPath;
+      }
+      return next;
+    }
+  }
+
+  // Generic /assets/aistudio/*.webp fallback to .png if .webp is missing on disk
+  if (/^\/assets\/aistudio\/[^?#]+\.webp$/i.test(next) && !aistudioAssetExists(next)) {
+    const pngSibling = next.replace(/\.webp$/i, '.png');
+    if (aistudioAssetExists(pngSibling)) {
+      return pngSibling;
     }
   }
   return next;
@@ -89,17 +144,21 @@ export function extractDataUriImageToMedia(rawUrl: string, prefix = 'asset'): st
   const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12);
   const fileName = `${safePrefix}-${hash}.${ext}`;
 
-  if (!fs.existsSync(CMS_UPLOADS_DIR)) {
-    fs.mkdirSync(CMS_UPLOADS_DIR, { recursive: true });
-  }
-  const destPath = path.resolve(CMS_UPLOADS_DIR, fileName);
-  if (!destPath.startsWith(CMS_UPLOADS_DIR + path.sep)) {
+  try {
+    if (!fs.existsSync(CMS_UPLOADS_DIR)) {
+      fs.mkdirSync(CMS_UPLOADS_DIR, { recursive: true });
+    }
+    const destPath = path.resolve(CMS_UPLOADS_DIR, fileName);
+    if (!destPath.startsWith(CMS_UPLOADS_DIR + path.sep)) {
+      return rawUrl;
+    }
+    if (!fs.existsSync(destPath)) {
+      fs.writeFileSync(destPath, buf);
+    }
+    return `/cms-media/${fileName}`;
+  } catch {
     return rawUrl;
   }
-  if (!fs.existsSync(destPath)) {
-    fs.writeFileSync(destPath, buf);
-  }
-  return `/cms-media/${fileName}`;
 }
 
 export interface StoredCredentialRow {

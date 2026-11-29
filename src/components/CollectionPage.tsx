@@ -18,6 +18,11 @@ import { ProductCard } from './ProductCard';
 import { matchesCategory } from '../utils/categoryMatcher';
 import { generateCategoryUrl, getCategoryPath, getCategorySlug } from '../utils/productUrl';
 import { getCategoryDisplayName, TRANSLATIONS } from '../utils/translations';
+import {
+  getPrimaryProductImage,
+  handleImgErrorWithFallbacks,
+  normalizeStoreImageUrl
+} from '../utils/imageFallback';
 
 interface CollectionPageProps {
   categoryName: string;
@@ -158,9 +163,12 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
       ? categoryObj.banglaName
       : '';
 
+  const firstProductThumb = collectionProducts[0]
+    ? getPrimaryProductImage(collectionProducts[0], FALLBACK_COLLECTION_IMG)
+    : FALLBACK_COLLECTION_IMG;
   const heroThumbnail =
-    categoryObj?.image ||
-    collectionProducts[0]?.images?.[0] ||
+    normalizeStoreImageUrl(categoryObj?.image) ||
+    firstProductThumb ||
     FALLBACK_COLLECTION_IMG;
 
   const hasActiveFilters =
@@ -259,9 +267,13 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
                   src={heroThumbnail}
                   alt={resolvedTitle}
                   referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = FALLBACK_COLLECTION_IMG;
-                  }}
+                  onError={(e) =>
+                    handleImgErrorWithFallbacks(
+                      e,
+                      firstProductThumb ? [firstProductThumb] : [],
+                      FALLBACK_COLLECTION_IMG
+                    )
+                  }
                   className="w-full h-full object-contain"
                 />
               </div>

@@ -44,6 +44,13 @@ import {
   resolveCanonicalProductUrl,
   copyTextToClipboard
 } from './ProductSocialShare';
+import {
+  PRODUCT_PLACEHOLDER_SVG,
+  getPrimaryProductImage,
+  handleImgErrorWithFallbacks,
+  normalizeStoreImageUrl,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
 
 interface ProductDetailPageProps {
   product: Product;
@@ -83,6 +90,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       : incomingProduct;
   const t = TRANSLATIONS[lang];
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const galleryImages = useMemo(() => {
+    const list = resolveProductImageCandidates(product);
+    return list.length > 0 ? list : [PRODUCT_PLACEHOLDER_SVG];
+  }, [product]);
+  const activeDisplayImage = galleryImages[activeImageIndex] || galleryImages[0] || PRODUCT_PLACEHOLDER_SVG;
 
   // Hydrate full description/gallery/specifications when opened from lean homepage summary
   useEffect(() => {
@@ -216,15 +228,15 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsLightboxOpen(false);
-      } else if (e.key === 'ArrowRight' && product.images.length > 1) {
-        setActiveImageIndex((prev) => (prev + 1) % product.images.length);
-      } else if (e.key === 'ArrowLeft' && product.images.length > 1) {
-        setActiveImageIndex((prev) => (prev - 1 + product.images.length) % product.images.length);
+      } else if (e.key === 'ArrowRight' && galleryImages.length > 1) {
+        setActiveImageIndex((prev) => (prev + 1) % galleryImages.length);
+      } else if (e.key === 'ArrowLeft' && galleryImages.length > 1) {
+        setActiveImageIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isLightboxOpen, product.images.length]);
+  }, [isLightboxOpen, galleryImages.length]);
 
   const hasUserSelectedVariantRef = useRef(false);
 
@@ -594,8 +606,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 >
                   {/* Primary Image with smooth cursor-origin hardware zoom */}
                   <img
-                    src={product.images[activeImageIndex] || product.images[0]}
+                    src={activeDisplayImage}
                     alt={product.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImgErrorWithFallbacks(e, galleryImages)}
                     style={{
                       transform:
                         isZoomed && zoomMode === 'inline' ? `scale(${zoomLevel})` : 'scale(1)',
@@ -676,8 +690,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     className="hidden lg:flex items-center justify-center absolute left-[calc(100%+1.5rem)] top-0 w-[440px] h-[480px] rounded-2xl border-2 border-gray-200 bg-white shadow-2xl overflow-hidden z-40 pointer-events-none p-3"
                   >
                     <img
-                      src={product.images[activeImageIndex] || product.images[0]}
+                      src={activeDisplayImage}
                       alt={`${product.name} magnified`}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleImgErrorWithFallbacks(e, galleryImages)}
                       style={{
                         transform: `scale(${zoomLevel})`,
                         transformOrigin: `${zoomPosition.x}% ${zoomPosition.y}%`
@@ -752,9 +768,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               </div>
 
               {/* Multiple Thumbnails Row */}
-              {product.images && product.images.length > 1 && (
+              {galleryImages.length > 1 && (
                 <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-thin">
-                  {product.images.map((img, idx) => (
+                  {galleryImages.map((img, idx) => (
                     <button
                       key={idx}
                       type="button"
@@ -766,7 +782,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                           : 'border-gray-200 hover:border-gray-300 opacity-75 hover:opacity-100'
                       }`}
                     >
-                      <img src={img} alt="" className="w-full h-full object-cover rounded-lg" />
+                      <img
+                        src={normalizeStoreImageUrl(img) || PRODUCT_PLACEHOLDER_SVG}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleImgErrorWithFallbacks(e)}
+                        className="w-full h-full object-cover rounded-lg"
+                      />
                     </button>
                   ))}
                 </div>
@@ -1630,8 +1652,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 >
                   <div className="w-full h-36 bg-gray-50 rounded-xl overflow-hidden mb-2 relative">
                     <img
-                      src={relProduct.images[0]}
+                      src={getPrimaryProductImage(relProduct)}
                       alt={relProduct.name}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleImgErrorWithFallbacks(e, resolveProductImageCandidates(relProduct).slice(1))}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-600 text-white">
@@ -1704,7 +1728,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <div className="min-w-0">
               <p className="text-sm font-bold truncate">{getProductTitle(product, lang)}</p>
               <p className="text-[11px] text-gray-400">
-                {activeImageIndex + 1} / {product.images.length} •{' '}
+                {activeImageIndex + 1} / {galleryImages.length} •{' '}
                 {lightboxZoom > 1
                   ? lang === 'en'
                     ? `${lightboxZoom}x Zoom (Move cursor to pan)`
@@ -1763,12 +1787,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               setLightboxPan({ x, y });
             }}
           >
-            {product.images.length > 1 && (
+            {galleryImages.length > 1 && (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setActiveImageIndex((prev) => (prev - 1 + product.images.length) % product.images.length);
+                  setActiveImageIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
                 }}
                 className="absolute left-3 z-20 p-2.5 rounded-full bg-black/60 hover:bg-black text-white border border-white/20 cursor-pointer"
                 title="Previous image"
@@ -1778,8 +1802,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             )}
 
             <img
-              src={product.images[activeImageIndex] || product.images[0]}
+              src={activeDisplayImage}
               alt={product.name}
+              referrerPolicy="no-referrer"
+              onError={(e) => handleImgErrorWithFallbacks(e, galleryImages)}
               style={{
                 transform: `scale(${lightboxZoom})`,
                 transformOrigin: `${lightboxPan.x}% ${lightboxPan.y}%`
@@ -1789,12 +1815,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               }`}
             />
 
-            {product.images.length > 1 && (
+            {galleryImages.length > 1 && (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setActiveImageIndex((prev) => (prev + 1) % product.images.length);
+                  setActiveImageIndex((prev) => (prev + 1) % galleryImages.length);
                 }}
                 className="absolute right-3 z-20 p-2.5 rounded-full bg-black/60 hover:bg-black text-white border border-white/20 cursor-pointer"
                 title="Next image"
@@ -1805,12 +1831,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
 
           {/* Thumbnail Strip */}
-          {product.images.length > 1 && (
+          {galleryImages.length > 1 && (
             <div
               className="flex items-center justify-center gap-2 overflow-x-auto pb-1 max-w-4xl mx-auto"
               onClick={(e) => e.stopPropagation()}
             >
-              {product.images.map((img, idx) => (
+              {galleryImages.map((img, idx) => (
                 <button
                   key={idx}
                   type="button"
@@ -1821,7 +1847,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                       : 'border-white/20 opacity-60 hover:opacity-100'
                   }`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img
+                    src={normalizeStoreImageUrl(img) || PRODUCT_PLACEHOLDER_SVG}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImgErrorWithFallbacks(e)}
+                    className="w-full h-full object-cover"
+                  />
                 </button>
               ))}
             </div>

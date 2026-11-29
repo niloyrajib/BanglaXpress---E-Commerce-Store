@@ -8,6 +8,12 @@ import { generateProductUrl } from '../utils/productUrl';
 import { normalizeDescriptionToHtml } from '../utils/richText';
 import { calculateItemBulkPricing, normalizeBulkTiers } from '../utils/bulkPricing';
 import { ProductReviewCarousel } from './ProductReviewCarousel';
+import {
+  PRODUCT_PLACEHOLDER_SVG,
+  handleImgErrorWithFallbacks,
+  normalizeStoreImageUrl,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
 
 interface ProductQuickViewModalProps {
   product: Product | null;
@@ -279,34 +285,50 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             
             {/* Left: Images Gallery (5 cols) */}
             <div className="md:col-span-5 flex flex-col gap-3">
-              {/* Active Image */}
-              <div className="w-full h-72 sm:h-80 rounded-2xl overflow-hidden bg-gray-50 border border-gray-200 relative group">
-                <img
-                  src={product.images[activeImageIndex] || product.images[0]}
-                  alt={product.name}
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-xs font-bold bg-rose-600 text-white shadow-xs">
-                  -{product.discountPercent}% OFF
-                </span>
-              </div>
+              {(() => {
+                const qvImages = resolveProductImageCandidates(product);
+                const qvDisplay = qvImages[activeImageIndex] || qvImages[0] || PRODUCT_PLACEHOLDER_SVG;
+                return (
+                  <>
+                    {/* Active Image */}
+                    <div className="w-full h-72 sm:h-80 rounded-2xl overflow-hidden bg-gray-50 border border-gray-200 relative group">
+                      <img
+                        src={qvDisplay}
+                        alt={product.name}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleImgErrorWithFallbacks(e, qvImages)}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-xs font-bold bg-rose-600 text-white shadow-xs">
+                        -{product.discountPercent}% OFF
+                      </span>
+                    </div>
 
-              {/* Thumbnails */}
-              {product.images.length > 1 && (
-                <div className="flex gap-2.5 overflow-x-auto pb-1">
-                  {product.images.map((img, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setActiveImageIndex(idx)}
-                      className={`w-16 h-16 rounded-xl overflow-hidden border-2 flex-shrink-0 transition-all ${
-                        activeImageIndex === idx ? 'border-rose-600 ring-2 ring-rose-200' : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <img src={img} alt="" className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              )}
+                    {/* Thumbnails */}
+                    {qvImages.length > 1 && (
+                      <div className="flex gap-2.5 overflow-x-auto pb-1">
+                        {qvImages.map((img, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => setActiveImageIndex(idx)}
+                            className={`w-16 h-16 rounded-xl overflow-hidden border-2 flex-shrink-0 transition-all ${
+                              activeImageIndex === idx ? 'border-rose-600 ring-2 ring-rose-200' : 'border-gray-200 hover:border-gray-300'
+                            }`}
+                          >
+                            <img
+                              src={normalizeStoreImageUrl(img) || PRODUCT_PLACEHOLDER_SVG}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImgErrorWithFallbacks(e)}
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               {/* Delivery info card */}
               <div className="mt-2 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs space-y-2 text-slate-700">

@@ -4,6 +4,7 @@ import { STORE_SETTINGS } from '../../data/storeConfig';
 import { ThemeConfig, Category } from '../../types';
 import type { CmsHeroBanner } from '../../types/cms';
 import { TRANSLATIONS } from '../../utils/translations';
+import { getWebpPngFallbackUrl, normalizeStoreImageUrl } from '../../utils/imageFallback';
 
 interface HeroBannerProps {
   onShopNow: () => void;
@@ -149,6 +150,22 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       : defaultSlides;
   const [currentSlide, setCurrentSlide] = useState(0);
   const [gadgetsImgError, setGadgetsImgError] = useState(false);
+  const [failedSlides, setFailedSlides] = useState<Record<string, boolean>>({});
+
+  const handleHeroImgError = (
+    e: React.SyntheticEvent<HTMLImageElement>,
+    slideKey: string
+  ) => {
+    const img = e.currentTarget;
+    const currentSrc = img.getAttribute('src') || img.src || '';
+    const pngFallback = getWebpPngFallbackUrl(currentSrc);
+    if (pngFallback && !img.dataset.bxPngTried) {
+      img.dataset.bxPngTried = '1';
+      img.src = pngFallback;
+      return;
+    }
+    setFailedSlides((prev) => ({ ...prev, [slideKey]: true }));
+  };
 
   const gadgetsTargetCategory =
     categories.find((c) => {
@@ -210,7 +227,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               : 'min-h-[360px] sm:min-h-[420px]'
           }`}
         >
-          {isFullBannerSlide ? (
+          {isFullBannerSlide && !failedSlides[`${slide.id}-${slide.image}`] ? (
             <button
               type="button"
               onClick={() => {
@@ -228,39 +245,62 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               (slide as { mobileImage?: string }).mobileImage !== slide.image ? (
                 <>
                   <img
-                    src={slide.image}
+                    src={normalizeStoreImageUrl(slide.image)}
                     alt={slide.title || 'BanglaXpress — Shop More, Live Better'}
                     width={1280}
                     height={720}
+                    referrerPolicy="no-referrer"
                     decoding={currentSlide === 0 ? 'sync' : 'async'}
                     fetchPriority={currentSlide === 0 ? 'high' : 'auto'}
                     loading="eager"
+                    onError={(e) => handleHeroImgError(e, `${slide.id}-${slide.image}`)}
                     className="hidden md:block w-full h-full object-contain object-center transition-transform duration-500 group-hover/slider:scale-[1.01]"
                   />
                   <img
-                    src={(slide as { mobileImage?: string }).mobileImage}
+                    src={normalizeStoreImageUrl((slide as { mobileImage?: string }).mobileImage)}
                     alt={slide.title || 'BanglaXpress — Shop More, Live Better'}
                     width={1280}
                     height={720}
+                    referrerPolicy="no-referrer"
                     decoding={currentSlide === 0 ? 'sync' : 'async'}
                     fetchPriority={currentSlide === 0 ? 'high' : 'auto'}
                     loading="eager"
+                    onError={(e) => handleHeroImgError(e, `${slide.id}-${slide.image}`)}
                     className="md:hidden w-full h-full object-contain object-center transition-transform duration-500 group-hover/slider:scale-[1.01]"
                   />
                 </>
               ) : (
                 <img
-                  src={slide.image}
+                  src={normalizeStoreImageUrl(slide.image)}
                   alt={slide.title || 'BanglaXpress — Shop More, Live Better'}
                   width={1280}
                   height={720}
+                  referrerPolicy="no-referrer"
                   decoding={currentSlide === 0 ? 'sync' : 'async'}
                   fetchPriority={currentSlide === 0 ? 'high' : 'auto'}
                   loading="eager"
+                  onError={(e) => handleHeroImgError(e, `${slide.id}-${slide.image}`)}
                   className="w-full h-full object-contain object-center transition-transform duration-500 group-hover/slider:scale-[1.01]"
                 />
               )}
             </button>
+          ) : isFullBannerSlide ? (
+            <div
+              onClick={onShopNow}
+              className="relative z-10 w-full h-full min-h-[320px] bg-gradient-to-br from-emerald-950 via-slate-900 to-rose-950 p-8 sm:p-12 flex flex-col justify-center items-start text-white cursor-pointer"
+            >
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-600 text-white mb-3">
+                {slide.badge || 'BanglaXpress Official'}
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-black tracking-tight max-w-xl leading-tight">
+                {slide.title}
+              </h2>
+              <p className="mt-2.5 text-sm text-slate-200 max-w-lg">{slide.subtitle}</p>
+              <span className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-lg">
+                <ShoppingCart className="w-4 h-4" />
+                <span>{(slide as { buttonText?: string }).buttonText || t.heroOrderNow}</span>
+              </span>
+            </div>
           ) : (
             <>
               {/* Background Gradient */}
@@ -421,9 +461,19 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                   alt="BanglaXpress Gadgets & Electronics"
                   width={112}
                   height={112}
+                  referrerPolicy="no-referrer"
                   decoding="async"
                   loading="eager"
-                  onError={() => setGadgetsImgError(true)}
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    const pngFallback = getWebpPngFallbackUrl(img.getAttribute('src') || img.src || '');
+                    if (pngFallback && !img.dataset.bxPngTried) {
+                      img.dataset.bxPngTried = '1';
+                      img.src = pngFallback;
+                      return;
+                    }
+                    setGadgetsImgError(true);
+                  }}
                   className="w-full h-full object-contain scale-[1.03] group-hover:scale-110 transition-transform duration-300"
                 />
               )}

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import type {
   CmsActivityLog,
   CmsAdminBootstrapPayload,
@@ -28,7 +29,24 @@ import {
   getEmailTransportStatus
 } from './contactEmailService.ts';
 
-const CMS_UPLOADS_DIR = path.resolve(process.cwd(), '.data', 'cms-uploads');
+const CMS_MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const CMS_UPLOADS_DIR = (() => {
+  const candidates = [
+    process.cwd(),
+    CMS_MODULE_DIR,
+    path.resolve(CMS_MODULE_DIR, '..')
+  ];
+  for (const base of candidates) {
+    if (
+      fs.existsSync(path.join(base, '.data', 'banglaxpress-dropship-db.json')) ||
+      fs.existsSync(path.join(base, '.data', 'cms-uploads')) ||
+      fs.existsSync(path.join(base, 'package.json'))
+    ) {
+      return path.join(base, '.data', 'cms-uploads');
+    }
+  }
+  return path.resolve(process.cwd(), '.data', 'cms-uploads');
+})();
 const SITE_ORIGIN = 'https://banglaxpress.store';
 
 export const CMS_ROLES_LIST: CmsRoleCapabilities[] = [

@@ -3,6 +3,11 @@ import { ShoppingCart, Zap, Star, Heart, Eye, Check, Scale, Layers } from 'lucid
 import { Product } from '../types';
 import { TRANSLATIONS, getProductTitle } from '../utils/translations';
 import { normalizeBulkTiers } from '../utils/bulkPricing';
+import {
+  PRODUCT_PLACEHOLDER_SVG,
+  handleImgErrorWithFallbacks,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
 
 interface ProductCardProps {
   product: Product;
@@ -34,6 +39,8 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
   const bulkTiers = normalizeBulkTiers(product.bulkPricingTiers);
   const topBulkTier = bulkTiers.length > 0 ? bulkTiers[bulkTiers.length - 1] : null;
   const firstBulkTier = bulkTiers.length > 0 ? bulkTiers[0] : null;
+  const imageCandidates = resolveProductImageCandidates(product);
+  const coverImage = imageCandidates[0] || PRODUCT_PLACEHOLDER_SVG;
 
   return (
     <div className={`bg-white rounded-2xl border transition-all duration-300 flex flex-col group relative ${
@@ -109,11 +116,13 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
         className="w-full h-48 bg-gray-50 overflow-hidden cursor-pointer relative"
       >
         <img
-          src={product.images[0]}
+          src={coverImage}
           alt={getProductTitle(product, lang)}
           width={400}
           height={400}
+          referrerPolicy="no-referrer"
           decoding="async"
+          onError={(e) => handleImgErrorWithFallbacks(e, imageCandidates.slice(1))}
           className="w-full h-full object-cover transform scale-100 group-hover:scale-110 transition-transform duration-700 ease-out will-change-transform"
           loading="lazy"
         />

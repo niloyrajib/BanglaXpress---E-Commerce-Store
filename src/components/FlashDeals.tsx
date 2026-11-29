@@ -2,6 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Flame, Clock, ShoppingCart, Eye, Zap, ArrowRight } from 'lucide-react';
 import { Product, ThemeConfig } from '../types';
 import { TRANSLATIONS, getProductTitle } from '../utils/translations';
+import {
+  PRODUCT_PLACEHOLDER_SVG,
+  handleImgErrorWithFallbacks,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
 
 interface FlashDealsProps {
   products: Product[];
@@ -154,15 +159,22 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({
                 onClick={() => onSelectProduct(product)}
                 className="w-full h-52 bg-gray-100 overflow-hidden cursor-pointer relative"
               >
-                <img
-                  src={product.images[0]}
-                  alt={getProductTitle(product, lang)}
-                  width={400}
-                  height={400}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
+                {(() => {
+                  const imgCandidates = resolveProductImageCandidates(product);
+                  return (
+                    <img
+                      src={imgCandidates[0] || PRODUCT_PLACEHOLDER_SVG}
+                      alt={getProductTitle(product, lang)}
+                      width={400}
+                      height={400}
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => handleImgErrorWithFallbacks(e, imgCandidates.slice(1))}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                  );
+                })()}
               </div>
 
               {/* Card Details */}

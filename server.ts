@@ -3123,10 +3123,15 @@ async function startServer() {
     discountPercent: prod.discountPercent,
     rating: prod.rating,
     reviewCount: prod.reviewCount,
-    images:
-      Array.isArray(prod.images) && prod.images.length > 0
-        ? [upgradeStorefrontImageUrl(prod.images[0])]
-        : [],
+    images: (() => {
+      const candidates = [
+        ...(Array.isArray(prod.images) ? prod.images : []),
+        ...(Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => m?.url) : [])
+      ]
+        .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+        .map((u) => upgradeStorefrontImageUrl(u));
+      return Array.from(new Set(candidates)).slice(0, 3);
+    })(),
     inStock: prod.inStock,
     stockCount: prod.stockCount,
     soldCount: prod.soldCount,
@@ -4370,9 +4375,31 @@ async function startServer() {
     // Immutable 1-year cache on Vite hashed bundles (/assets/*) and 7-day cache on storefront images
     if (fs.existsSync(distAistudioDir)) {
       app.use('/assets/aistudio', express.static(distAistudioDir, { maxAge: '7d', dotfiles: 'deny' }));
-    } else if (fs.existsSync(publicAistudioDir)) {
+    }
+    if (fs.existsSync(publicAistudioDir)) {
       app.use('/assets/aistudio', express.static(publicAistudioDir, { maxAge: '7d', dotfiles: 'deny' }));
     }
+    // Bidirectional fallback: serve sibling .png/.jpg/.jpeg if .webp is missing, or .webp if .png/.jpg/.jpeg is missing
+    app.get('/assets/aistudio/:filename', (req, res, next) => {
+      const rawName = String(req.params.filename || '').split('?')[0];
+      if (!rawName || rawName.includes('..') || rawName.includes('/') || !/\.(webp|png|jpe?g)$/i.test(rawName)) {
+        return next();
+      }
+      const dirs = [distAistudioDir, publicAistudioDir];
+      const candidateExts = /\.webp$/i.test(rawName) ? ['.png', '.jpg', '.jpeg'] : ['.webp', '.png', '.jpg', '.jpeg'];
+      for (const ext of candidateExts) {
+        const altName = rawName.replace(/\.(webp|png|jpe?g)$/i, ext);
+        if (altName === rawName) continue;
+        for (const dir of dirs) {
+          const full = path.join(dir, altName);
+          if (fs.existsSync(full)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+            return res.sendFile(full);
+          }
+        }
+      }
+      return next();
+    });
     if (fs.existsSync(distAssetsDir)) {
       app.use('/assets', express.static(distAssetsDir, { maxAge: '1y', immutable: true, dotfiles: 'deny' }));
     }

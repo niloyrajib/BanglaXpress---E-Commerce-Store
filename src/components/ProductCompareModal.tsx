@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { X, Check, ArrowRight, ShoppingCart, Zap, Star, AlertCircle, Sparkles, Scale, Trash2 } from 'lucide-react';
 import { Product } from '../types';
 import { getProductTitle } from '../utils/translations';
+import {
+  getPrimaryProductImage,
+  handleImgErrorWithFallbacks,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
 
 interface ProductCompareModalProps {
   isOpen: boolean;
@@ -182,8 +187,10 @@ export const ProductCompareModal: React.FC<ProductCompareModalProps> = ({
                             className="w-full h-36 bg-gray-50 rounded-xl overflow-hidden cursor-pointer relative mb-3 border border-gray-100 flex items-center justify-center group/img"
                           >
                             <img
-                              src={product.images[0]}
+                              src={getPrimaryProductImage(product)}
                               alt={product.name}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImgErrorWithFallbacks(e, resolveProductImageCandidates(product).slice(1))}
                               className="w-full h-full object-cover group-hover/img:scale-105 transition-transform duration-300"
                             />
                             {product.discountPercent > 0 && (

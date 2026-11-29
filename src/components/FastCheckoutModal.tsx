@@ -19,6 +19,11 @@ import {
 import { TRANSLATIONS, getProductTitle } from '../utils/translations';
 import { calculateCartBulkPricing } from '../utils/bulkPricing';
 import {
+  getPrimaryProductImage,
+  handleImgErrorWithFallbacks,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
+import {
   detectDistrictAndZone,
   isValidBD11DigitMobile,
   normalizeBDPhoneTo11Digit,
@@ -1303,8 +1308,10 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                     return (
                       <div key={idx} className="flex items-center gap-2.5 bg-white p-2 rounded-xl border border-gray-200">
                         <img
-                          src={it.product.images[0]}
+                          src={getPrimaryProductImage(it.product)}
                           alt=""
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImgErrorWithFallbacks(e, resolveProductImageCandidates(it.product).slice(1))}
                           className="w-11 h-11 rounded-lg object-cover bg-gray-100 flex-shrink-0"
                         />
                         <div className="flex-1 min-w-0">

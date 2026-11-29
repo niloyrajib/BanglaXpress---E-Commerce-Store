@@ -14,20 +14,9 @@ DirectoryIndex index.html
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
-  # Backend routes -> local Node.js server (port 3100)
-  RewriteRule ^sitemap\.xml$ http://127.0.0.1:3100/sitemap.xml [P,L,QSA]
-  RewriteRule ^sitemap-[a-z0-9-]+\.xml$ http://127.0.0.1:3100/$0 [P,L,QSA]
-  RewriteRule ^robots\.txt$ http://127.0.0.1:3100/robots.txt [P,L,QSA]
-  RewriteRule ^cms-media/(.*)$ http://127.0.0.1:3100/cms-media/$1 [P,L,QSA]
-  RewriteRule ^api$ http://127.0.0.1:3100/api [P,L,QSA]
-  RewriteRule ^api/(.*)$ http://127.0.0.1:3100/api/$1 [P,L,QSA]
-
-  # SPA routing - preserve real files/assets, rewrite frontend routes to index.html
-  RewriteRule ^index\.html$ - [L]
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteCond %{REQUEST_FILENAME} !-l
-  RewriteRule . /index.html [L]
+  # Let CloudLinux Phusion Passenger (app.cjs) and Express serve API, uploaded /cms-media/, /assets/aistudio/ fallbacks, sitemaps, and SSR routes directly
+  RewriteRule ^(api|cms-media|assets/aistudio)(/|$) - [L]
+  RewriteRule ^(sitemap\.xml|sitemap-[a-z0-9-]+\.xml|robots\.txt)$ - [L]
 </IfModule>
 
 <IfModule mod_brotli.c>

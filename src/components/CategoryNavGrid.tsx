@@ -14,6 +14,7 @@ import {
 import { Category } from '../types';
 import { getCategoryDisplayName } from '../utils/translations';
 import { getCategoryPath } from '../utils/productUrl';
+import { handleImgErrorWithFallbacks, normalizeStoreImageUrl } from '../utils/imageFallback';
 
 interface CategoryNavGridProps {
   categories: Category[];
@@ -167,7 +168,7 @@ export const CategoryNavGrid: React.FC<CategoryNavGridProps> = ({
                 >
                   {cat.image ? (
                     <img
-                      src={cat.image}
+                      src={normalizeStoreImageUrl(cat.image) || FALLBACK_IMG}
                       alt={cat.name}
                       width={96}
                       height={96}
@@ -175,12 +176,7 @@ export const CategoryNavGrid: React.FC<CategoryNavGridProps> = ({
                       decoding="async"
                       className="w-full h-full object-contain filter drop-shadow-xs transition-transform duration-300 group-hover:scale-110"
                       referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        const img = e.currentTarget;
-                        if (img.dataset.fallbackApplied) return;
-                        img.dataset.fallbackApplied = '1';
-                        img.src = FALLBACK_IMG;
-                      }}
+                      onError={(e) => handleImgErrorWithFallbacks(e, [], FALLBACK_IMG)}
                     />
                   ) : (
                     <IconComp className="w-10 h-10 text-gray-700 group-hover:text-rose-600 transition-colors" />

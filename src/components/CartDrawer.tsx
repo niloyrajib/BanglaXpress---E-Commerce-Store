@@ -4,6 +4,11 @@ import { CartItem, Coupon } from '../types';
 import { STORE_SETTINGS, VALID_COUPONS } from '../data/storeConfig';
 import { TRANSLATIONS, getProductTitle } from '../utils/translations';
 import { calculateCartBulkPricing } from '../utils/bulkPricing';
+import {
+  getPrimaryProductImage,
+  handleImgErrorWithFallbacks,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -159,8 +164,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               return (
                 <div key={item.id} className="py-3 flex gap-3 items-start group">
                   <img
-                    src={item.product.images[0]}
+                    src={getPrimaryProductImage(item.product)}
                     alt={item.product.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImgErrorWithFallbacks(e, resolveProductImageCandidates(item.product).slice(1))}
                     className="w-16 h-16 rounded-xl object-cover border border-gray-200 bg-gray-50 flex-shrink-0"
                   />
                   <div className="flex-1 min-w-0">

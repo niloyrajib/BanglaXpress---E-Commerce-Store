@@ -3,6 +3,11 @@ import { X, Trash2, Heart, ShoppingCart, Zap, Share2, Copy, Check, ShoppingBag, 
 import { Product } from '../types';
 import { getProductTitle } from '../utils/translations';
 import { ShareWishlistModal } from './ShareWishlistModal';
+import {
+  getPrimaryProductImage,
+  handleImgErrorWithFallbacks,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
 
 interface WishlistDrawerProps {
   isOpen: boolean;
@@ -182,8 +187,10 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
               wishlist.map((prod) => (
                 <div key={prod.id} className="py-3 flex gap-3 items-center group">
                   <img
-                    src={prod.images[0]}
+                    src={getPrimaryProductImage(prod)}
                     alt={prod.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImgErrorWithFallbacks(e, resolveProductImageCandidates(prod).slice(1))}
                     className="w-16 h-16 rounded-xl object-cover border border-gray-200 bg-gray-50 shrink-0"
                   />
                   <div className="flex-1 min-w-0">

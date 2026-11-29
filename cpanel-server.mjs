@@ -76,6 +76,7 @@ function maskSecret(secret) {
 import fs3 from "fs";
 import path3 from "path";
 import crypto5 from "crypto";
+import { fileURLToPath as fileURLToPath2 } from "url";
 
 // server/domainService.ts
 import crypto2 from "crypto";
@@ -3303,6 +3304,7 @@ function buildSeoMarketingBootstrap(state, products, collections, cmsPages = [])
 // server/cmsService.ts
 import fs2 from "fs";
 import path2 from "path";
+import { fileURLToPath } from "url";
 
 // server/contactEmailService.ts
 import crypto4 from "crypto";
@@ -3851,7 +3853,20 @@ function startContactEmailQueueLoop() {
 }
 
 // server/cmsService.ts
-var CMS_UPLOADS_DIR = path2.resolve(process.cwd(), ".data", "cms-uploads");
+var CMS_MODULE_DIR = path2.dirname(fileURLToPath(import.meta.url));
+var CMS_UPLOADS_DIR = (() => {
+  const candidates = [
+    process.cwd(),
+    CMS_MODULE_DIR,
+    path2.resolve(CMS_MODULE_DIR, "..")
+  ];
+  for (const base of candidates) {
+    if (fs2.existsSync(path2.join(base, ".data", "banglaxpress-dropship-db.json")) || fs2.existsSync(path2.join(base, ".data", "cms-uploads")) || fs2.existsSync(path2.join(base, "package.json"))) {
+      return path2.join(base, ".data", "cms-uploads");
+    }
+  }
+  return path2.resolve(process.cwd(), ".data", "cms-uploads");
+})();
 var SITE_ORIGIN = "https://banglaxpress.store";
 var CMS_ROLES_LIST = [
   {
@@ -6080,13 +6095,36 @@ var VALID_COUPONS = [
 ];
 
 // server/db.ts
-var DATA_DIR2 = path3.resolve(process.cwd(), ".data");
+var MODULE_DIR = path3.dirname(fileURLToPath2(import.meta.url));
+var REPO_ROOT_CANDIDATES = Array.from(
+  /* @__PURE__ */ new Set([
+    process.cwd(),
+    MODULE_DIR,
+    path3.resolve(MODULE_DIR, "..")
+  ])
+);
+var resolveAppRootDir = () => {
+  for (const candidate of REPO_ROOT_CANDIDATES) {
+    if (fs3.existsSync(path3.join(candidate, ".data", "banglaxpress-dropship-db.json")) || fs3.existsSync(path3.join(candidate, "package.json"))) {
+      return candidate;
+    }
+  }
+  return process.cwd();
+};
+var APP_ROOT_DIR = resolveAppRootDir();
+var DATA_DIR2 = path3.join(APP_ROOT_DIR, ".data");
 var DB_FILE = path3.join(DATA_DIR2, "banglaxpress-dropship-db.json");
-var CMS_UPLOADS_DIR2 = path3.resolve(process.cwd(), ".data", "cms-uploads");
+var CMS_UPLOADS_DIR2 = path3.join(DATA_DIR2, "cms-uploads");
 var dbWriteVersion = 1;
 function getDbVersion() {
   return dbWriteVersion;
 }
+var aistudioAssetExists = (assetUrlPath) => {
+  if (!assetUrlPath.startsWith("/assets/aistudio/")) return false;
+  const fileName = assetUrlPath.slice("/assets/aistudio/".length).split("?")[0];
+  if (!fileName || fileName.includes("..") || fileName.includes("/")) return false;
+  return fs3.existsSync(path3.join(APP_ROOT_DIR, "dist", "assets", "aistudio", fileName)) || fs3.existsSync(path3.join(APP_ROOT_DIR, "public", "assets", "aistudio", fileName));
+};
 var OPTIMIZED_AISTUDIO_WEBP_MAP = {
   "/assets/aistudio/BanglaXpress_H1_d3ff8166.png": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
   "/assets/aistudio/BanglaXpress_H2_a22bb796.png": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
@@ -6096,11 +6134,29 @@ var OPTIMIZED_AISTUDIO_WEBP_MAP = {
 };
 function upgradeStorefrontImageUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
-  let next = rawUrl;
+  let next = rawUrl.trim();
+  if (!next) return rawUrl;
+  if (next.startsWith("cms-media/") || next.startsWith("assets/")) {
+    next = `/${next}`;
+  }
   for (const [pngPath, webpPath] of Object.entries(OPTIMIZED_AISTUDIO_WEBP_MAP)) {
     if (next.endsWith(pngPath)) {
-      next = next.slice(0, next.length - pngPath.length) + webpPath;
-      break;
+      if (aistudioAssetExists(webpPath)) {
+        next = next.slice(0, next.length - pngPath.length) + webpPath;
+      }
+      return next;
+    }
+    if (next.endsWith(webpPath)) {
+      if (!aistudioAssetExists(webpPath) && aistudioAssetExists(pngPath)) {
+        next = next.slice(0, next.length - webpPath.length) + pngPath;
+      }
+      return next;
+    }
+  }
+  if (/^\/assets\/aistudio\/[^?#]+\.webp$/i.test(next) && !aistudioAssetExists(next)) {
+    const pngSibling = next.replace(/\.webp$/i, ".png");
+    if (aistudioAssetExists(pngSibling)) {
+      return pngSibling;
     }
   }
   return next;
@@ -6118,17 +6174,21 @@ function extractDataUriImageToMedia(rawUrl, prefix = "asset") {
   const safePrefix = String(prefix || "asset").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48) || "asset";
   const hash = crypto5.createHash("sha256").update(buf).digest("hex").slice(0, 12);
   const fileName = `${safePrefix}-${hash}.${ext}`;
-  if (!fs3.existsSync(CMS_UPLOADS_DIR2)) {
-    fs3.mkdirSync(CMS_UPLOADS_DIR2, { recursive: true });
-  }
-  const destPath = path3.resolve(CMS_UPLOADS_DIR2, fileName);
-  if (!destPath.startsWith(CMS_UPLOADS_DIR2 + path3.sep)) {
+  try {
+    if (!fs3.existsSync(CMS_UPLOADS_DIR2)) {
+      fs3.mkdirSync(CMS_UPLOADS_DIR2, { recursive: true });
+    }
+    const destPath = path3.resolve(CMS_UPLOADS_DIR2, fileName);
+    if (!destPath.startsWith(CMS_UPLOADS_DIR2 + path3.sep)) {
+      return rawUrl;
+    }
+    if (!fs3.existsSync(destPath)) {
+      fs3.writeFileSync(destPath, buf);
+    }
+    return `/cms-media/${fileName}`;
+  } catch {
     return rawUrl;
   }
-  if (!fs3.existsSync(destPath)) {
-    fs3.writeFileSync(destPath, buf);
-  }
-  return `/cms-media/${fileName}`;
 }
 function generateCollectionSlug(title, existingSlugs = []) {
   const base = String(title || "").toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "") || `collection-${Date.now()}`;
@@ -19274,7 +19334,13 @@ async function startServer() {
     discountPercent: prod.discountPercent,
     rating: prod.rating,
     reviewCount: prod.reviewCount,
-    images: Array.isArray(prod.images) && prod.images.length > 0 ? [upgradeStorefrontImageUrl(prod.images[0])] : [],
+    images: (() => {
+      const candidates = [
+        ...Array.isArray(prod.images) ? prod.images : [],
+        ...Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => m?.url) : []
+      ].filter((u) => typeof u === "string" && u.trim().length > 0).map((u) => upgradeStorefrontImageUrl(u));
+      return Array.from(new Set(candidates)).slice(0, 3);
+    })(),
     inStock: prod.inStock,
     stockCount: prod.stockCount,
     soldCount: prod.soldCount,
@@ -20302,9 +20368,30 @@ async function startServer() {
     const distAssetsDir = path5.join(distDir, "assets");
     if (fs5.existsSync(distAistudioDir)) {
       app.use("/assets/aistudio", express2.static(distAistudioDir, { maxAge: "7d", dotfiles: "deny" }));
-    } else if (fs5.existsSync(publicAistudioDir)) {
+    }
+    if (fs5.existsSync(publicAistudioDir)) {
       app.use("/assets/aistudio", express2.static(publicAistudioDir, { maxAge: "7d", dotfiles: "deny" }));
     }
+    app.get("/assets/aistudio/:filename", (req, res, next) => {
+      const rawName = String(req.params.filename || "").split("?")[0];
+      if (!rawName || rawName.includes("..") || rawName.includes("/") || !/\.(webp|png|jpe?g)$/i.test(rawName)) {
+        return next();
+      }
+      const dirs = [distAistudioDir, publicAistudioDir];
+      const candidateExts = /\.webp$/i.test(rawName) ? [".png", ".jpg", ".jpeg"] : [".webp", ".png", ".jpg", ".jpeg"];
+      for (const ext of candidateExts) {
+        const altName = rawName.replace(/\.(webp|png|jpe?g)$/i, ext);
+        if (altName === rawName) continue;
+        for (const dir of dirs) {
+          const full = path5.join(dir, altName);
+          if (fs5.existsSync(full)) {
+            res.setHeader("Cache-Control", "public, max-age=604800");
+            return res.sendFile(full);
+          }
+        }
+      }
+      return next();
+    });
     if (fs5.existsSync(distAssetsDir)) {
       app.use("/assets", express2.static(distAssetsDir, { maxAge: "1y", immutable: true, dotfiles: "deny" }));
     }
