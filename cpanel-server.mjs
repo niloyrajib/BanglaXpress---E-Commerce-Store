@@ -75,6 +75,7 @@ function maskSecret(secret) {
 // server/db.ts
 import fs3 from "fs";
 import path3 from "path";
+import crypto5 from "crypto";
 
 // server/domainService.ts
 import crypto2 from "crypto";
@@ -4096,7 +4097,7 @@ function createDefaultCmsState() {
     robotsFollow: "follow",
     ogTitle: `${titleEn} \u2014 BanglaXpress`,
     ogDescription: descEn.slice(0, 158),
-    ogImage: `${SITE_ORIGIN}/assets/aistudio/BanglaXpress_H1_d3ff8166.png`,
+    ogImage: `${SITE_ORIGIN}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`,
     imageAltText: `${titleEn} \u2014 BanglaXpress Bangladesh`
   });
   const initialPages = [
@@ -4108,7 +4109,7 @@ function createDefaultCmsState() {
       descriptionEn: "BanglaXpress is Bangladesh\u2019s premier curated e-commerce destination for authentic electronics, smart gadgets, and lifestyle essentials with express home delivery.",
       contentEn: "<h1>About Us</h1><p>BanglaXpress is Bangladesh\u2019s premier curated e-commerce destination for authentic electronics, smart gadgets, and lifestyle essentials with express home delivery.</p><h2>Our Commitment</h2><ul><li>100% Authentic &amp; Quality-Verified Gadgets</li><li>Cash on Delivery Across All 64 Districts</li><li>Instant bKash, Nagad &amp; Mobile Payment Support</li></ul>",
       contentBn: "<h1>\u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u09B8\u09AE\u09CD\u09AA\u09B0\u09CD\u0995\u09C7 (BanglaXpress)</h1><p>BanglaXpress \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7\u09B0 \u0985\u09A8\u09CD\u09AF\u09A4\u09AE \u09A8\u09BF\u09B0\u09CD\u09AD\u09B0\u09AF\u09CB\u0997\u09CD\u09AF \u0997\u09CD\u09AF\u09BE\u099C\u09C7\u099F \u0993 \u09B2\u09BE\u0987\u09AB\u09B8\u09CD\u099F\u09BE\u0987\u09B2 \u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u09B8\u09CD\u099F\u09CB\u09B0\u0964 \u0986\u09AE\u09B0\u09BE \u09B6\u09A4\u09AD\u09BE\u0997 \u0985\u09B0\u09BF\u099C\u09BF\u09A8\u09BE\u09B2 \u09AA\u09A3\u09CD\u09AF, \u09A6\u09CD\u09B0\u09C1\u09A4\u09A4\u09AE \u09B9\u09CB\u09AE \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u098F\u09AC\u0982 \u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE \u09A8\u09BF\u09B6\u09CD\u099A\u09BF\u09A4 \u0995\u09B0\u09BF\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       featuredImageAlt: "BanglaXpress Online Store Bangladesh",
       category: "Company",
       author: "AdminBX",
@@ -4139,7 +4140,7 @@ function createDefaultCmsState() {
       descriptionEn: "We offer a 7-day hassle-free return and replacement guarantee if any product arrives damaged, defective, or different from described.",
       contentEn: "<h1>Return &amp; Refund Policy</h1><p>We offer a 7-day hassle-free return and replacement guarantee if any product arrives damaged, defective, or different from described.</p><h2>How Returns Work</h2><ol><li>Contact Customer Support within 7 days of receiving your order.</li><li>Share your Order ID and clear photos/video of the issue.</li><li>We arrange courier pickup or instant replacement dispatch.</li></ol>",
       contentBn: "<h1>\u09B0\u09BF\u099F\u09BE\u09B0\u09CD\u09A8 \u0993 \u09B0\u09BF\u09AB\u09BE\u09A8\u09CD\u09A1 \u09AA\u09B2\u09BF\u09B8\u09BF</h1><p>\u09AA\u09A3\u09CD\u09AF \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09AA\u09BE\u0993\u09DF\u09BE\u09B0 \u09ED \u09A6\u09BF\u09A8\u09C7\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 \u0995\u09CB\u09A8\u09CB \u09A4\u09CD\u09B0\u09C1\u099F\u09BF \u09AC\u09BE \u0985\u09AE\u09BF\u09B2 \u09A6\u09C7\u0996\u09BE \u09A6\u09BF\u09B2\u09C7 \u099D\u09BE\u09AE\u09C7\u09B2\u09BE\u09B9\u09C0\u09A8 \u09B0\u09BF\u09AA\u09CD\u09B2\u09C7\u09B8\u09AE\u09C7\u09A8\u09CD\u099F \u0985\u09A5\u09AC\u09BE \u09B0\u09BF\u09AB\u09BE\u09A8\u09CD\u09A1 \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE \u09AA\u09BE\u09AC\u09C7\u09A8\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
       featuredImageAlt: "BanglaXpress 7 Days Return Policy",
       category: "Policies",
       author: "AdminBX",
@@ -4170,7 +4171,7 @@ function createDefaultCmsState() {
       descriptionEn: "All orders placed through BanglaXpress are governed by our standard terms of service. Prices include all applicable taxes in BDT.",
       contentEn: "<h1>Terms &amp; Conditions</h1><p>All orders placed through BanglaXpress are governed by our standard terms of service. Prices include all applicable taxes in BDT.</p><h2>Order Verification &amp; Fulfillment</h2><p>Every order is verified prior to courier handover. Delivery timelines depend on Dhaka metro and inter-district courier coverage.</p>",
       contentBn: "<h1>\u09B6\u09B0\u09CD\u09A4\u09BE\u09AC\u09B2\u09C0 (Terms &amp; Conditions)</h1><p>BanglaXpress \u098F\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u0995\u09B0\u09BE \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1\u09BE\u09B0\u09CD\u09A1 \u09B6\u09B0\u09CD\u09A4\u09BE\u09AC\u09B2\u09C0 \u0985\u09A8\u09C1\u09B8\u09BE\u09B0\u09C7 \u09AA\u09B0\u09BF\u099A\u09BE\u09B2\u09BF\u09A4 \u09B9\u09DF\u0964 \u09B8\u0995\u09B2 \u09AE\u09C2\u09B2\u09CD\u09AF \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09BF \u099F\u09BE\u0995\u09BE\u09DF (BDT) \u09AA\u09CD\u09B0\u09A6\u09B0\u09CD\u09B6\u09BF\u09A4\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
       featuredImageAlt: "BanglaXpress Terms & Conditions",
       category: "Policies",
       author: "AdminBX",
@@ -4201,7 +4202,7 @@ function createDefaultCmsState() {
       descriptionEn: "Your privacy is paramount. Customer phone numbers, addresses, and transaction histories are strictly encrypted and never shared.",
       contentEn: "<h1>Privacy Policy</h1><p>Your privacy is paramount. Customer phone numbers, addresses, and transaction histories are strictly encrypted and never shared.</p><h2>How We Protect Data</h2><p>All payment callbacks, customer phone numbers, and courier shipping details are encrypted and processed solely for order fulfillment and fraud prevention.</p>",
       contentBn: "<h1>\u0997\u09CB\u09AA\u09A8\u09C0\u09AF\u09BC\u09A4\u09BE \u09A8\u09C0\u09A4\u09BF (Privacy Policy)</h1><p>\u0986\u09AA\u09A8\u09BE\u09B0 \u09AC\u09CD\u09AF\u0995\u09CD\u09A4\u09BF\u0997\u09A4 \u09A4\u09A5\u09CD\u09AF \u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u0995\u09BE\u099B\u09C7 \u09B8\u09B0\u09CD\u09AC\u09CB\u099A\u09CD\u099A \u0997\u09C1\u09B0\u09C1\u09A4\u09CD\u09AC\u09AA\u09C2\u09B0\u09CD\u09A3\u0964 \u0997\u09CD\u09B0\u09BE\u09B9\u0995\u09C7\u09B0 \u09AB\u09CB\u09A8 \u09A8\u09AE\u09CD\u09AC\u09B0, \u09A0\u09BF\u0995\u09BE\u09A8\u09BE \u0993 \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u09A4\u09A5\u09CD\u09AF \u09B8\u09AE\u09CD\u09AA\u09C2\u09B0\u09CD\u09A3 \u098F\u09A8\u0995\u09CD\u09B0\u09BF\u09AA\u09CD\u099F\u09C7\u09A1 \u09B0\u09BE\u0996\u09BE \u09B9\u09DF\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       featuredImageAlt: "BanglaXpress Privacy Policy",
       category: "Policies",
       author: "AdminBX",
@@ -4232,7 +4233,7 @@ function createDefaultCmsState() {
       descriptionEn: "Inside Dhaka metro: 24-48 hours (\u09F360). Outside Dhaka: 48-72 hours (\u09F3120) via Steadfast & Pathao courier partner network.",
       contentEn: "<h1>Delivery &amp; Shipping Guide</h1><p>Inside Dhaka metro: 24-48 hours (\u09F360). Outside Dhaka: 48-72 hours (\u09F3120) via Steadfast &amp; Pathao courier partner network.</p><h2>Delivery Coverage</h2><ul><li>Inside Dhaka City: \u09F360 (24\u201348 Hours)</li><li>Nationwide Outside Dhaka: \u09F3120 (48\u201372 Hours)</li><li>Trusted Couriers: Steadfast Courier, Pathao Courier, RedX Express, Carry Bee</li></ul>",
       contentBn: "<h1>\u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u0993 \u09B6\u09BF\u09AA\u09BF\u0982 \u0997\u09BE\u0987\u09A1</h1><p>\u09A2\u09BE\u0995\u09BE \u09B8\u09BF\u099F\u09BF\u09B0 \u09AD\u09C7\u09A4\u09B0\u09C7 \u09E8\u09EA\u2013\u09EA\u09EE \u0998\u09A3\u09CD\u099F\u09BE\u09DF \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF (\u09F3\u09EC\u09E6) \u098F\u09AC\u0982 \u09A2\u09BE\u0995\u09BE\u09B0 \u09AC\u09BE\u0987\u09B0\u09C7 \u09B8\u09BE\u09B0\u09BE\u09A6\u09C7\u09B6\u09C7 \u09EA\u09EE\u2013\u09ED\u09E8 \u0998\u09A3\u09CD\u099F\u09BE\u09DF (\u09F3\u09E7\u09E8\u09E6) \u09B8\u09CD\u099F\u09C7\u09A1\u09AB\u09BE\u09B8\u09CD\u099F \u0993 \u09AA\u09BE\u09A0\u09BE\u0993 \u0995\u09C1\u09B0\u09BF\u09DF\u09BE\u09B0\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AA\u09CC\u0981\u099B\u09C7 \u09A6\u09C7\u0993\u09DF\u09BE \u09B9\u09DF\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
       featuredImageAlt: "BanglaXpress Nationwide Delivery",
       category: "Policies",
       author: "AdminBX",
@@ -4263,7 +4264,7 @@ function createDefaultCmsState() {
       descriptionEn: "Contact BanglaXpress customer care via phone, WhatsApp, email, or our live web inquiry form.",
       contentEn: "<h1>Contact Us</h1><p>Our customer support team is available Saturday\u2013Thursday (9:00 AM \u2013 10:00 PM) and ready to assist with orders, delivery tracking, and product questions.</p>",
       contentBn: "<h1>\u09AF\u09CB\u0997\u09BE\u09AF\u09CB\u0997 \u0995\u09B0\u09C1\u09A8</h1><p>\u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u0995\u09BE\u09B8\u09CD\u099F\u09AE\u09BE\u09B0 \u09B8\u09BE\u09AA\u09CB\u09B0\u09CD\u099F \u099F\u09BF\u09AE\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09AB\u09CB\u09A8, \u09B9\u09CB\u09DF\u09BE\u099F\u09B8\u0985\u09CD\u09AF\u09BE\u09AA \u09AC\u09BE \u09A8\u09BF\u099A\u09C7\u09B0 \u0995\u09A8\u09CD\u099F\u09BE\u0995\u09CD\u099F \u09AB\u09B0\u09CD\u09AE\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AF\u09CB\u0997\u09BE\u09AF\u09CB\u0997 \u0995\u09B0\u09C1\u09A8\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       featuredImageAlt: "Contact BanglaXpress Support",
       category: "Customer Support",
       author: "AdminBX",
@@ -4294,7 +4295,7 @@ function createDefaultCmsState() {
       descriptionEn: "Frequently asked questions about ordering, Cash on Delivery, shipping charges, bKash/Nagad, and warranty.",
       contentEn: "<h1>Frequently Asked Questions</h1><p>Everything you need to know about shopping at BanglaXpress, Cash on Delivery across Bangladesh, and our 7-day replacement promise.</p>",
       contentBn: "<h1>\u09B8\u099A\u09B0\u09BE\u099A\u09B0 \u099C\u09BF\u099C\u09CD\u099E\u09BE\u09B8\u09BF\u09A4 \u09AA\u09CD\u09B0\u09B6\u09CD\u09A8\u09BE\u09AC\u09B2\u09C0 (FAQ)</h1><p>\u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF, \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u0993 \u0993\u09DF\u09BE\u09B0\u09C7\u09A8\u09CD\u099F\u09BF \u09B8\u0982\u0995\u09CD\u09B0\u09BE\u09A8\u09CD\u09A4 \u09B8\u09BE\u09A7\u09BE\u09B0\u09A3 \u09AA\u09CD\u09B0\u09B6\u09CD\u09A8\u0997\u09C1\u09B2\u09CB\u09B0 \u0989\u09A4\u09CD\u09A4\u09B0 \u099C\u09BE\u09A8\u09C1\u09A8\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
       featuredImageAlt: "BanglaXpress FAQ",
       category: "Customer Support",
       author: "AdminBX",
@@ -4423,7 +4424,7 @@ function createDefaultCmsState() {
     {
       id: "med-5",
       name: "banglaxpress-h1-official-banner.png",
-      url: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      url: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       mimeType: "image/png",
       sizeBytes: 117760,
       sizeFormatted: "115 KB",
@@ -4439,7 +4440,7 @@ function createDefaultCmsState() {
     {
       id: "med-h2",
       name: "banglaxpress-h2-commitment-banner.png",
-      url: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      url: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
       mimeType: "image/png",
       sizeBytes: 245760,
       sizeFormatted: "240 KB",
@@ -4455,7 +4456,7 @@ function createDefaultCmsState() {
     {
       id: "med-h3",
       name: "banglaxpress-h3-smart-lifestyle-banner.png",
-      url: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      url: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
       mimeType: "image/png",
       sizeBytes: 256e3,
       sizeFormatted: "250 KB",
@@ -4495,8 +4496,8 @@ function createDefaultCmsState() {
       titleBn: "BanglaXpress \u2014 Shop More, Live Better",
       subtitleEn: "Authentic Products \u2022 Fast Delivery Across Bangladesh \u2022 Best Quality Guaranteed",
       subtitleBn: "\u09A8\u09BF\u09B0\u09CD\u09AD\u09B0\u09AF\u09CB\u0997\u09CD\u09AF \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF \u09AA\u09A3\u09CD\u09AF \u2022 \u09A6\u09CD\u09B0\u09C1\u09A4 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09B8\u09BE\u09B0\u09BE \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7 \u2022 \u09B8\u09C7\u09B0\u09BE \u09AE\u09BE\u09A8\u09C7\u09B0 \u09A8\u09BF\u09B6\u09CD\u099A\u09BF\u09A4 \u09AA\u09A3\u09CD\u09AF",
-      desktopImageUrl: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      mobileImageUrl: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      desktopImageUrl: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      mobileImageUrl: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       ctaTextEn: "Shop Now",
       ctaTextBn: "\u098F\u0996\u09A8\u0987 \u0995\u09BF\u09A8\u09C1\u09A8",
       ctaUrl: "/",
@@ -4516,8 +4517,8 @@ function createDefaultCmsState() {
       titleBn: "\u0986\u09AA\u09A8\u09BE\u09B0 \u09AA\u099B\u09A8\u09CD\u09A6, \u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u09AA\u09CD\u09B0\u09A4\u09BF\u09B6\u09CD\u09B0\u09C1\u09A4\u09BF",
       subtitleEn: "Trusted Online Shopping \u2022 Easy Ordering \u2022 Fast Delivery",
       subtitleBn: "\u09AC\u09BF\u09B6\u09CD\u09AC\u09B8\u09CD\u09A4 \u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u09B6\u09AA\u09BF\u0982 \u2022 \u09B8\u09B9\u099C \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u2022 \u09A6\u09CD\u09B0\u09C1\u09A4 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF",
-      desktopImageUrl: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      mobileImageUrl: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      desktopImageUrl: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      mobileImageUrl: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
       ctaTextEn: "Explore Deals",
       ctaTextBn: "\u0985\u09AB\u09BE\u09B0 \u09A6\u09C7\u0996\u09C1\u09A8",
       ctaUrl: "/#flash-sale-section",
@@ -4537,8 +4538,8 @@ function createDefaultCmsState() {
       titleBn: "\u099C\u09C0\u09AC\u09A8 \u09B9\u09CB\u0995 \u0986\u09B0\u0993 \u09B8\u09CD\u09AE\u09BE\u09B0\u09CD\u099F, \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF \u09AE\u09C1\u09B9\u09C2\u09B0\u09CD\u09A4 \u09B9\u09CB\u0995 \u09B8\u09B9\u099C!",
       subtitleEn: "Gadgets, Electronics, Home Appliances & Lifestyle Essentials \u2014 All in One Place.",
       subtitleBn: "Gadgets, Electronics, Home Appliances & Lifestyle Essentials \u2014 \u09B8\u09AC\u0995\u09BF\u099B\u09C1 \u098F\u0995 \u09A0\u09BF\u0995\u09BE\u09A8\u09BE\u09DF\u0964",
-      desktopImageUrl: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
-      mobileImageUrl: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      desktopImageUrl: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+      mobileImageUrl: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
       ctaTextEn: "Browse Gadgets",
       ctaTextBn: "\u09B8\u09AC \u09AA\u09A3\u09CD\u09AF \u09A6\u09C7\u0996\u09C1\u09A8",
       ctaUrl: "/smart-watches",
@@ -5269,8 +5270,9 @@ function buildCmsAdminBootstrap(cms, collections, products, seoState) {
     roles: CMS_ROLES_LIST
   };
 }
-function buildCmsPublicPayload(cms, seoState) {
+function buildCmsPublicPayload(cms, seoState, options) {
   const nowMs = Date.now();
+  const lean = Boolean(options?.leanHomepage);
   return {
     pages: cms.pages.filter((p) => p.status === "published").map((p) => ({
       id: p.id,
@@ -5279,8 +5281,8 @@ function buildCmsPublicPayload(cms, seoState) {
       slug: p.slug,
       slugBn: p.slugBn,
       descriptionEn: p.descriptionEn,
-      contentEn: p.contentEn,
-      contentBn: p.contentBn,
+      contentEn: lean ? "" : p.contentEn,
+      contentBn: lean ? "" : p.contentBn,
       featuredImage: p.featuredImage,
       featuredImageAlt: p.featuredImageAlt,
       category: p.category,
@@ -6080,6 +6082,54 @@ var VALID_COUPONS = [
 // server/db.ts
 var DATA_DIR2 = path3.resolve(process.cwd(), ".data");
 var DB_FILE = path3.join(DATA_DIR2, "banglaxpress-dropship-db.json");
+var CMS_UPLOADS_DIR2 = path3.resolve(process.cwd(), ".data", "cms-uploads");
+var dbWriteVersion = 1;
+function getDbVersion() {
+  return dbWriteVersion;
+}
+var OPTIMIZED_AISTUDIO_WEBP_MAP = {
+  "/assets/aistudio/BanglaXpress_H1_d3ff8166.png": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+  "/assets/aistudio/BanglaXpress_H2_a22bb796.png": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+  "/assets/aistudio/BanglaXpre_H3_07ff195f.png": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+  "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png": "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp",
+  "/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.png": "/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.webp"
+};
+function upgradeStorefrontImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+  let next = rawUrl;
+  for (const [pngPath, webpPath] of Object.entries(OPTIMIZED_AISTUDIO_WEBP_MAP)) {
+    if (next.endsWith(pngPath)) {
+      next = next.slice(0, next.length - pngPath.length) + webpPath;
+      break;
+    }
+  }
+  return next;
+}
+function extractDataUriImageToMedia(rawUrl, prefix = "asset") {
+  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return upgradeStorefrontImageUrl(rawUrl);
+  const rawExt = match[1].toLowerCase();
+  const ext = rawExt === "jpeg" ? "jpg" : rawExt;
+  const b64 = match[2].replace(/\s+/g, "");
+  const buf = Buffer.from(b64, "base64");
+  if (!buf.length || buf.length > 10 * 1024 * 1024) return rawUrl;
+  const safePrefix = String(prefix || "asset").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48) || "asset";
+  const hash = crypto5.createHash("sha256").update(buf).digest("hex").slice(0, 12);
+  const fileName = `${safePrefix}-${hash}.${ext}`;
+  if (!fs3.existsSync(CMS_UPLOADS_DIR2)) {
+    fs3.mkdirSync(CMS_UPLOADS_DIR2, { recursive: true });
+  }
+  const destPath = path3.resolve(CMS_UPLOADS_DIR2, fileName);
+  if (!destPath.startsWith(CMS_UPLOADS_DIR2 + path3.sep)) {
+    return rawUrl;
+  }
+  if (!fs3.existsSync(destPath)) {
+    fs3.writeFileSync(destPath, buf);
+  }
+  return `/cms-media/${fileName}`;
+}
 function generateCollectionSlug(title, existingSlugs = []) {
   const base = String(title || "").toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "") || `collection-${Date.now()}`;
   if (!existingSlugs.includes(base)) return base;
@@ -6102,7 +6152,7 @@ var DEFAULT_STORE_COLLECTIONS = [
     conditionValue: "Gadgets",
     productIds: [],
     excludedProductIds: [],
-    image: "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png",
+    image: "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp",
     badgeLogoText: "BANGLA XPRESS GADGETS",
     themeTemplate: "Default collection",
     published: true,
@@ -7117,6 +7167,7 @@ function readDb() {
     }
     const raw = fs3.readFileSync(DB_FILE, "utf8");
     lastFileMtimeMs = stats.mtimeMs;
+    dbWriteVersion++;
     const parsed = JSON.parse(raw);
     const base = createDefaultState();
     const merged = {
@@ -7320,25 +7371,30 @@ function readDb() {
       cmsAddressMigrated = true;
     }
     const defaultHeroBannerByPageKey = {
-      "page-1": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "/about-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "page-2": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      "/return-policy": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      "page-3": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
-      "/terms": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
-      "page-4": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "/privacy-policy": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "page-5": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      "/delivery-guide": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      "page-contact": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "/contact-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "page-faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
-      "/faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.png"
+      "page-1": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "/about-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "page-2": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      "/return-policy": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      "page-3": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+      "/terms": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+      "page-4": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "/privacy-policy": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "page-5": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      "/delivery-guide": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      "page-contact": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "/contact-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "page-faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+      "/faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp"
     };
     let cmsPageHeroMigrated = false;
     merged.cms.pages = merged.cms.pages.map((p) => {
+      const upgradedExisting = upgradeStorefrontImageUrl(p.featuredImage || "");
+      if (upgradedExisting && upgradedExisting !== p.featuredImage) {
+        cmsPageHeroMigrated = true;
+        return { ...p, featuredImage: upgradedExisting };
+      }
       if (p.featuredImage && p.featuredImage.trim()) return p;
-      const mappedBanner = defaultHeroBannerByPageKey[p.id] || defaultHeroBannerByPageKey[p.slug] || "/assets/aistudio/BanglaXpress_H1_d3ff8166.png";
+      const mappedBanner = defaultHeroBannerByPageKey[p.id] || defaultHeroBannerByPageKey[p.slug] || "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp";
       cmsPageHeroMigrated = true;
       return {
         ...p,
@@ -7346,6 +7402,65 @@ function readDb() {
         featuredImageAlt: p.featuredImageAlt || p.titleEn || "BanglaXpress Hero Banner"
       };
     });
+    let webpMediaMigrated = false;
+    merged.cms.mediaAssets = merged.cms.mediaAssets.map((m) => {
+      const nextUrl = upgradeStorefrontImageUrl(m.url);
+      if (nextUrl !== m.url) {
+        webpMediaMigrated = true;
+        return { ...m, url: nextUrl };
+      }
+      return m;
+    });
+    merged.cms.heroBanners = merged.cms.heroBanners.map((b) => {
+      const d = upgradeStorefrontImageUrl(b.desktopImageUrl);
+      const m = upgradeStorefrontImageUrl(b.mobileImageUrl);
+      if (d !== b.desktopImageUrl || m !== b.mobileImageUrl) {
+        webpMediaMigrated = true;
+        return { ...b, desktopImageUrl: d, mobileImageUrl: m };
+      }
+      return b;
+    });
+    if (Array.isArray(merged.seo_marketing?.pagesMetadata)) {
+      merged.seo_marketing.pagesMetadata = merged.seo_marketing.pagesMetadata.map((pm) => {
+        const nextOg = pm.ogImage ? upgradeStorefrontImageUrl(pm.ogImage) : pm.ogImage;
+        if (nextOg !== pm.ogImage) {
+          webpMediaMigrated = true;
+          return { ...pm, ogImage: nextOg };
+        }
+        return pm;
+      });
+    }
+    let mediaExtracted = false;
+    merged.collections = merged.collections.map((col) => {
+      if (!col.image) return col;
+      const nextImg = extractDataUriImageToMedia(col.image, col.id || "col");
+      if (nextImg !== col.image) {
+        mediaExtracted = true;
+        return { ...col, image: nextImg };
+      }
+      return col;
+    });
+    if (Array.isArray(merged.custom_products)) {
+      merged.custom_products = merged.custom_products.map((prod) => {
+        let changed = false;
+        const nextImages = Array.isArray(prod.images) ? prod.images.map((img, idx) => {
+          const out = extractDataUriImageToMedia(img, `${prod.id || "prod"}-${idx}`);
+          if (out !== img) changed = true;
+          return out;
+        }) : prod.images;
+        const nextMedia = Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m, idx) => {
+          const out = extractDataUriImageToMedia(m.url, `${prod.id || "prod"}-m-${idx}`);
+          if (out !== m.url) {
+            changed = true;
+            return { ...m, url: out };
+          }
+          return m;
+        }) : prod.mediaItems;
+        if (!changed) return prod;
+        mediaExtracted = true;
+        return { ...prod, images: nextImages, mediaItems: nextMedia };
+      });
+    }
     const defaultCmsMedia = createDefaultCmsState().mediaAssets;
     for (const extraBannerId of ["med-h2", "med-h3"]) {
       if (!merged.cms.mediaAssets.some((m) => m.id === extraBannerId)) {
@@ -7358,7 +7473,7 @@ function readDb() {
     }
     const needsSeoDomainMigration = parsed.seo_marketing?.primarySiteUrl === "https://banglaxpress.com" || parsed.seo_marketing?.technicalSeo?.primarySiteUrl === "https://banglaxpress.com" || typeof parsed.seo_marketing?.primarySiteUrl === "string" && parsed.seo_marketing.primarySiteUrl.includes("www.banglaxpress.store") || typeof parsed.seo_marketing?.technicalSeo?.robotsTxt === "string" && parsed.seo_marketing.technicalSeo.robotsTxt.trim() !== merged.seo_marketing.technicalSeo.robotsTxt.trim();
     const cmsScheduledMutated = runCmsScheduler(merged.cms);
-    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || !parsed.cms) {
+    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || webpMediaMigrated || mediaExtracted || !parsed.cms) {
       writeDb(merged);
     }
     inMemoryDbFallback = merged;
@@ -7373,6 +7488,7 @@ function readDb() {
 }
 function writeDb(state) {
   inMemoryDbFallback = state;
+  dbWriteVersion++;
   try {
     if (!fs3.existsSync(DATA_DIR2)) {
       fs3.mkdirSync(DATA_DIR2, { recursive: true });
@@ -7563,7 +7679,7 @@ function buildBootstrapPayload(db, role) {
 }
 
 // server/adapters/aliexpressAdapter.ts
-import crypto6 from "crypto";
+import crypto7 from "crypto";
 
 // server/adapters/types.ts
 var SupplierIntegrationError = class extends Error {
@@ -7576,7 +7692,7 @@ var SupplierIntegrationError = class extends Error {
 };
 
 // server/adapters/partnerGatewayAdapter.ts
-import crypto5 from "crypto";
+import crypto6 from "crypto";
 var PLATFORM_META = {
   aliexpress: {
     name: "AliExpress",
@@ -8008,7 +8124,7 @@ function extractPartnerProductId(platform, input) {
 }
 function signPartnerPayload(appKey, appSecret, params) {
   const sorted = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join("");
-  return crypto5.createHmac("sha256", appSecret || appKey).update(sorted).digest("hex").toUpperCase();
+  return crypto6.createHmac("sha256", appSecret || appKey).update(sorted).digest("hex").toUpperCase();
 }
 function buildFallbackPartnerProduct(platform, extractedId) {
   const meta = PLATFORM_META[platform];
@@ -8283,7 +8399,7 @@ function signAliExpressRequest(params, appSecret, apiPath) {
   for (const key of sortedKeys) {
     baseString += `${key}${params[key]}`;
   }
-  return crypto6.createHmac("sha256", appSecret).update(baseString, "utf8").digest("hex").toUpperCase();
+  return crypto7.createHmac("sha256", appSecret).update(baseString, "utf8").digest("hex").toUpperCase();
 }
 function parsePriceNumber(raw) {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -10449,6 +10565,34 @@ function parseDateRangeQuery(req) {
     comparePrevious: req.query.compare === "true"
   };
 }
+function buildPublicSeoPixelConfig(db, options) {
+  const s = db.seo_marketing;
+  const lean = Boolean(options?.leanHomepage);
+  return {
+    ok: true,
+    primarySiteUrl: s.technicalSeo.primarySiteUrl || s.primarySiteUrl,
+    aeoEntity: s.aeoEntity,
+    aeoPages: lean ? (s.aeoPages || []).filter((ap) => ap.path === "/") : s.aeoPages,
+    pagesMetadata: lean ? (s.pagesMetadata || []).filter((pm) => pm.path === "/") : s.pagesMetadata,
+    speedPublicHints: {
+      enableLazyLoadingImages: s.speedConfig.enableLazyLoadingImages,
+      enableResponsiveSrcset: s.speedConfig.enableResponsiveSrcset,
+      preferWebpAvifHints: s.speedConfig.preferWebpAvifHints,
+      cdnEnabled: s.speedConfig.cdnEnabled,
+      cdnBaseUrl: s.speedConfig.cdnBaseUrl
+    },
+    metaPixel: {
+      pixelId: s.metaPixel.pixelId,
+      enabled: s.metaPixel.enabled,
+      capiEnabled: s.metaPixel.capiEnabled,
+      requireUserConsent: s.metaPixel.requireUserConsent,
+      consentBannerText: s.metaPixel.consentBannerText,
+      enabledEvents: s.metaPixel.enabledEvents,
+      deduplicationEnabled: s.metaPixel.deduplicationEnabled,
+      orderPurchaseDedupEnabled: s.metaPixel.orderPurchaseDedupEnabled
+    }
+  };
+}
 function registerSeoMarketingRoutes(app, getRequestActor2) {
   app.use((req, res, next) => {
     if (req.method !== "GET" || req.path.startsWith("/api/") || req.path.startsWith("/assets/") || req.path.startsWith("/@") || req.path.startsWith("/src/") || req.path.startsWith("/node_modules/")) {
@@ -10574,31 +10718,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
   });
   app.get("/api/seo/public-config", (_req, res) => {
     const db = readDb();
-    const s = db.seo_marketing;
-    return res.json({
-      ok: true,
-      primarySiteUrl: s.technicalSeo.primarySiteUrl || s.primarySiteUrl,
-      aeoEntity: s.aeoEntity,
-      aeoPages: s.aeoPages,
-      pagesMetadata: s.pagesMetadata,
-      speedPublicHints: {
-        enableLazyLoadingImages: s.speedConfig.enableLazyLoadingImages,
-        enableResponsiveSrcset: s.speedConfig.enableResponsiveSrcset,
-        preferWebpAvifHints: s.speedConfig.preferWebpAvifHints,
-        cdnEnabled: s.speedConfig.cdnEnabled,
-        cdnBaseUrl: s.speedConfig.cdnBaseUrl
-      },
-      metaPixel: {
-        pixelId: s.metaPixel.pixelId,
-        enabled: s.metaPixel.enabled,
-        capiEnabled: s.metaPixel.capiEnabled,
-        requireUserConsent: s.metaPixel.requireUserConsent,
-        consentBannerText: s.metaPixel.consentBannerText,
-        enabledEvents: s.metaPixel.enabledEvents,
-        deduplicationEnabled: s.metaPixel.deduplicationEnabled,
-        orderPurchaseDedupEnabled: s.metaPixel.orderPurchaseDedupEnabled
-      }
-    });
+    return res.json(buildPublicSeoPixelConfig(db));
   });
   app.post("/api/seo/log-404", (req, res) => {
     const rawPath = String(req.body?.path || "").trim().slice(0, 260);
@@ -11854,7 +11974,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
 import express from "express";
 import path4 from "path";
 import fs4 from "fs";
-import crypto7 from "crypto";
+import crypto8 from "crypto";
 var contactRateLimitMap = /* @__PURE__ */ new Map();
 var contactDuplicateHashMap = /* @__PURE__ */ new Map();
 var contactIdempotencyMap = /* @__PURE__ */ new Map();
@@ -11867,10 +11987,19 @@ function registerCmsRoutes(app, getRequestActor2) {
     return { actor, caps };
   };
   const getDbProducts = (db) => db.custom_products || [];
-  app.get("/api/cms/public", (_req, res) => {
+  app.get("/api/cms/public", (req, res) => {
     const db = readDb();
+    const version = getDbVersion();
+    const etag = `W/"bx-cms-v${version}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("Cache-Control", "public, max-age=0, s-maxage=15, must-revalidate");
+    res.setHeader("Vary", "Accept-Encoding");
+    if (req.headers["if-none-match"] === etag) {
+      return res.status(304).end();
+    }
     return res.json({
       ok: true,
+      version,
       data: buildCmsPublicPayload(db.cms, db.seo_marketing)
     });
   });
@@ -11957,7 +12086,7 @@ function registerCmsRoutes(app, getRequestActor2) {
         error: "Message is too long. Maximum length is 3,000 characters."
       });
     }
-    const contentHash = crypto7.createHash("sha256").update(
+    const contentHash = crypto8.createHash("sha256").update(
       `${ip}|${phone.replace(/\D/g, "")}|${email.toLowerCase()}|${rawSubject.toLowerCase()}|${message.toLowerCase()}`
     ).digest("hex");
     for (const [k, v] of contactDuplicateHashMap.entries()) {
@@ -13197,7 +13326,7 @@ function registerCmsRoutes(app, getRequestActor2) {
 }
 
 // server/customerRoutes.ts
-import crypto9 from "crypto";
+import crypto10 from "crypto";
 
 // src/utils/bulkPricing.ts
 function normalizeBulkTiers(tiers) {
@@ -13700,7 +13829,7 @@ async function sendCustomerAccountStatusEmail(params) {
 }
 
 // server/customerService.ts
-import crypto8 from "crypto";
+import crypto9 from "crypto";
 function normalizeBangladeshMobile(raw) {
   const cleaned = String(raw || "").trim().replace(/[\s\-()]/g, "");
   if (!cleaned) {
@@ -13767,8 +13896,8 @@ function validatePasswordStrength(password) {
   return { valid: true };
 }
 function hashPassword(password) {
-  const salt = crypto8.randomBytes(16).toString("hex");
-  const derived = crypto8.scryptSync(password, salt, 64).toString("hex");
+  const salt = crypto9.randomBytes(16).toString("hex");
+  const derived = crypto9.scryptSync(password, salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 function verifyPassword(password, storedHash) {
@@ -13778,30 +13907,30 @@ function verifyPassword(password, storedHash) {
   const [, salt, hexDigest] = parts;
   if (!salt || !hexDigest) return false;
   try {
-    const derived = crypto8.scryptSync(password, salt, 64);
+    const derived = crypto9.scryptSync(password, salt, 64);
     const storedBuf = Buffer.from(hexDigest, "hex");
     if (derived.length !== storedBuf.length) return false;
-    return crypto8.timingSafeEqual(derived, storedBuf);
+    return crypto9.timingSafeEqual(derived, storedBuf);
   } catch {
     return false;
   }
 }
 function hashTokenOrOtp(raw) {
-  return crypto8.createHash("sha256").update(String(raw || "")).digest("hex");
+  return crypto9.createHash("sha256").update(String(raw || "")).digest("hex");
 }
 function generateOpaqueToken(bytes = 32) {
-  return crypto8.randomBytes(bytes).toString("base64url");
+  return crypto9.randomBytes(bytes).toString("base64url");
 }
 function generateNumericOtp(digits = 6) {
   const min = Math.pow(10, digits - 1);
   const max = Math.pow(10, digits) - 1;
-  return String(crypto8.randomInt(min, max + 1));
+  return String(crypto9.randomInt(min, max + 1));
 }
 function generatePermanentCustomerId(db) {
   let candidate = "";
   do {
-    const num = 1e4 + crypto8.randomInt(0, 9e4);
-    const suffix = crypto8.randomBytes(2).toString("hex").toUpperCase();
+    const num = 1e4 + crypto9.randomInt(0, 9e4);
+    const suffix = crypto9.randomBytes(2).toString("hex").toUpperCase();
     candidate = `BX-C-${num}${suffix}`;
   } while (db.customers.some((c) => c.id === candidate));
   return candidate;
@@ -13835,7 +13964,7 @@ function toPublicCustomerProfile(rec) {
 }
 function appendCustomerActivity(db, entry) {
   db.customer_activity_logs.unshift({
-    id: `cact-${Date.now()}-${crypto8.randomBytes(3).toString("hex")}`,
+    id: `cact-${Date.now()}-${crypto9.randomBytes(3).toString("hex")}`,
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     ...entry
   });
@@ -13845,7 +13974,7 @@ function appendCustomerActivity(db, entry) {
 }
 function appendCustomerAdminAudit(db, entry) {
   db.customer_audit_logs.unshift({
-    id: `caud-${Date.now()}-${crypto8.randomBytes(3).toString("hex")}`,
+    id: `caud-${Date.now()}-${crypto9.randomBytes(3).toString("hex")}`,
     timestamp: (/* @__PURE__ */ new Date()).toISOString(),
     ...entry
   });
@@ -14367,7 +14496,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const rawVerifyToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: emailCheck.email,
@@ -14383,7 +14512,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = 7 * 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -14506,7 +14635,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = rememberMe ? 30 * 24 * 3600 : 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -14617,7 +14746,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const rawToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: customer.email,
@@ -14825,7 +14954,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -15189,7 +15318,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const label = body.label === "Office" || body.label === "Other" ? body.label : "Home";
     db.customer_addresses.unshift({
-      id: `addr-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `addr-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       label,
       fullName,
@@ -15333,7 +15462,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     }
     const label = stripHeaderInjection(sanitizePlainText(body.label || "", 60), 60) || `${String(type).toUpperCase()} Option`;
     db.customer_payment_options.unshift({
-      id: `pm-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `pm-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       type,
       label,
@@ -15688,7 +15817,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       }
     ];
     db.customer_cancellations.unshift({
-      id: `can-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `can-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       orderId: order.id,
       reason,
@@ -15737,7 +15866,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     db.customer_returns.unshift({
-      id: `ret-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `ret-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       orderId,
       reason,
@@ -15798,7 +15927,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       });
     }
     db.customer_reviews.unshift({
-      id: `rev-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `rev-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       customerName: customer.fullName,
       orderId,
@@ -16235,7 +16364,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -16292,7 +16421,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       return res.status(404).json({ ok: false, error: "Customer not found." });
     }
     db.customer_admin_notes.unshift({
-      id: `cnote-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `cnote-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       adminId: actor,
       adminName: actor,
@@ -16495,6 +16624,227 @@ function checkProductSlugCollision(params) {
   }
   return { unique: true };
 }
+
+// src/utils/productUrl.ts
+var DEFAULT_PRIMARY_DOMAIN = "banglaxpress.store";
+var BASE_STORE_URL = `https://${DEFAULT_PRIMARY_DOMAIN}`;
+var slugify = (text) => {
+  if (!text) return "";
+  return text.toString().toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^\w\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
+};
+var getCategorySlug = (category) => {
+  return slugify(category || "all");
+};
+var getProductSlug = (nameOrHandle) => {
+  return slugify(nameOrHandle || "product");
+};
+var getProductPath = (category, nameOrHandle) => {
+  const catSlug = getCategorySlug(category);
+  const prodSlug = getProductSlug(nameOrHandle);
+  return `/${catSlug}/${prodSlug}`;
+};
+var parseCategoryPath = (pathOrHash) => {
+  if (!pathOrHash) return null;
+  const clean = pathOrHash.replace(/^[#/]+/, "").replace(/\/+$/, "");
+  const parts = clean.split("/").filter(Boolean);
+  if (parts.length === 1) {
+    const seg = parts[0].toLowerCase();
+    if ([
+      "assets",
+      "api",
+      "index.html",
+      "favicon.ico",
+      "favicon.svg",
+      "favicon-16x16.png",
+      "favicon-32x32.png",
+      "apple-touch-icon.png",
+      "android-chrome-192x192.png",
+      "android-chrome-512x512.png",
+      "site.webmanifest",
+      "manifest.json",
+      "robots.txt",
+      "sitemap.xml"
+    ].includes(seg)) {
+      return null;
+    }
+    return slugify(parts[0]);
+  }
+  return null;
+};
+var parseProductPath = (pathOrHash) => {
+  if (!pathOrHash) return null;
+  const clean = pathOrHash.replace(/^[#/]+/, "").replace(/\/+$/, "");
+  const parts = clean.split("/").filter(Boolean);
+  if (parts[0]?.toLowerCase() === "assets" || parts[0]?.toLowerCase() === "api") {
+    return null;
+  }
+  if (parts.length >= 2) {
+    return {
+      categorySlug: slugify(parts[0]),
+      productSlug: slugify(parts[1])
+    };
+  }
+  return null;
+};
+
+// src/utils/routeClassifier.ts
+var PRIVATE_UTILITY_ROUTES = /* @__PURE__ */ new Set([
+  "/admin",
+  "/login",
+  "/register",
+  "/signin",
+  "/signup",
+  "/account",
+  "/orders",
+  "/cart",
+  "/checkout",
+  "/wishlist",
+  "/compare",
+  "/search"
+]);
+var KNOWN_CMS_PATHS = /* @__PURE__ */ new Set([
+  "/about-us",
+  "/return-policy",
+  "/terms",
+  "/terms-and-conditions",
+  "/privacy-policy",
+  "/delivery-guide",
+  "/contact-us",
+  "/faq"
+]);
+function normalizePathname(rawPathname) {
+  const pathOnly = (rawPathname || "/").split(/[?#]/)[0] || "/";
+  return pathOnly.length > 1 ? pathOnly.replace(/\/+$/, "") : "/";
+}
+function classifyInitialRoute(rawPathname, rawHash = "") {
+  const pathname = normalizePathname(rawPathname);
+  const lower = pathname.toLowerCase();
+  if (lower === "/" && !rawHash) {
+    return { kind: "home" };
+  }
+  if (PRIVATE_UTILITY_ROUTES.has(lower)) {
+    return { kind: "private", pathname: lower };
+  }
+  if (lower === "/all-products" || lower === "/collections") {
+    return { kind: "all-products" };
+  }
+  if (lower === "/flash-deals") {
+    return { kind: "flash-deals" };
+  }
+  if (KNOWN_CMS_PATHS.has(lower)) {
+    return { kind: "cms", pathname };
+  }
+  if (lower.startsWith("/collections/")) {
+    const slug = pathname.slice("/collections/".length).replace(/\/+$/, "");
+    return { kind: "collection-explicit", slug, pathname };
+  }
+  if (lower.startsWith("/blog/") || lower === "/blog") {
+    return { kind: "static-seo", pathname };
+  }
+  if (lower.startsWith("/assets/") || lower.startsWith("/cms-media/") || lower.startsWith("/api/")) {
+    return { kind: "home" };
+  }
+  const pathSegments = pathname.split("/").filter(Boolean);
+  if (pathSegments.length >= 2) {
+    const parsed = parseProductPath(pathname);
+    if (parsed) {
+      return {
+        kind: "product",
+        categorySlug: parsed.categorySlug,
+        productSlug: parsed.productSlug,
+        pathname,
+        fromHash: false
+      };
+    }
+  }
+  if (pathSegments.length === 1) {
+    const catSlug = parseCategoryPath(pathname);
+    if (catSlug) {
+      return { kind: "collection-or-page", slug: catSlug, pathname };
+    }
+  }
+  if (pathname === "/" && rawHash) {
+    const hashParsedProduct = parseProductPath(rawHash);
+    if (hashParsedProduct) {
+      return {
+        kind: "product",
+        categorySlug: hashParsedProduct.categorySlug,
+        productSlug: hashParsedProduct.productSlug,
+        pathname: `/${hashParsedProduct.categorySlug}/${hashParsedProduct.productSlug}`,
+        fromHash: true
+      };
+    }
+    const hashCat = parseCategoryPath(rawHash);
+    if (hashCat) {
+      return { kind: "collection-or-page", slug: hashCat, pathname: `/${hashCat}` };
+    }
+  }
+  return { kind: "home" };
+}
+function isPublicProduct(prod) {
+  if (!prod || typeof prod !== "object") return false;
+  return prod.status !== "draft" && prod.status !== "archived" && prod.dropshipApprovalStatus !== "draft" && prod.dropshipApprovalStatus !== "pending_approval";
+}
+function matchProductForRoute(list, categorySlug, productSlug, pathname) {
+  const cleanCurrentPath = pathname.length > 1 ? pathname.replace(/\/+$/, "").toLowerCase() : pathname.toLowerCase();
+  const targetCat = (categorySlug || "").toLowerCase();
+  const targetSlug = (productSlug || "").toLowerCase();
+  for (const prod of list) {
+    if (!isPublicProduct(prod)) continue;
+    const catMatch = getCategorySlug(prod.category) === targetCat || targetCat === "products" || targetCat === "product" || targetCat === "all";
+    const prodSlug = getProductSlug(prod.seo?.handle || prod.slug || prod.name);
+    if (catMatch && prodSlug === targetSlug || prodSlug === targetSlug || String(prod.id).toLowerCase() === targetSlug) {
+      return prod;
+    }
+    if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp) => String(pp).replace(/\/+$/, "").toLowerCase() === cleanCurrentPath)) {
+      return prod;
+    }
+    if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps) => String(ps).toLowerCase() === targetSlug)) {
+      return prod;
+    }
+  }
+  return null;
+}
+
+// src/utils/categoryMatcher.ts
+var resolveCategoryBySlug = (slug, categories, products) => {
+  if (!slug) return null;
+  const cleanSlug = slugify(slug);
+  if (!cleanSlug) return null;
+  if (cleanSlug === "all" || cleanSlug === "all-products" || cleanSlug === "collections") {
+    return { name: "all", categoryObj: null };
+  }
+  const matchedCat = categories.find(
+    (c) => getCategorySlug(c.name) === cleanSlug || slugify(c.slug) === cleanSlug || c.banglaName && getCategorySlug(c.banglaName) === cleanSlug
+  );
+  if (matchedCat) {
+    return { name: matchedCat.name, categoryObj: matchedCat };
+  }
+  for (const p of products) {
+    if (p.category && getCategorySlug(p.category) === cleanSlug) {
+      return { name: p.category, categoryObj: null };
+    }
+    if (p.subcategory && getCategorySlug(p.subcategory) === cleanSlug) {
+      return { name: p.subcategory, categoryObj: null };
+    }
+    if (p.collections) {
+      const colMatch = p.collections.find((col) => getCategorySlug(col) === cleanSlug);
+      if (colMatch) {
+        return { name: colMatch, categoryObj: null };
+      }
+    }
+  }
+  if (cleanSlug === "gadgets-and-electronics" || cleanSlug === "gadgets-electronics") {
+    const existingGadgetCat = categories.find((c) => c.name.toLowerCase().includes("gadget"));
+    if (existingGadgetCat) {
+      return {
+        name: existingGadgetCat.name,
+        categoryObj: existingGadgetCat
+      };
+    }
+  }
+  return null;
+};
 
 // server.ts
 var PORT = Number(process.env.PORT || 3e3);
@@ -18216,10 +18566,18 @@ async function startServer() {
   };
   app.get("/api/collections", (req, res) => {
     const db = readDb();
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    const version = getDbVersion();
     const activeOnly = String(req.query?.activeOnly || "").toLowerCase() === "true";
+    const etag = `W/"bx-cols-v${version}-${activeOnly ? "active" : "all"}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("X-BX-Version", String(version));
+    res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    res.setHeader("Vary", "Accept-Encoding");
+    if (req.headers["if-none-match"] === etag) {
+      return res.status(304).end();
+    }
     const list = activeOnly ? db.collections.filter(isCollectionActiveForAssignment).sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base", numeric: true })) : db.collections;
-    return res.json({ ok: true, success: true, collections: list });
+    return res.json({ ok: true, success: true, version, collections: list });
   });
   app.post("/api/collections", (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
@@ -18268,7 +18626,7 @@ async function startServer() {
       conditionValue: typeof body.conditionValue === "string" ? body.conditionValue : void 0,
       productIds,
       excludedProductIds,
-      image: typeof body.image === "string" && body.image.trim() ? body.image.trim() : "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80",
+      image: typeof body.image === "string" && body.image.trim() ? extractDataUriImageToMedia(body.image.trim(), id) : "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80",
       badgeLogoText: typeof body.badgeLogoText === "string" && body.badgeLogoText.trim() ? body.badgeLogoText.trim() : `BANGLA XPRESS ${title.toUpperCase()}`,
       categoryMatch: typeof body.categoryMatch === "string" ? body.categoryMatch : title,
       themeTemplate: typeof body.themeTemplate === "string" ? body.themeTemplate : "Default collection",
@@ -18372,7 +18730,10 @@ async function startServer() {
       conditionValue: body.conditionValue === null || body.conditionValue === "" ? void 0 : body.conditionValue !== void 0 ? String(body.conditionValue) : existing.conditionValue,
       productIds,
       excludedProductIds,
-      image: typeof body.image === "string" && body.image.trim() ? body.image.trim() : existing.image,
+      image: extractDataUriImageToMedia(
+        typeof body.image === "string" && body.image.trim() ? body.image.trim() : existing.image,
+        colId
+      ),
       badgeLogoText: typeof body.badgeLogoText === "string" && body.badgeLogoText.trim() ? body.badgeLogoText.trim() : `BANGLA XPRESS ${nextTitle.toUpperCase()}`,
       categoryMatch: typeof body.categoryMatch === "string" && normalizeCollectionTitleKey(body.categoryMatch) !== normalizeCollectionTitleKey(existing.title) ? body.categoryMatch : nextTitle,
       themeTemplate: typeof body.themeTemplate === "string" ? body.themeTemplate : existing.themeTemplate,
@@ -18887,6 +19248,145 @@ async function startServer() {
       productStockLedger: db.product_stock_ledger
     });
   });
+  const sanitizeProductMedia = (prod) => {
+    const prefix = `prod-${prod.id || "item"}`;
+    const nextImages = Array.isArray(prod.images) ? prod.images.map((u) => extractDataUriImageToMedia(u, prefix)).filter(Boolean) : prod.images;
+    const nextMediaItems = Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => ({
+      ...m,
+      url: extractDataUriImageToMedia(m.url, prefix)
+    })) : prod.mediaItems;
+    return {
+      ...prod,
+      images: nextImages,
+      mediaItems: nextMediaItems
+    };
+  };
+  const buildHomepageProductSummary = (prod) => ({
+    id: prod.id,
+    name: prod.name,
+    banglaName: prod.banglaName,
+    slug: prod.slug,
+    url: prod.url,
+    category: prod.category,
+    subcategory: prod.subcategory,
+    price: prod.price,
+    originalPrice: prod.originalPrice,
+    discountPercent: prod.discountPercent,
+    rating: prod.rating,
+    reviewCount: prod.reviewCount,
+    images: Array.isArray(prod.images) && prod.images.length > 0 ? [upgradeStorefrontImageUrl(prod.images[0])] : [],
+    inStock: prod.inStock,
+    stockCount: prod.stockCount,
+    soldCount: prod.soldCount,
+    isFlashDeal: prod.isFlashDeal,
+    flashDealEnd: prod.flashDealEnd,
+    isFeatured: prod.isFeatured,
+    isTrending: prod.isTrending,
+    badge: prod.badge,
+    brand: prod.brand,
+    sku: prod.sku,
+    shortDescription: prod.shortDescription || "",
+    description: "",
+    features: [],
+    specifications: {},
+    warranty: prod.warranty || "",
+    colors: prod.colors,
+    sizes: prod.sizes,
+    options: prod.options,
+    bulkPricingTiers: prod.bulkPricingTiers,
+    tags: Array.isArray(prod.tags) ? prod.tags.slice(0, 8) : [],
+    status: prod.status,
+    productType: prod.productType,
+    vendor: prod.vendor,
+    allowedPaymentMethods: prod.allowedPaymentMethods,
+    requireAdvancePayment: prod.requireAdvancePayment,
+    advanceAmount: prod.advanceAmount,
+    dropshipApprovalStatus: prod.dropshipApprovalStatus,
+    collections: prod.collections,
+    collectionId: prod.collectionId,
+    collectionIds: prod.collectionIds,
+    seo: prod.seo?.handle ? { handle: prod.seo.handle } : void 0,
+    createdAt: prod.createdAt,
+    updatedAt: prod.updatedAt,
+    _isSummary: true
+  });
+  const cachedBootstrapByScope = {
+    homepage: null,
+    full: null
+  };
+  const getStorefrontBootstrapData = (db, scope = "full") => {
+    const version = getDbVersion();
+    const now = Date.now();
+    const existing = cachedBootstrapByScope[scope];
+    if (existing && existing.version === version && now - existing.builtAt < 3e4) {
+      return existing.data;
+    }
+    const primaryDomain = normalizeDomainName(
+      db.domain_config?.primaryDomain || "banglaxpress.store"
+    ).replace(/^www\./, "");
+    const allProds = Array.isArray(db.custom_products) ? db.custom_products : [];
+    const publicProds = allProds.filter(isPublicProduct);
+    const isLean = scope === "homepage";
+    const data = {
+      ok: true,
+      version,
+      scope,
+      primaryDomain,
+      totalProducts: publicProds.length,
+      products: isLean ? publicProds.map(buildHomepageProductSummary) : publicProds,
+      collections: Array.isArray(db.collections) ? db.collections : [],
+      cmsPublic: buildCmsPublicPayload(db.cms, db.seo_marketing, { leanHomepage: isLean }),
+      seoPublic: buildPublicSeoPixelConfig(db, { leanHomepage: isLean }),
+      coupons: Array.isArray(db.custom_coupons) ? db.custom_coupons : VALID_COUPONS
+    };
+    cachedBootstrapByScope[scope] = { version, builtAt: now, data };
+    return data;
+  };
+  app.get("/api/storefront/version", (_req, res) => {
+    readDb();
+    const version = getDbVersion();
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    return res.json({ ok: true, version });
+  });
+  const handleStorefrontBootstrapRequest = (req, res, defaultScope) => {
+    const db = readDb();
+    const scope = String(req.query?.scope || defaultScope).toLowerCase() === "homepage" ? "homepage" : "full";
+    const rawLimit = Number(req.query?.limit);
+    const rawOffset = Number(req.query?.offset);
+    const hasPagination = Number.isFinite(rawLimit) && rawLimit > 0;
+    const limit = hasPagination ? Math.min(Math.max(1, Math.floor(rawLimit)), 200) : 0;
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+    const payload = getStorefrontBootstrapData(db, scope);
+    const etag = `W/"bx-v${payload.version}-${scope}-${limit}-${offset}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("X-BX-Version", String(payload.version));
+    res.setHeader(
+      "Cache-Control",
+      "public, max-age=0, s-maxage=15, must-revalidate, stale-while-revalidate=30"
+    );
+    res.setHeader("Vary", "Accept-Encoding");
+    if (req.headers["if-none-match"] === etag) {
+      return res.status(304).end();
+    }
+    if (hasPagination) {
+      const sliced = payload.products.slice(offset, offset + limit);
+      return res.json({
+        ...payload,
+        products: sliced,
+        productsPartial: offset + sliced.length < payload.totalProducts,
+        hasMore: offset + sliced.length < payload.totalProducts
+      });
+    }
+    return res.json(payload);
+  };
+  app.get(
+    "/api/storefront/bootstrap",
+    (req, res) => handleStorefrontBootstrapRequest(req, res, "full")
+  );
+  app.get(
+    "/api/homepage-data",
+    (req, res) => handleStorefrontBootstrapRequest(req, res, "homepage")
+  );
   app.get("/api/products", (_req, res) => {
     const db = readDb();
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
@@ -19008,33 +19508,44 @@ async function startServer() {
     try {
       const rawSlug = String(req.query.slug || "").trim().toLowerCase();
       const rawCategory = String(req.query.category || "").trim().toLowerCase();
-      const rawPath = String(req.query.path || "").trim().toLowerCase().replace(/\/+$/, "");
+      let rawPath = String(req.query.path || "").trim().toLowerCase().replace(/\/+$/, "");
+      try {
+        rawPath = decodeURIComponent(rawPath);
+      } catch {
+      }
       if (!rawSlug && !rawPath) return res.status(400).json({ ok: false, error: "slug or path required" });
       const db = readDb();
       const list = Array.isArray(db.custom_products) ? db.custom_products : [];
-      const slugify = (v) => String(v || "").toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^a-z0-9\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+|-+$/g, "");
+      const colById = new Map((db.collections || []).map((c) => [c.id, c]));
+      const slugify2 = (v) => String(v || "").toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^a-z0-9\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+|-+$/g, "");
       const found = list.find((prod) => {
-        if (!prod || typeof prod !== "object") return false;
-        const pSlug = slugify(prod.seo && prod.seo.handle || prod.slug || prod.name);
-        const pCat = slugify(prod.category);
+        if (!prod || typeof prod !== "object" || !isPublicProduct(prod)) return false;
+        const pSlug = slugify2(prod.seo && prod.seo.handle || prod.slug || prod.name);
+        const pCat = slugify2(prod.category);
+        const linkedColSlug = prod.collectionId ? slugify2(colById.get(prod.collectionId)?.slug || colById.get(prod.collectionId)?.title || "") : "";
         if (rawPath) {
           const prodPath = "/" + pCat + "/" + pSlug;
           if (prodPath === rawPath) return true;
-          if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp) => String(pp).toLowerCase().replace(/\/+$/, "") === rawPath)) return true;
+          if (linkedColSlug && "/" + linkedColSlug + "/" + pSlug === rawPath) return true;
+          if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp) => String(pp).toLowerCase().replace(/\/+$/, "") === rawPath)) {
+            return true;
+          }
         }
         if (rawSlug) {
-          const catMatch = !rawCategory || rawCategory === "products" || rawCategory === "product" || rawCategory === "all" || pCat === rawCategory;
-          if (catMatch && pSlug === rawSlug || pSlug === rawSlug || String(prod.id).toLowerCase() === rawSlug) return true;
-          if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps) => slugify(ps) === rawSlug)) return true;
+          const catMatch = !rawCategory || rawCategory === "products" || rawCategory === "product" || rawCategory === "all" || pCat === rawCategory || linkedColSlug === rawCategory;
+          if (catMatch && pSlug === rawSlug || pSlug === rawSlug || String(prod.id).toLowerCase() === rawSlug) {
+            return true;
+          }
+          if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps) => slugify2(ps) === rawSlug)) {
+            return true;
+          }
         }
         return false;
       });
       if (!found) return res.status(404).json({ ok: false, error: "Product not found" });
-      const isPublic = found.status !== "draft" && found.status !== "archived" && found.dropshipApprovalStatus !== "draft" && found.dropshipApprovalStatus !== "pending_approval";
-      if (!isPublic) return res.status(404).json({ ok: false, error: "Product not found" });
       res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
       return res.json({ ok: true, product: found });
-    } catch (err) {
+    } catch {
       return res.status(500).json({ ok: false, error: "Failed to resolve product" });
     }
   });
@@ -19056,7 +19567,7 @@ async function startServer() {
     const nextProducts = [];
     for (const rawProd of incoming) {
       const prev = existingById.get(rawProd.id);
-      const synced = syncProductCollectionAssignments(db, rawProd);
+      const synced = syncProductCollectionAssignments(db, sanitizeProductMedia(rawProd));
       const candidateSlugRaw = synced.seo?.handle || synced.slug || suggestProductSlugFromTitle(synced.name) || synced.id;
       const slugVal = validateProductSlugFormat(candidateSlugRaw);
       const cleanSlug = slugVal.valid ? slugVal.normalizedSlug : suggestProductSlugFromTitle(synced.name) || slugifyUnicodeSegment(synced.id);
@@ -19094,6 +19605,7 @@ async function startServer() {
     writeDb(db);
     return res.json({
       ok: true,
+      version: getDbVersion(),
       count: db.custom_products.length,
       products: db.custom_products,
       collections: db.collections
@@ -19141,7 +19653,7 @@ async function startServer() {
         error: collisionCheck.error
       });
     }
-    let productToSave = {
+    let productToSave = sanitizeProductMedia({
       ...syncedCollectionProd,
       slug: formatCheck.normalizedSlug,
       seo: {
@@ -19150,7 +19662,7 @@ async function startServer() {
       },
       createdAt: incomingProduct.createdAt || existingProd?.createdAt || now,
       updatedAt: now
-    };
+    });
     if (Array.isArray(productToSave.mediaItems) && productToSave.mediaItems.length > 0) {
       const sortedMedia = [...productToSave.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m, pos) => ({ ...m, position: pos, isCover: pos === 0 }));
       productToSave.mediaItems = sortedMedia;
@@ -19165,6 +19677,7 @@ async function startServer() {
       "Saved product details"
     );
     productToSave = urlOutcome.product;
+    delete productToSave._isSummary;
     if (idx >= 0) {
       list[idx] = productToSave;
     } else {
@@ -19178,6 +19691,7 @@ async function startServer() {
     writeDb(db);
     return res.json({
       ok: true,
+      version: getDbVersion(),
       product: productToSave,
       collections: db.collections,
       redirectCreated: urlOutcome.redirectCreated
@@ -19783,14 +20297,329 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path5.resolve(process.cwd(), "dist");
-    app.use(express2.static(distDir));
-    app.get("*", (_req, res) => {
-      const indexHtml = path5.join(distDir, "index.html");
-      if (fs5.existsSync(indexHtml)) {
-        res.sendFile(indexHtml);
-      } else {
-        res.status(404).send("Production build not found. Run npm run build first.");
+    const publicAistudioDir = path5.resolve(process.cwd(), "public", "assets", "aistudio");
+    const distAistudioDir = path5.join(distDir, "assets", "aistudio");
+    const distAssetsDir = path5.join(distDir, "assets");
+    if (fs5.existsSync(distAistudioDir)) {
+      app.use("/assets/aistudio", express2.static(distAistudioDir, { maxAge: "7d", dotfiles: "deny" }));
+    } else if (fs5.existsSync(publicAistudioDir)) {
+      app.use("/assets/aistudio", express2.static(publicAistudioDir, { maxAge: "7d", dotfiles: "deny" }));
+    }
+    if (fs5.existsSync(distAssetsDir)) {
+      app.use("/assets", express2.static(distAssetsDir, { maxAge: "1y", immutable: true, dotfiles: "deny" }));
+    }
+    app.use(express2.static(distDir, { index: false, maxAge: "1d", dotfiles: "deny" }));
+    let cachedIndexHtml = null;
+    const getDistIndexHtml = () => {
+      const indexHtmlPath = path5.join(distDir, "index.html");
+      if (!fs5.existsSync(indexHtmlPath)) return null;
+      const stat = fs5.statSync(indexHtmlPath);
+      if (!cachedIndexHtml || cachedIndexHtml.mtimeMs !== stat.mtimeMs) {
+        cachedIndexHtml = {
+          mtimeMs: stat.mtimeMs,
+          html: fs5.readFileSync(indexHtmlPath, "utf8")
+        };
       }
+      return cachedIndexHtml.html;
+    };
+    const escapeHtml2 = (val) => String(val || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const safeSerializeJsonForHtml = (obj) => JSON.stringify(obj).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+    app.get("*", (req, res) => {
+      if (req.path.startsWith("/api/") || /\.(js|mjs|css|map|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|json|xml|txt)$/i.test(req.path)) {
+        return res.status(404).end();
+      }
+      const template = getDistIndexHtml();
+      if (!template) {
+        return res.status(404).send("Production build not found. Run npm run build first.");
+      }
+      let rawPathname = req.path || "/";
+      try {
+        rawPathname = decodeURIComponent(rawPathname);
+      } catch {
+      }
+      const pathname = normalizePathname(rawPathname);
+      const lowerPath = pathname.toLowerCase();
+      const db = readDb();
+      const routeInfo = classifyInitialRoute(pathname);
+      const bootstrapScope = routeInfo.kind === "home" ? "homepage" : "full";
+      const bootstrap = getStorefrontBootstrapData(db, bootstrapScope);
+      const primaryDomain = bootstrap.primaryDomain || "banglaxpress.store";
+      const siteOrigin = `https://${primaryDomain}`;
+      const storeName = bootstrap.seoPublic?.aeoEntity?.organizationName || "BanglaXpress";
+      const toAbsUrl = (raw) => {
+        if (!raw) return `${siteOrigin}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`;
+        if (/^https?:\/\//i.test(raw)) return raw;
+        return `${siteOrigin}${raw.startsWith("/") ? raw : `/${raw}`}`;
+      };
+      const activeCategories = bootstrap.collections.filter(
+        (col) => col && col.title && col.published !== false && col.status !== "archived" && (col.channels ? col.channels.onlineStore !== false : true)
+      ).map((col) => ({
+        id: col.id.startsWith("cat-") ? col.id : `cat-${col.id}`,
+        collectionId: col.id,
+        name: col.title,
+        banglaName: col.title,
+        slug: col.slug || getCategorySlug(col.title),
+        description: col.description || "",
+        iconName: "Sparkles",
+        image: col.image || "/favicon.svg",
+        itemCount: 0,
+        published: col.published !== false,
+        status: col.status || "active",
+        conditionField: col.conditionField,
+        conditionOperator: col.conditionOperator,
+        conditionValue: col.conditionValue,
+        productIds: Array.isArray(col.productIds) ? col.productIds : [],
+        excludedProductIds: Array.isArray(col.excludedProductIds) ? col.excludedProductIds : []
+      }));
+      let httpStatus = 200;
+      let pageTitle = `${storeName} - Smart Gadgets & E-Commerce Bangladesh`;
+      let pageDesc = bootstrap.seoPublic?.aeoEntity?.businessDescription || "Shop authentic smartwatches, earbuds, computer accessories & home appliances at BanglaXpress with fast Cash on Delivery across Bangladesh.";
+      let canonicalUrl = `${siteOrigin}${pathname === "/" ? "/" : pathname}`;
+      let robotsContent = "index, follow";
+      let ogType = "website";
+      let ogImage = `${siteOrigin}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`;
+      let preloadImageHref = "";
+      let extraJsonLd = "";
+      let resolvedProduct = null;
+      let resolvedCollectionName = null;
+      let resolvedCmsSlug = null;
+      let resolvedStaticSeoPath = null;
+      let notFoundPath = null;
+      const findCmsMatch = () => bootstrap.cmsPublic?.pages?.find(
+        (pg) => pg.slug.toLowerCase() === lowerPath || pg.slugBn && pg.slugBn.toLowerCase() === lowerPath
+      );
+      const findStaticSeoMatch = () => bootstrap.seoPublic?.pagesMetadata?.find(
+        (pm) => pm.path.toLowerCase() === lowerPath && (pm.pageType === "blog" || pm.pageType === "landing" || pm.pageType === "static") && pm.path !== "/"
+      );
+      if (routeInfo.kind === "private") {
+        robotsContent = "noindex, nofollow";
+        const privateLabels = {
+          "/admin": `Shop Admin Panel | ${storeName}`,
+          "/login": `Customer Login | ${storeName}`,
+          "/register": `Create Account | ${storeName}`,
+          "/signin": `Customer Login | ${storeName}`,
+          "/signup": `Create Account | ${storeName}`,
+          "/account": `My Account | ${storeName}`,
+          "/orders": `My Orders | ${storeName}`,
+          "/cart": `Shopping Cart | ${storeName}`,
+          "/checkout": `Express Checkout | ${storeName}`,
+          "/wishlist": `My Wishlist | ${storeName}`,
+          "/compare": `Compare Products | ${storeName}`,
+          "/search": `Search Products | ${storeName}`
+        };
+        pageTitle = privateLabels[routeInfo.pathname] || `${storeName}`;
+      } else if (routeInfo.kind === "all-products") {
+        resolvedCollectionName = "all";
+        pageTitle = `All Products | ${storeName}`;
+        pageDesc = `Explore all verified gadgets, electronics, fashion & lifestyle products at ${storeName} with Cash on Delivery across Bangladesh.`;
+        canonicalUrl = `${siteOrigin}/all-products`;
+      } else if (routeInfo.kind === "flash-deals") {
+        resolvedCollectionName = "Flash Deals";
+        pageTitle = `Flash Deals | ${storeName}`;
+        pageDesc = `Limited-time Flash Deals on authentic smart gadgets & electronics at ${storeName} Bangladesh.`;
+        canonicalUrl = `${siteOrigin}/flash-deals`;
+      } else if (routeInfo.kind === "cms") {
+        const cmsPg = findCmsMatch();
+        resolvedCmsSlug = cmsPg ? cmsPg.slug : pathname;
+        pageTitle = cmsPg?.seo?.seoTitleEn || (cmsPg ? `${cmsPg.titleEn} | ${storeName}` : pageTitle);
+        pageDesc = cmsPg?.seo?.metaDescriptionEn || cmsPg?.descriptionEn || pageDesc;
+        if (cmsPg?.featuredImage) ogImage = toAbsUrl(cmsPg.featuredImage);
+      } else if (routeInfo.kind === "static-seo") {
+        const staticSeo = findStaticSeoMatch();
+        if (staticSeo) {
+          resolvedStaticSeoPath = staticSeo.path;
+          pageTitle = staticSeo.seoTitle || `${staticSeo.entityName} | ${storeName}`;
+          pageDesc = staticSeo.metaDescription || pageDesc;
+          robotsContent = `${staticSeo.robotsIndex || "index"}, ${staticSeo.robotsFollow || "follow"}`;
+          ogType = staticSeo.pageType === "blog" ? "article" : "website";
+          if (staticSeo.ogImage) ogImage = toAbsUrl(staticSeo.ogImage);
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = "noindex, nofollow";
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else if (routeInfo.kind === "collection-explicit") {
+        const resolvedCol = resolveCategoryBySlug(routeInfo.slug, activeCategories, bootstrap.products);
+        if (resolvedCol) {
+          resolvedCollectionName = resolvedCol.name;
+          const displayCol = resolvedCol.name === "all" ? "All Products" : resolvedCol.name;
+          pageTitle = `${displayCol} | ${storeName}`;
+          pageDesc = `Shop authentic ${displayCol} products at best price in Bangladesh with Cash on Delivery from ${storeName}.`;
+          canonicalUrl = resolvedCol.name === "all" ? `${siteOrigin}/all-products` : `${siteOrigin}/${getCategorySlug(resolvedCol.name)}`;
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = "noindex, nofollow";
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else if (routeInfo.kind === "product") {
+        const matchedProd = matchProductForRoute(
+          bootstrap.products,
+          routeInfo.categorySlug,
+          routeInfo.productSlug,
+          routeInfo.pathname
+        );
+        if (matchedProd) {
+          resolvedProduct = matchedProd;
+          const prodHandle = matchedProd.seo?.handle || matchedProd.slug || matchedProd.name;
+          const canonicalProdPath = getProductPath(matchedProd.category, prodHandle);
+          canonicalUrl = `${siteOrigin}${canonicalProdPath}`;
+          pageTitle = matchedProd.seo?.title || `${matchedProd.name} | ${storeName}`;
+          pageDesc = matchedProd.seo?.description || matchedProd.shortDescription || `${matchedProd.name} \u2014 Price \u09F3${matchedProd.price} at ${storeName}. Cash on Delivery across Bangladesh.`;
+          ogType = "product";
+          const coverImg = upgradeStorefrontImageUrl(matchedProd.images?.[0] || "");
+          if (coverImg) {
+            ogImage = toAbsUrl(coverImg);
+            preloadImageHref = coverImg;
+          }
+          const breadcrumbData = {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${siteOrigin}/` },
+              {
+                "@type": "ListItem",
+                position: 2,
+                name: matchedProd.category,
+                item: `${siteOrigin}/${getCategorySlug(matchedProd.category)}`
+              },
+              { "@type": "ListItem", position: 3, name: matchedProd.name, item: canonicalUrl }
+            ]
+          };
+          const productSchema = {
+            "@context": "https://schema.org",
+            "@type": "Product",
+            name: matchedProd.name,
+            image: (matchedProd.images || []).map(toAbsUrl),
+            description: pageDesc,
+            sku: matchedProd.sku || matchedProd.id,
+            brand: { "@type": "Brand", name: matchedProd.brand || storeName },
+            offers: {
+              "@type": "Offer",
+              url: canonicalUrl,
+              priceCurrency: "BDT",
+              price: String(matchedProd.price),
+              availability: matchedProd.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
+            }
+          };
+          extraJsonLd = `<script type="application/ld+json">${safeSerializeJsonForHtml(productSchema)}</script><script type="application/ld+json">${safeSerializeJsonForHtml(breadcrumbData)}</script>`;
+        } else {
+          const cmsFallback = findCmsMatch();
+          const staticSeoFallback = findStaticSeoMatch();
+          if (cmsFallback) {
+            resolvedCmsSlug = cmsFallback.slug;
+            pageTitle = cmsFallback.seo?.seoTitleEn || `${cmsFallback.titleEn} | ${storeName}`;
+            pageDesc = cmsFallback.seo?.metaDescriptionEn || cmsFallback.descriptionEn || pageDesc;
+          } else if (staticSeoFallback) {
+            resolvedStaticSeoPath = staticSeoFallback.path;
+            pageTitle = staticSeoFallback.seoTitle || `${staticSeoFallback.entityName} | ${storeName}`;
+            pageDesc = staticSeoFallback.metaDescription || pageDesc;
+          } else {
+            httpStatus = 404;
+            notFoundPath = pathname;
+            robotsContent = "noindex, nofollow";
+            pageTitle = `404 Product Not Found | ${storeName}`;
+          }
+        }
+      } else if (routeInfo.kind === "collection-or-page") {
+        const cmsPg = findCmsMatch();
+        const staticSeo = !cmsPg ? findStaticSeoMatch() : void 0;
+        const resolvedCol = !cmsPg && !staticSeo ? resolveCategoryBySlug(routeInfo.slug, activeCategories, bootstrap.products) : null;
+        if (cmsPg) {
+          resolvedCmsSlug = cmsPg.slug;
+          pageTitle = cmsPg.seo?.seoTitleEn || `${cmsPg.titleEn} | ${storeName}`;
+          pageDesc = cmsPg.seo?.metaDescriptionEn || cmsPg.descriptionEn || pageDesc;
+          if (cmsPg.featuredImage) ogImage = toAbsUrl(cmsPg.featuredImage);
+        } else if (staticSeo) {
+          resolvedStaticSeoPath = staticSeo.path;
+          pageTitle = staticSeo.seoTitle || `${staticSeo.entityName} | ${storeName}`;
+          pageDesc = staticSeo.metaDescription || pageDesc;
+          robotsContent = `${staticSeo.robotsIndex || "index"}, ${staticSeo.robotsFollow || "follow"}`;
+          ogType = staticSeo.pageType === "blog" ? "article" : "website";
+        } else if (resolvedCol) {
+          resolvedCollectionName = resolvedCol.name;
+          const displayCol = resolvedCol.name === "all" ? "All Products" : resolvedCol.name;
+          pageTitle = `${displayCol} | ${storeName}`;
+          pageDesc = `Shop authentic ${displayCol} products at best price in Bangladesh with Cash on Delivery from ${storeName}.`;
+          canonicalUrl = resolvedCol.name === "all" ? `${siteOrigin}/all-products` : `${siteOrigin}/${getCategorySlug(resolvedCol.name)}`;
+        } else if (KNOWN_CMS_PATHS.has(lowerPath)) {
+          resolvedCmsSlug = pathname;
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = "noindex, nofollow";
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else {
+        const firstBannerUrl = bootstrap.cmsPublic?.heroBanners?.[0]?.desktopImageUrl || "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp";
+        preloadImageHref = upgradeStorefrontImageUrl(firstBannerUrl);
+        if (preloadImageHref) {
+          ogImage = toAbsUrl(preloadImageHref);
+        }
+      }
+      const inlineProducts = bootstrap.products.length <= 200 ? bootstrap.products : Array.from(
+        new Map(
+          [
+            ...resolvedProduct ? [resolvedProduct] : [],
+            ...bootstrap.products.slice(0, 60)
+          ].map((p) => [p.id, p])
+        ).values()
+      );
+      const clientBootstrap = {
+        version: bootstrap.version,
+        scope: bootstrapScope,
+        primaryDomain,
+        products: inlineProducts,
+        productsPartial: bootstrap.products.length > 200,
+        collections: bootstrap.collections,
+        cmsPublic: bootstrap.cmsPublic,
+        seoPublic: bootstrap.seoPublic,
+        coupons: bootstrap.coupons,
+        resolvedProduct,
+        resolvedCollectionName,
+        resolvedCmsSlug,
+        resolvedStaticSeoPath,
+        notFoundPath
+      };
+      let html = template;
+      html = html.replace(/<link[^>]+data-bx-home-preload[^>]*>\s*/gi, "");
+      html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml2(pageTitle)}</title>`);
+      html = html.replace(
+        /<meta\s+name=["']description["'][^>]*>/i,
+        `<meta name="description" content="${escapeHtml2(pageDesc)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:title["'][^>]*>/i,
+        `<meta property="og:title" content="${escapeHtml2(pageTitle)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:description["'][^>]*>/i,
+        `<meta property="og:description" content="${escapeHtml2(pageDesc)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:type["'][^>]*>/i,
+        `<meta property="og:type" content="${escapeHtml2(ogType)}" />`
+      );
+      const headInjections = [
+        `<meta name="robots" content="${escapeHtml2(robotsContent)}" />`,
+        `<link rel="canonical" href="${escapeHtml2(canonicalUrl)}" />`,
+        `<meta property="og:url" content="${escapeHtml2(canonicalUrl)}" />`,
+        `<meta property="og:image" content="${escapeHtml2(ogImage)}" />`,
+        `<meta name="twitter:title" content="${escapeHtml2(pageTitle)}" />`,
+        `<meta name="twitter:description" content="${escapeHtml2(pageDesc)}" />`,
+        `<meta name="twitter:image" content="${escapeHtml2(ogImage)}" />`,
+        preloadImageHref ? `<link rel="preload" as="image" href="${escapeHtml2(preloadImageHref)}" fetchpriority="high" />` : "",
+        extraJsonLd,
+        `<script>window.__BX_BOOTSTRAP__=${safeSerializeJsonForHtml(clientBootstrap)};</script>`
+      ].filter(Boolean).join("\n    ");
+      html = html.replace(/<\/head>/i, `    ${headInjections}
+  </head>`);
+      res.status(httpStatus);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("Vary", "Accept-Encoding");
+      return res.send(html);
     });
   }
   app.listen(PORT, "0.0.0.0", () => {
