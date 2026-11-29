@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, ShieldCheck, Truck, CheckCircle, CreditCard, Banknote, AlertCircle, Phone, MapPin, User, FileText, Check, ArrowLeft, Info, Store, Tag, Mail, Layers } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { CartItem, Coupon, Order, PaymentMethod, CustomPaymentGateway, VendorPaymentConfig } from '../types';
-import { STORE_SETTINGS, VALID_COUPONS } from '../data/mockData';
+import { STORE_SETTINGS, VALID_COUPONS } from '../data/storeConfig';
 import {
   getPaymentConfigForVendor,
   VENDOR_PAYMENT_RULES_EVENT

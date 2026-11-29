@@ -18,9 +18,22 @@
     <meta name="theme-color" content="#006B3C" />
     <meta name="application-name" content="BanglaXpress" />
     <meta name="apple-mobile-web-app-title" content="BanglaXpress" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="image" href="/assets/aistudio/BanglaXpress_H1_d3ff8166.webp" fetchpriority="high" data-bx-home-preload="1" />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
+    <script>
+      if (!window.__BX_BOOTSTRAP__) {
+        var _bxPath = location.pathname || '/';
+        if (_bxPath.indexOf('/api/') !== 0 && _bxPath.indexOf('/assets/') !== 0 && _bxPath.indexOf('/cms-media/') !== 0) {
+          var _bxScope = _bxPath === '/' ? 'homepage' : 'full';
+          window.__BX_BOOTSTRAP_PROMISE__ = fetch('/api/storefront/bootstrap?scope=' + _bxScope, { cache: 'no-cache' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; });
+        }
+      }
+    </script>
   </head>
   <body class="bg-gray-50 text-gray-900 antialiased selection:bg-rose-500 selection:text-white">
     <div id="root"></div>

@@ -1,5 +1,5 @@
 import { ThemeConfig, DynamicSectionItem } from '../types';
-import { STORE_SETTINGS, CATEGORIES } from './mockData';
+import { STORE_SETTINGS, CATEGORIES } from './storeConfig';
 
 export const DEFAULT_DYNAMIC_SECTIONS: DynamicSectionItem[] = [
   { id: 'sec-hero', type: 'hero', title: 'Hero Slider & Banners', enabled: true },
@@ -47,7 +47,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
         regularPrice: '',
         discount: '',
         category: 'all',
-        image: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+        image: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
         bgGradient: 'from-white via-white to-emerald-900',
         buttonText: 'এখনই শপিং করুন',
         isFullBanner: true
@@ -61,7 +61,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
         regularPrice: '',
         discount: '',
         category: 'all',
-        image: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+        image: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
         bgGradient: 'from-[#fbfbf9] via-white to-[#f6f3ea]',
         buttonText: 'আজই শপ করুন',
         isFullBanner: true
@@ -75,7 +75,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
         regularPrice: '',
         discount: '',
         category: 'all',
-        image: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+        image: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
         bgGradient: 'from-[#fbfbf9] via-white to-[#f6f3ea]',
         buttonText: 'এক্সপ্লোর করুন',
         isFullBanner: true

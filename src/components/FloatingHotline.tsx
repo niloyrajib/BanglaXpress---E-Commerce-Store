@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Phone, MessageCircle, X, ChevronUp, ShoppingBag } from 'lucide-react';
-import { STORE_SETTINGS } from '../data/mockData';
+import { STORE_SETTINGS } from '../data/storeConfig';
 
 interface FloatingHotlineProps {
   cartCount: number;

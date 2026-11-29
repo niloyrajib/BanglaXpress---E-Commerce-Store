@@ -22,6 +22,7 @@ interface CategoryNavGridProps {
   title?: string;
   subtitle?: string;
   lang?: 'en' | 'bn';
+  isLoading?: boolean;
 }
 
 const ICON_MAP: Record<string, any> = {
@@ -43,7 +44,8 @@ export const CategoryNavGrid: React.FC<CategoryNavGridProps> = ({
   onSelectCategory,
   title,
   subtitle,
-  lang = 'bn'
+  lang = 'bn',
+  isLoading = false
 }) => {
   const defaultTitle = lang === 'en' ? 'Browse Popular Categories' : 'পপুলার ক্যাটাগরি ব্রাউজ করুন';
   const defaultSubtitle = lang === 'en' ? 'Find your favorite gadgets with ease' : 'আপনার পছন্দের পণ্যটি খুব সহজেই খুঁজে নিন';
@@ -98,13 +100,28 @@ export const CategoryNavGrid: React.FC<CategoryNavGridProps> = ({
       </div>
 
       {sortedCategories.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center">
-          <p className="text-xs font-semibold text-gray-500">
-            {lang === 'en'
-              ? 'No published collections available at the moment.'
-              : 'বর্তমানে কোনো পাবলিশড কালেকশন নেই।'}
-          </p>
-        </div>
+        isLoading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-6 gap-3.5 sm:gap-4" aria-busy="true">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 sm:p-4 rounded-2xl border border-gray-200 bg-white flex flex-col items-center justify-between min-h-[160px] sm:min-h-[178px]"
+              >
+                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gray-100 animate-pulse mb-2.5" />
+                <div className="h-3.5 bg-gray-200 rounded w-3/4 animate-pulse" />
+                <div className="h-3 bg-gray-100 rounded-full w-1/2 animate-pulse mt-1.5" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center">
+            <p className="text-xs font-semibold text-gray-500">
+              {lang === 'en'
+                ? 'No published collections available at the moment.'
+                : 'বর্তমানে কোনো পাবলিশড কালেকশন নেই।'}
+            </p>
+          </div>
+        )
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-6 gap-3.5 sm:gap-4">
           {sortedCategories.map((cat) => {
@@ -152,6 +169,10 @@ export const CategoryNavGrid: React.FC<CategoryNavGridProps> = ({
                     <img
                       src={cat.image}
                       alt={cat.name}
+                      width={96}
+                      height={96}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-contain filter drop-shadow-xs transition-transform duration-300 group-hover:scale-110"
                       referrerPolicy="no-referrer"
                       onError={(e) => {

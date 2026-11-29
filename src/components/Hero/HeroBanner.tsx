@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Zap, ShoppingCart, ArrowRight, Shield, Truck } from 'lucide-react';
-import { STORE_SETTINGS } from '../../data/mockData';
+import { STORE_SETTINGS } from '../../data/storeConfig';
 import { ThemeConfig, Category } from '../../types';
 import type { CmsHeroBanner } from '../../types/cms';
 import { TRANSLATIONS } from '../../utils/translations';
@@ -15,10 +15,10 @@ interface HeroBannerProps {
   lang?: 'en' | 'bn';
 }
 
-const H1_BANNER_URL = '/assets/aistudio/BanglaXpress_H1_d3ff8166.png';
-const H2_BANNER_URL = '/assets/aistudio/BanglaXpress_H2_a22bb796.png';
-const H3_BANNER_URL = '/assets/aistudio/BanglaXpre_H3_07ff195f.png';
-const GADGETS_CATEGORY_LOGO_URL = '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png';
+const H1_BANNER_URL = '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp';
+const H2_BANNER_URL = '/assets/aistudio/BanglaXpress_H2_a22bb796.webp';
+const H3_BANNER_URL = '/assets/aistudio/BanglaXpre_H3_07ff195f.webp';
+const GADGETS_CATEGORY_LOGO_URL = '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp';
 
 const SLIDES_BN = [
   {
@@ -193,6 +193,9 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+      <h1 className="sr-only">
+        {slide?.title || 'BanglaXpress — Smart Gadgets, Electronics & Lifestyle E-Commerce Store in Bangladesh'}
+      </h1>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         
         {/* Main Hero Slider (8 cols) */}
@@ -227,11 +230,21 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                   <img
                     src={slide.image}
                     alt={slide.title || 'BanglaXpress — Shop More, Live Better'}
+                    width={1280}
+                    height={720}
+                    decoding={currentSlide === 0 ? 'sync' : 'async'}
+                    fetchPriority={currentSlide === 0 ? 'high' : 'auto'}
+                    loading="eager"
                     className="hidden md:block w-full h-full object-contain object-center transition-transform duration-500 group-hover/slider:scale-[1.01]"
                   />
                   <img
                     src={(slide as { mobileImage?: string }).mobileImage}
                     alt={slide.title || 'BanglaXpress — Shop More, Live Better'}
+                    width={1280}
+                    height={720}
+                    decoding={currentSlide === 0 ? 'sync' : 'async'}
+                    fetchPriority={currentSlide === 0 ? 'high' : 'auto'}
+                    loading="eager"
                     className="md:hidden w-full h-full object-contain object-center transition-transform duration-500 group-hover/slider:scale-[1.01]"
                   />
                 </>
@@ -239,6 +252,11 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                 <img
                   src={slide.image}
                   alt={slide.title || 'BanglaXpress — Shop More, Live Better'}
+                  width={1280}
+                  height={720}
+                  decoding={currentSlide === 0 ? 'sync' : 'async'}
+                  fetchPriority={currentSlide === 0 ? 'high' : 'auto'}
+                  loading="eager"
                   className="w-full h-full object-contain object-center transition-transform duration-500 group-hover/slider:scale-[1.01]"
                 />
               )}
@@ -401,6 +419,10 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                 <img
                   src={GADGETS_CATEGORY_LOGO_URL}
                   alt="BanglaXpress Gadgets & Electronics"
+                  width={112}
+                  height={112}
+                  decoding="async"
+                  loading="eager"
                   onError={() => setGadgetsImgError(true)}
                   className="w-full h-full object-contain scale-[1.03] group-hover:scale-110 transition-transform duration-300"
                 />

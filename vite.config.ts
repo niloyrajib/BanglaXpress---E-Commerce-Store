@@ -11,6 +11,19 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'scheduler'],
+            'vendor-lucide': ['lucide-react'],
+            'vendor-recharts': ['recharts'],
+            'vendor-xlsx': ['xlsx'],
+            'vendor-motion': ['motion']
+          }
+        }
+      }
+    },
     server: {
       port: 3000,
       host: '0.0.0.0',

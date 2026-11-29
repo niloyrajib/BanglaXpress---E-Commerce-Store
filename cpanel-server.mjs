@@ -1,6 +1,7 @@
 // server.ts
 import "dotenv/config";
 import express2 from "express";
+import compression from "compression";
 import path5 from "path";
 import fs5 from "fs";
 
@@ -74,6 +75,7 @@ function maskSecret(secret) {
 // server/db.ts
 import fs3 from "fs";
 import path3 from "path";
+import crypto5 from "crypto";
 
 // server/domainService.ts
 import crypto2 from "crypto";
@@ -732,800 +734,6 @@ async function performLiveSslCheck(domain, autoRenewSupported) {
 // server/seoMarketingService.ts
 import crypto3 from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
-
-// src/data/mockData.ts
-var STORE_SETTINGS = {
-  name: "BanglaXpress",
-  tagline: "Your Trusted Express E-Commerce in Bangladesh",
-  phone: "+8801938812599",
-  whatsapp: "+8801938812599",
-  email: "support@banglaxpress.store",
-  address: "Banasree Project, East Rampura, Dhaka-1219, Bangladesh",
-  deliveryInsideDhaka: 60,
-  deliveryOutsideDhaka: 120,
-  freeDeliveryThreshold: 3e3,
-  estimatedDeliveryDhaka: "24 - 48 Hours",
-  estimatedDeliveryNationwide: "48 - 72 Hours",
-  bkashNumber: "01700-123456 (Merchant)",
-  nagadNumber: "01800-654321 (Merchant)",
-  rocketNumber: "01900-987654 (Merchant)"
-};
-var PRODUCTS = [
-  {
-    id: "prod-shopify-stand-881",
-    name: "Multi-Function Foldable Laptop & Tablet Stand \u2013 Portable Adjustable Desk Stand",
-    banglaName: "\u09AE\u09BE\u09B2\u09CD\u099F\u09BF-\u09AB\u09BE\u0982\u09B6\u09A8 \u09AB\u09CB\u09B2\u09CD\u09A1\u09C7\u09AC\u09B2 \u09B2\u09CD\u09AF\u09BE\u09AA\u099F\u09AA \u0993 \u099F\u09CD\u09AF\u09BE\u09AC\u09B2\u09C7\u099F \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1 \u2013 \u09AA\u09CB\u09B0\u09CD\u099F\u09C7\u09AC\u09B2 \u09A1\u09C7\u09B8\u09CD\u0995 \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1",
-    slug: "multi-function-foldable-laptop-tablet-stand-portable-adjustable-desk-stand",
-    category: "Laptop Stands in Computer Risers & Stands",
-    subcategory: "Laptop & Tablet Stand",
-    price: 899,
-    originalPrice: 1450,
-    discountPercent: 38,
-    rating: 4.9,
-    reviewCount: 26,
-    images: [
-      "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 5,
-    soldCount: 42,
-    isFlashDeal: true,
-    flashDealEnd: "2026-10-20T23:59:59",
-    isFeatured: true,
-    isTrending: true,
-    badge: "SHOPIFY FEATURED",
-    brand: "Merrono",
-    sku: "BX-STAND-881",
-    shortDescription: "Create a comfortable and organized workspace with this Multi-Function Laptop & Tablet Stand. Designed for modern users, this adjustable stand supports laptops, tablets, and smartphones.",
-    description: `Create a comfortable and organized workspace with this Multi-Function Laptop & Tablet Stand. Designed for modern users, this adjustable stand supports laptops, tablets, and smartphones while providing flexible viewing angles for better comfort during work, study, meetings, and entertainment.
-
-The foldable and lightweight design allows you to carry it easily, while its durable aluminum construction ensures stable support for everyday use.
-
-Key Features:
-\u{1F504} Multi-Device Compatibility
-Compatible with laptops, tablets, and smartphones, making it a versatile stand for different devices.
-
-\u{1F4D0} Adjustable Viewing Angle
-Adjust the stand according to your preferred height and angle for a more comfortable viewing experience.
-
-\u{1F392} Foldable & Portable Design
-Easy to fold, store, and carry \u2014 ideal for office, home, classroom, and travel use.`,
-    banglaDescription: "\u0986\u09AA\u09A8\u09BE\u09B0 \u0995\u09BE\u099C \u0993 \u09AA\u09DC\u09BE\u09B6\u09CB\u09A8\u09BE\u0995\u09C7 \u0986\u09B0\u0993 \u0986\u09B0\u09BE\u09AE\u09A6\u09BE\u09DF\u0995 \u0993 \u09A8\u09BF\u0996\u09C1\u0981\u09A4 \u0995\u09B0\u09A4\u09C7 \u09AB\u09CB\u09B2\u09CD\u09A1\u09C7\u09AC\u09B2 \u0993 \u0985\u09CD\u09AF\u09BE\u09A1\u099C\u09BE\u09B8\u09CD\u099F\u09C7\u09AC\u09B2 \u0985\u09CD\u09AF\u09BE\u09B2\u09C1\u09AE\u09BF\u09A8\u09BF\u09AF\u09BC\u09BE\u09AE \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1\u0964 \u09B2\u09CD\u09AF\u09BE\u09AA\u099F\u09AA, \u099F\u09CD\u09AF\u09BE\u09AC\u09B2\u09C7\u099F \u0993 \u09B8\u09CD\u09AE\u09BE\u09B0\u09CD\u099F\u09AB\u09CB\u09A8\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u09AA\u09BE\u09B0\u09AB\u09C7\u0995\u09CD\u099F\u0964",
-    features: [
-      "Multi-Device Compatibility (Laptops, Tablets, Smartphones)",
-      "Adjustable Multi-Level Viewing Angles",
-      "Foldable, Lightweight & Ultra-Portable Design",
-      "Premium Aircraft-Grade Aluminum Build"
-    ],
-    specifications: {
-      "Material": "Aluminum",
-      "Angles Supported": "Adjustable",
-      "Compatible Device": "Tablet, Smartphone, Laptop",
-      "Power Source": "Manual / No Power",
-      "Product Type": "Multi-Function Device Stand"
-    },
-    warranty: "There is no warranty provided with this product.",
-    colors: [
-      { name: "Orange", hex: "#ea580c" },
-      { name: "Silver", hex: "#94a3b8" },
-      { name: "Black", hex: "#1e293b" }
-    ],
-    options: [
-      {
-        id: "opt-color",
-        name: "Color",
-        values: ["Orange", "Silver", "Black"]
-      }
-    ],
-    tags: ["Laptop & Tablet Stand", "Computer & IT Accessories", "Desk Stand"],
-    bulkPricingTiers: [
-      { id: "tier-stand-2", minQuantity: 2, discountPercent: 5, label: "Duo Pack" },
-      { id: "tier-stand-3", minQuantity: 3, discountPercent: 8, label: "Team Bundle" },
-      { id: "tier-stand-5", minQuantity: 5, discountPercent: 12, label: "Office Bulk" }
-    ],
-    status: "active",
-    publishing: ["All channels", "Online Store"],
-    productType: "Laptop & Tablet Stand",
-    vendor: "Merrono",
-    collections: ["Computer & IT Accessories"],
-    themeTemplate: "Default product",
-    costPerItem: 560,
-    chargeTax: false,
-    inventoryTracked: true,
-    continueSellingWhenOutOfStock: false,
-    barcode: "8811531075778",
-    isPhysicalProduct: true,
-    packageType: "Store default \u2022 Sample box - 22",
-    weight: 0.35,
-    weightUnit: "kg",
-    countryOfOrigin: "China",
-    hsCode: "8473.30.00",
-    categoryMetafields: {
-      color: ["Orange", "Silver", "Black"],
-      material: "Aluminum",
-      anglesSupported: "Adjustable",
-      compatibleDevice: ["Tablet", "Smartphone", "Laptop"],
-      features: ["Foldable", "Lightweight", "Portable", "Adjustable"],
-      powerSource: "Manual / No Power"
-    },
-    productMetafields: {
-      specification: `Material: Aluminum
-Angles Supported: Adjustable
-Compatible Device: Tablet, Smartphone, Laptop
-Features: Foldable, Lightweight, Portable, Adjustable
-Power Source: Manual / No Power
-Product Type: Multi-Function Device Stand`,
-      warranty: "There is no warranty provided with this product."
-    },
-    variantMetafields: {
-      googleAgeGroup: "Adult",
-      googleCondition: "New",
-      googleGender: "Unisex",
-      googleMpn: "BX-STAND-881"
-    },
-    seo: {
-      title: "Multi-Function Foldable Laptop & Tablet Stand \u2013 Portable Adjustable Desk Stand",
-      description: "Create a comfortable and organized workspace with this Multi-Function Laptop & Tablet Stand. Designed for modern users, this adjustable stand supports laptops, tablets, and smartphones...",
-      handle: "multi-function-foldable-laptop-tablet-stand-portable-adjustable-desk-stand"
-    }
-  },
-  {
-    id: "prod-1",
-    name: 'T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09" HD Display',
-    banglaName: "\u099F\u09BF\u09EF\u09E6\u09E6 \u0986\u09B2\u09CD\u099F\u09CD\u09B0\u09BE \u09E8 \u09AC\u09CD\u09B2\u09C1\u099F\u09C1\u09A5 \u0995\u09B2\u09BF\u0982 \u09B8\u09CD\u09AE\u09BE\u09B0\u09CD\u099F\u0993\u09AF\u09BC\u09BE\u099A \u09E8.\u09E6\u09EF \u0987\u099E\u09CD\u099A\u09BF \u098F\u0987\u099A\u09A1\u09BF \u09A1\u09BF\u09B8\u09AA\u09CD\u09B2\u09C7",
-    slug: "t900-ultra-2-smartwatch",
-    category: "Smart Watches",
-    subcategory: "Ultra Series",
-    price: 1390,
-    originalPrice: 2250,
-    discountPercent: 38,
-    rating: 4.8,
-    reviewCount: 142,
-    images: [
-      "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 45,
-    soldCount: 310,
-    isFlashDeal: true,
-    flashDealEnd: "2026-10-15T23:59:59",
-    isFeatured: true,
-    isTrending: true,
-    badge: "FLASH DEAL",
-    brand: "Ultra Series",
-    sku: "BX-SW-902",
-    shortDescription: "Latest 2026 Edition with full screen infinite display, Bluetooth voice calls, heart rate monitoring, sports modes, and wireless charging dock.",
-    description: "The T900 Ultra 2 is the most popular rugged smart watch in Bangladesh with an ultra-bright 2.09-inch HD infinite touch display, waterproof casing, customizable watch faces, dual straps, and high-fidelity speaker for seamless phone calling.",
-    banglaDescription: "\u099F\u09BF\u09EF\u09E6\u09E6 \u0986\u09B2\u09CD\u099F\u09CD\u09B0\u09BE \u09E8 \u09B8\u09AE\u09CD\u09AA\u09C2\u09B0\u09CD\u09A3 \u09A8\u09A4\u09C1\u09A8 \u09B8\u0982\u09B8\u09CD\u0995\u09B0\u09A3\u09C7 \u09B0\u09AF\u09BC\u09C7\u099B\u09C7 \u09E8.\u09E6\u09EF \u0987\u099E\u09CD\u099A\u09BF\u09B0 \u09AC\u09BF\u09B6\u09BE\u09B2 \u09A1\u09BF\u09B8\u09AA\u09CD\u09B2\u09C7, \u09B8\u09B0\u09BE\u09B8\u09B0\u09BF \u09AE\u09CB\u09AC\u09BE\u0987\u09B2 \u0995\u09B2 \u09B0\u09BF\u09B8\u09BF\u09AD \u0993 \u09A1\u09BE\u09AF\u09BC\u09BE\u09B2 \u0995\u09B0\u09BE\u09B0 \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE, \u09B9\u09BE\u09B0\u09CD\u099F \u09B0\u09C7\u099F \u0993 \u09B8\u09CD\u09B2\u09BF\u09AA \u099F\u09CD\u09B0\u09CD\u09AF\u09BE\u0995\u09BE\u09B0 \u098F\u09AC\u0982 \u0993\u09AF\u09BC\u09CD\u09AF\u09BE\u09B0\u09B2\u09C7\u09B8 \u099A\u09BE\u09B0\u09CD\u099C\u09BF\u0982 \u09A1\u0995\u0964 \u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE \u09B8\u09B9 \u0998\u09B0\u09C7 \u09AC\u09B8\u09C7\u0987 \u09AA\u09C7\u09AF\u09BC\u09C7 \u09AF\u09BE\u09A8\u0964",
-    features: [
-      "Crystal Clear Bluetooth Calling & Contacts Sync",
-      "2.09-inch Infinite HD IPS Display with Always-On Support",
-      "Accurate Heart Rate, Blood Oxygen (SpO2) & Sleep Tracker",
-      "Magnetic Wireless Quick Charger Included",
-      "IP68 Water Resistant for Rain and Daily Handwashing",
-      "Includes 2 interchangeable premium ocean straps"
-    ],
-    specifications: {
-      "Screen Size": "2.09 Inch IPS HD",
-      "Resolution": "320 x 385 Pixels",
-      "Battery Life": "3 - 5 Days Normal Usage",
-      "Connectivity": "Bluetooth 5.0 + BLE",
-      "Compatibility": "Android 5.0+ / iOS 9.0+",
-      "Charging Type": "Wireless Magnetic Dock"
-    },
-    warranty: "6 Months Replacement Warranty",
-    colors: [
-      { name: "Bright Vermilion Strap + Titanium Case", hex: "#F54927" },
-      { name: "Midnight Black + Matte Black Case", hex: "#18181b" },
-      { name: "Silver White + Silver Case", hex: "#e2e8f0" }
-    ],
-    tags: ["smartwatch", "ultra", "calling watch", "bangladesh deal"],
-    bulkPricingTiers: [
-      { id: "tier-sw-3", minQuantity: 3, discountPercent: 5, label: "Combo Pack" },
-      { id: "tier-sw-5", minQuantity: 5, discountPercent: 10, label: "Reseller Deal" },
-      { id: "tier-sw-10", minQuantity: 10, discountPercent: 15, label: "Wholesale" }
-    ]
-  },
-  {
-    id: "prod-2",
-    name: "Lenovo LP40 Pro True Wireless Stereo Bluetooth Earbuds (TWS)",
-    banglaName: "\u09B2\u09C7\u09A8\u09CB\u09AD\u09CB \u098F\u09B2\u09AA\u09BF\u09EA\u09E6 \u09AA\u09CD\u09B0\u09CB \u099F\u09CD\u09B0\u09C1 \u0993\u09AF\u09BC\u09CD\u09AF\u09BE\u09B0\u09B2\u09C7\u09B8 \u09B8\u09CD\u099F\u09C7\u09B0\u09BF\u0993 \u09AC\u09CD\u09B2\u09C1\u099F\u09C1\u09A5 \u0987\u09AF\u09BC\u09BE\u09B0\u09AC\u09BE\u09A1\u09B8",
-    slug: "lenovo-lp40-pro-tws-earbuds",
-    category: "Earbuds & Audio",
-    subcategory: "TWS Earbuds",
-    price: 890,
-    originalPrice: 1450,
-    discountPercent: 39,
-    rating: 4.9,
-    reviewCount: 284,
-    images: [
-      "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1606220588913-b3aacb4d2f46?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 88,
-    soldCount: 650,
-    isFlashDeal: true,
-    flashDealEnd: "2026-10-15T23:59:59",
-    isFeatured: true,
-    isTrending: true,
-    badge: "BEST SELLER",
-    brand: "Lenovo",
-    sku: "BX-AUD-40",
-    shortDescription: "Upgraded Bluetooth 5.1 chip, low gaming latency, deep bass diaphragm, ergonomic comfortable semi-in-ear fit, and Type-C fast charging.",
-    description: "Lenovo LP40 Pro offers audiophile-grade sound quality in a compact, lightweight case. Equipped with smart touch controls, auto instant pairing upon opening the lid, and noise reduction for clear HD calls.",
-    banglaDescription: "\u09E7\u09E6\u09E6% \u0985\u09B0\u09BF\u099C\u09BF\u09A8\u09BE\u09B2 \u09B2\u09C7\u09A8\u09CB\u09AD\u09CB \u098F\u09B2\u09AA\u09BF\u09EA\u09E6 \u09AA\u09CD\u09B0\u09CB \u0987\u09AF\u09BC\u09BE\u09B0\u09AC\u09BE\u09A1\u09B8\u0964 \u0985\u09B8\u09BE\u09A7\u09BE\u09B0\u09A3 \u09AD\u09BE\u09B0\u09C0 \u09AC\u09BE\u09B8 \u0993 \u09B8\u09CD\u09AC\u099A\u09CD\u099B \u0995\u09CD\u09B0\u09BF\u09B8\u09CD\u099F\u09BE\u09B2 \u0985\u09A1\u09BF\u0993 \u0995\u09CB\u09AF\u09BC\u09BE\u09B2\u09BF\u099F\u09BF\u0964 \u0997\u09C7\u09AE\u09BF\u0982 \u098F\u09B0 \u099C\u09A8\u09CD\u09AF \u09B2\u09CB \u09B2\u09CD\u09AF\u09BE\u099F\u09C7\u09A8\u09CD\u09B8\u09BF \u098F\u09AC\u0982 \u098F\u0995\u099F\u09BE\u09A8\u09BE \u09EA-\u09EB \u0998\u09A8\u09CD\u099F\u09BE \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF \u09AC\u09CD\u09AF\u09BE\u0995\u0986\u09AA\u0964",
-    features: [
-      "Dual Master Earbuds (Independent Left/Right connectivity)",
-      "13mm Large Composite Dynamic Bass Driver",
-      "Environmental Noise Cancellation (ENC) for Calls",
-      "Total 24 Hours Playtime with 250mAh Charging Box",
-      "Comfortable semi-in-ear design that fits all ears without ear fatigue"
-    ],
-    specifications: {
-      "Bluetooth Version": "v5.1 High Stability",
-      "Driver Unit": "13mm Titanium Moving Coil",
-      "Playtime": "4-5 Hours per charge (20+ Hours with Case)",
-      "Charging Interface": "USB Type-C",
-      "Waterproof": "IPX5 Sweat & Splash Proof"
-    },
-    warranty: "7 Days Replacement Guarantee",
-    colors: [
-      { name: "Pure White", hex: "#f8fafc" },
-      { name: "Graphite Black", hex: "#1e293b" },
-      { name: "Pastel Pink", hex: "#f472b6" }
-    ],
-    tags: ["earbuds", "lenovo", "tws", "wireless audio", "low latency"]
-  },
-  {
-    id: "prod-3",
-    name: "Baseus 65W GaN5 Pro 3-Port Fast Wall Charger with 100W Cable",
-    banglaName: "\u09AC\u09C7\u09B8\u09BF\u09AF\u09BC\u09BE\u09B8 \u09EC\u09EB \u0993\u09AF\u09BC\u09BE\u099F \u09AB\u09BE\u09B8\u09CD\u099F \u0993\u09AF\u09BC\u09BE\u09B2 \u099A\u09BE\u09B0\u09CD\u099C\u09BE\u09B0 \u09E9 \u09AA\u09CB\u09B0\u09CD\u099F \u099F\u09BE\u0987\u09AA-\u09B8\u09BF \u0993 \u0987\u0989\u098F\u09B8\u09AC\u09BF",
-    slug: "baseus-65w-gan5-pro-fast-charger",
-    category: "Power & Charging",
-    subcategory: "Fast Chargers",
-    price: 2350,
-    originalPrice: 3200,
-    discountPercent: 27,
-    rating: 4.9,
-    reviewCount: 95,
-    images: [
-      "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 30,
-    soldCount: 180,
-    isFlashDeal: false,
-    isFeatured: true,
-    isTrending: false,
-    brand: "Baseus",
-    sku: "BX-PWR-65",
-    shortDescription: "Next-Gen GaN5 technology. Charges laptops, MacBooks, iPhones, and Android smartphones at maximum turbo speeds simultaneously.",
-    description: "Upgraded GaN5 technology makes this Baseus charger 53% smaller with enhanced heat dissipation. Featuring 2x USB-C PD 65W ports and 1x USB-A QC 60W port, you can charge your laptop, tablet, and smartphone from a single wall socket safely.",
-    banglaDescription: "\u09AC\u09C7\u09B8\u09BF\u09AF\u09BC\u09BE\u09B8 \u0985\u09B0\u09BF\u099C\u09BF\u09A8\u09BE\u09B2 \u09EC\u09EB \u0993\u09AF\u09BC\u09BE\u099F \u09AB\u09BE\u09B8\u09CD\u099F \u099A\u09BE\u09B0\u09CD\u099C\u09BE\u09B0\u0964 \u098F\u0995\u0987 \u09B8\u09BE\u09A5\u09C7 \u09B2\u09CD\u09AF\u09BE\u09AA\u099F\u09AA, \u0986\u0987\u09AB\u09CB\u09A8 \u0993 \u0985\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1\u09CD\u09B0\u09AF\u09BC\u09C7\u09A1 \u09AB\u09CB\u09A8 \u09B8\u09C1\u09AA\u09BE\u09B0 \u09AB\u09BE\u09B8\u09CD\u099F \u0997\u09A4\u09BF\u09A4\u09C7 \u099A\u09BE\u09B0\u09CD\u099C \u0995\u09B0\u09BE\u09B0 \u09B8\u09C7\u09B0\u09BE \u09B8\u09AE\u09BE\u09A7\u09BE\u09A8\u0964 \u09B8\u09BE\u09A5\u09C7 \u09AB\u09CD\u09B0\u09BF \u09AA\u09BE\u099A\u09CD\u099B\u09C7\u09A8 \u09E7\u09E6\u09E6 \u0993\u09AF\u09BC\u09BE\u099F \u099F\u09BE\u0987\u09AA-\u09B8\u09BF \u0995\u09CD\u09AF\u09BE\u09AC\u09B2\u0964",
-    features: [
-      "Triple Port Simultaneous Fast Charging (2x Type-C + 1x USB-A)",
-      "BPS II Intelligent Power Allocation prevents overheating",
-      "Full Compatibility: PD 3.0, QC 4.0+, Samsung Super Fast Charge, PPS",
-      "Free 100W Type-C to Type-C 1 Meter Braided Cable included in box",
-      "Over-voltage, over-current, and short circuit protection"
-    ],
-    specifications: {
-      "Total Output": "65W Max",
-      "Input": "AC 100-240V, 50/60Hz, 1.5A Max",
-      "Type-C1/C2 Output": "5V/3A, 9V/3A, 12V/3A, 15V/3A, 20V/3.25A (65W Max)",
-      "USB-A Output": "5V/3A, 9V/3A, 12V/3A, 20V/3A (60W Max)",
-      "Dimensions": "65 x 36 x 32 mm"
-    },
-    warranty: "1 Year Official Brand Warranty",
-    colors: [
-      { name: "Matte Black", hex: "#0f172a" },
-      { name: "Polar White", hex: "#f1f5f9" }
-    ],
-    tags: ["charger", "baseus", "gan", "fast charging", "macbook"]
-  },
-  {
-    id: "prod-4",
-    name: "Remax RPP-292 20000mAh 22.5W Fast Charging Power Bank with Digital Display",
-    banglaName: "\u09B0\u09BF\u09AE\u09C7\u0995\u09CD\u09B8 \u09E8\u09E6\u09E6\u09E6\u09E6 \u098F\u09AE\u098F\u098F\u0987\u099A \u09E8\u09E8.\u09EB \u0993\u09AF\u09BC\u09BE\u099F \u09AB\u09BE\u09B8\u09CD\u099F \u099A\u09BE\u09B0\u09CD\u099C\u09BF\u0982 \u09AA\u09BE\u0993\u09AF\u09BC\u09BE\u09B0 \u09AC\u09CD\u09AF\u09BE\u0982\u0995",
-    slug: "remax-rpp-292-20000mah-power-bank",
-    category: "Power & Charging",
-    subcategory: "Power Banks",
-    price: 1850,
-    originalPrice: 2600,
-    discountPercent: 29,
-    rating: 4.7,
-    reviewCount: 167,
-    images: [
-      "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 55,
-    soldCount: 420,
-    isFlashDeal: true,
-    flashDealEnd: "2026-10-15T23:59:59",
-    isFeatured: true,
-    isTrending: true,
-    badge: "POPULAR",
-    brand: "Remax",
-    sku: "BX-PB-292",
-    shortDescription: "Massive 20000mAh capacity with 22.5W Huawei SuperCharge and 20W PD two-way fast charging, precise smart LED battery percentage screen.",
-    description: "Never run out of power on the go. The Remax RPP-292 features airline-approved safety ratings, a scratch-resistant textured polycarbonate body, and charges typical smartphones 4 to 5 times on a single full charge.",
-    banglaDescription: "\u09B0\u09BF\u09AE\u09C7\u0995\u09CD\u09B8 \u09E8\u09E6\u09E6\u09E6\u09E6 \u098F\u09AE\u098F\u098F\u0987\u099A \u0985\u09B0\u09BF\u099C\u09BF\u09A8\u09BE\u09B2 \u09AA\u09BE\u0993\u09AF\u09BC\u09BE\u09B0 \u09AC\u09CD\u09AF\u09BE\u0982\u0995\u0964 \u098F\u09B2\u0987\u09A1\u09BF \u09A1\u09BF\u099C\u09BF\u099F\u09BE\u09B2 \u09A1\u09BF\u09B8\u09AA\u09CD\u09B2\u09C7\u09A4\u09C7 \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF\u09B0 \u09B6\u09A4\u0995\u09B0\u09BE \u09AA\u09B0\u09BF\u09AE\u09BE\u09A3 \u09A6\u09C7\u0996\u09BE \u09AF\u09BE\u09AF\u09BC\u0964 \u09E8\u09E8.\u09EB \u0993\u09AF\u09BC\u09BE\u099F \u09AB\u09BE\u09B8\u09CD\u099F \u099A\u09BE\u09B0\u09CD\u099C\u09BF\u0982 \u098F\u09B0 \u09B8\u09BE\u09B9\u09BE\u09AF\u09CD\u09AF\u09C7 \u09AE\u09BE\u09A4\u09CD\u09B0 \u09E9\u09E6 \u09AE\u09BF\u09A8\u09BF\u099F\u09C7 \u09EC\u09E6% \u099A\u09BE\u09B0\u09CD\u099C \u09B8\u09AE\u09CD\u09AA\u09A8\u09CD\u09A8 \u09B9\u09AF\u09BC\u0964",
-    features: [
-      "20000mAh High-Density Polymer Lithium Cell",
-      "22.5W Super Fast Charging Output",
-      "Two-Way Fast Charge Type-C port (Input & Output)",
-      "Multi-protection circuit board approved for flights",
-      "Simultaneous dual device charging"
-    ],
-    specifications: {
-      "Battery Capacity": "20000mAh / 74Wh",
-      "Output Ports": "1x USB-A (22.5W Max) + 1x Type-C (20W PD Max)",
-      "Input Ports": "1x Type-C (18W) + 1x Micro USB (18W)",
-      "Display": "LED Smart Digital Percentage Indicator",
-      "Weight": "408 grams"
-    },
-    warranty: "6 Months Brand Replacement Warranty",
-    colors: [
-      { name: "Dark Navy", hex: "#1e3a8a" },
-      { name: "Pearl White", hex: "#f8fafc" }
-    ],
-    tags: ["powerbank", "remax", "20000mah", "fast charge"]
-  },
-  {
-    id: "prod-5",
-    name: "Vintage T9 Professional Cordless Hair & Beard Trimmer with Dragon Carving",
-    banglaName: "\u09AD\u09BF\u09A8\u09CD\u099F\u09C7\u099C \u099F\u09BF\u09EF \u09AA\u09CD\u09B0\u09AB\u09C7\u09B6\u09A8\u09BE\u09B2 \u09B9\u09C7\u09AF\u09BC\u09BE\u09B0 \u0993 \u09AC\u09BF\u09AF\u09BC\u09BE\u09B0\u09CD\u09A1 \u099F\u09CD\u09B0\u09BF\u09AE\u09BE\u09B0 \u0997\u09CB\u09B2\u09CD\u09A1\u09C7\u09A8 \u09A1\u09CD\u09B0\u09BE\u0997\u09A8 \u09A1\u09BF\u099C\u09BE\u0987\u09A8",
-    slug: "vintage-t9-cordless-hair-trimmer",
-    category: "Health & Grooming",
-    subcategory: "Electric Trimmers",
-    price: 680,
-    originalPrice: 1200,
-    discountPercent: 43,
-    rating: 4.8,
-    reviewCount: 312,
-    images: [
-      "https://images.unsplash.com/photo-1621607512214-68297480165e?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 92,
-    soldCount: 890,
-    isFlashDeal: true,
-    flashDealEnd: "2026-10-15T23:59:59",
-    isFeatured: true,
-    isTrending: true,
-    badge: "TOP DEAL",
-    brand: "Vintage",
-    sku: "BX-TRM-T9",
-    shortDescription: "Full metal vintage carved body, ultra-sharp T-blade zero-gapped cutter head, rechargeable USB lithium battery with 4 guide combs.",
-    description: "Achieve barber-quality beard lining, hair fading, and trimming at home. The Vintage T9 features a silent high-torque rotary motor, titanium carbon steel T-blade that does not pinch skin, and 120 minutes of continuous runtime.",
-    banglaDescription: "\u09AC\u09B0\u09CD\u09A4\u09AE\u09BE\u09A8\u09C7 \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7\u09B0 \u09B8\u09AC\u099A\u09C7\u09AF\u09BC\u09C7 \u099C\u09A8\u09AA\u09CD\u09B0\u09BF\u09AF\u09BC \u09AD\u09BF\u09A8\u09CD\u099F\u09C7\u099C \u099F\u09BF\u09EF \u099F\u09CD\u09B0\u09BF\u09AE\u09BE\u09B0\u0964 \u09B8\u09AE\u09CD\u09AA\u09C2\u09B0\u09CD\u09A3 \u09AE\u09C7\u099F\u09BE\u09B2 \u0996\u09CB\u09A6\u09BE\u0987 \u0995\u09B0\u09BE \u09AC\u09A1\u09BF, \u09EA\u099F\u09BF \u09AD\u09BF\u09A8\u09CD\u09A8 \u09B8\u09BE\u0987\u099C\u09C7\u09B0 \u0995\u09BE\u099F\u09BF\u0982 \u0995\u09CD\u09B2\u09BF\u09AA \u098F\u09AC\u0982 \u09B0\u09BF\u099A\u09BE\u09B0\u09CD\u099C\u09C7\u09AC\u09B2 \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF\u0964 \u09A6\u09BE\u09A1\u09BC\u09BF \u0993 \u099A\u09C1\u09B2 \u09A8\u09BF\u0996\u09C1\u0981\u09A4\u09AD\u09BE\u09AC\u09C7 \u09B8\u09BE\u0987\u099C \u0995\u09B0\u09BE\u09B0 \u0986\u09A6\u09B0\u09CD\u09B6 \u0997\u09CD\u09AF\u09BE\u099C\u09C7\u099F\u0964",
-    features: [
-      "Zero-Gap Titanium Stainless Steel T-Blade",
-      "Heavy-duty Bronze Dragon Embossed Metal Body",
-      "High-Power 7000 RPM Motor with Quiet Sound Dampening",
-      "1200mAh USB Rechargeable Battery (2 Hours Runtime)",
-      "Comes with 4 Guide Combs (1.5mm, 2mm, 3mm, 4mm), cleaning brush & lube oil"
-    ],
-    specifications: {
-      "Blade Material": "Titanium Carbon Steel",
-      "Battery": "1200mAh 18650 Li-ion",
-      "Charging Time": "2 Hours via USB",
-      "Usage Time": "120 Minutes Non-stop",
-      "Voltage": "110-240V Worldwide"
-    },
-    warranty: "7 Days Checking Warranty",
-    colors: [
-      { name: "Antique Gold Dragon", hex: "#d97706" },
-      { name: "Metallic Silver Buddha", hex: "#94a3b8" }
-    ],
-    tags: ["trimmer", "grooming", "beard trimmer", "vintage t9"]
-  },
-  {
-    id: "prod-6",
-    name: "Premium New York Yankees 3D Embroidered Structured Baseball Cap",
-    banglaName: "\u09AA\u09CD\u09B0\u09BF\u09AE\u09BF\u09AF\u09BC\u09BE\u09AE \u09A8\u09BF\u0989 \u0987\u09AF\u09BC\u09B0\u09CD\u0995 \u0987\u09AF\u09BC\u09BE\u0999\u09CD\u0995\u09BF\u09B8 \u09E9\u09A1\u09BF \u098F\u09AE\u09AC\u09CD\u09B0\u09AF\u09BC\u09A1\u09BE\u09B0\u09BF \u09AC\u09C7\u09B8\u09AC\u09B2 \u0995\u09CD\u09AF\u09BE\u09AA",
-    slug: "ny-yankees-baseball-cap",
-    category: "Men's Caps & Fashion",
-    subcategory: "Baseball Caps",
-    price: 490,
-    originalPrice: 850,
-    discountPercent: 42,
-    rating: 4.7,
-    reviewCount: 88,
-    images: [
-      "https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 60,
-    soldCount: 240,
-    isFlashDeal: false,
-    isFeatured: true,
-    isTrending: false,
-    brand: "New Era Style",
-    sku: "BX-CAP-NY",
-    shortDescription: "100% breathable heavy cotton twill, high-density 3D stitched raised NY monogram, sweat-wicking inner headband, adjustable brass buckle strap.",
-    description: "Step out in timeless urban street style. This structured 6-panel cap maintains its crisp shape all day, features pre-curved visor for UV sun protection, and fits all head sizes seamlessly with the back closure buckle.",
-    banglaDescription: "\u09E7\u09E6\u09E6% \u09AA\u09BF\u0993\u09B0 \u0995\u099F\u09A8 \u09AB\u09C7\u09AC\u09CD\u09B0\u09BF\u0995\u09C7\u09B0 \u09A4\u09C8\u09B0\u09BF \u0995\u09CD\u09B2\u09BE\u09B8\u09BF\u0995 \u098F\u09A8\u0993\u09AF\u09BC\u09BE\u0987 \u09AC\u09C7\u09B8\u09AC\u09B2 \u0995\u09CD\u09AF\u09BE\u09AA\u0964 \u09AA\u09CD\u09B0\u09BF\u09AE\u09BF\u09AF\u09BC\u09BE\u09AE \u09E9\u09A1\u09BF \u09B8\u09CD\u099F\u09BF\u099A\u09BF\u0982 \u098F\u09AC\u0982 \u0985\u09CD\u09AF\u09BE\u09A1\u099C\u09BE\u09B8\u09CD\u099F\u09C7\u09AC\u09B2 \u09B8\u09BE\u0987\u099C \u09AF\u09BE \u09AF\u09C7\u0995\u09CB\u09A8\u09CB \u0995\u09BE\u09B0\u09CB \u09AE\u09BE\u09A5\u09BE\u09AF\u09BC \u09AA\u09BE\u09B0\u09AB\u09C7\u0995\u09CD\u099F\u09AD\u09BE\u09AC\u09C7 \u09AB\u09BF\u099F \u09B9\u09AF\u09BC\u0964 \u09B0\u09CB\u09A6 \u0993 \u0997\u09B0\u09AE\u09C7 \u09AA\u09CD\u09B0\u09A4\u09BF\u09A6\u09BF\u09A8\u09C7\u09B0 \u09AC\u09CD\u09AF\u09AC\u09B9\u09BE\u09B0\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u0985\u09A4\u09CD\u09AF\u09A8\u09CD\u09A4 \u0986\u09B0\u09BE\u09AE\u09A6\u09BE\u09AF\u09BC\u0995\u0964",
-    features: [
-      "100% Premium Pure Cotton Heavyweight Twill",
-      "Raised 3D Needlework Embroidery Front Logo",
-      "Embroidered ventilation eyelets for breathability in hot weather",
-      "Adjustable back cloth strap with antique brass buckle",
-      "Reinforced front crown maintains round shape permanently"
-    ],
-    specifications: {
-      "Material": "100% Washed Cotton Canvas",
-      "Circumference": "56 - 60 cm (Adjustable)",
-      "Visor Length": "7.5 cm Curved Brim",
-      "Panel Count": "6-Panel Crown with Stitching"
-    },
-    warranty: "100% Authentic Quality Guarantee",
-    colors: [
-      { name: "Deep Navy Blue", hex: "#1e3a8a" },
-      { name: "Charcoal Jet Black", hex: "#0f172a" },
-      { name: "Military Khaki", hex: "#78716c" }
-    ],
-    tags: ["cap", "fashion", "men fashion", "baseball cap", "banglaxpress caps"]
-  },
-  {
-    id: "prod-7",
-    name: "K8 Wireless Lavalier Dual Clip-on Microphone for Smartphone & PC",
-    banglaName: "\u0995\u09C7\u09EE \u0993\u09AF\u09BC\u09CD\u09AF\u09BE\u09B0\u09B2\u09C7\u09B8 \u09B2\u09CD\u09AF\u09BE\u09AD\u09BE\u09B2\u09BF\u09AF\u09BC\u09BE\u09B0 \u0995\u09B2\u09BE\u09B0 \u09AE\u09BE\u0987\u0995\u09CD\u09B0\u09CB\u09AB\u09CB\u09A8 \u099F\u09BE\u0987\u09AA-\u09B8\u09BF \u0993 \u0986\u0987\u09AB\u09CB\u09A8",
-    slug: "k8-wireless-lavalier-microphone",
-    category: "Mobile Accessories",
-    subcategory: "Lavalier Microphones",
-    price: 590,
-    originalPrice: 1150,
-    discountPercent: 48,
-    rating: 4.6,
-    reviewCount: 145,
-    images: [
-      "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 70,
-    soldCount: 530,
-    isFlashDeal: true,
-    flashDealEnd: "2026-10-15T23:59:59",
-    isFeatured: false,
-    isTrending: true,
-    badge: "CREATOR PICK",
-    brand: "K8 Studio",
-    sku: "BX-MIC-K8",
-    shortDescription: "Plug-and-play wireless collar mic for Facebook Live, YouTube videos, TikTok, vlogs, and online classes. No app or Bluetooth pairing needed.",
-    description: "Simply plug the receiver into your mobile port and clip the transmitter mic to your collar. Built-in DSP chip filters out ambient street wind and crowd noise, recording pristine 360-degree omnidirectional studio audio up to 20 meters away.",
-    banglaDescription: "\u0987\u0989\u099F\u09BF\u0989\u09AC \u0995\u09A8\u099F\u09C7\u09A8\u09CD\u099F \u0995\u09CD\u09B0\u09BF\u09AF\u09BC\u09C7\u099F\u09B0, \u099F\u09BF\u0995\u099F\u0995 \u0993 \u09AB\u09C7\u09B8\u09AC\u09C1\u0995 \u09B2\u09BE\u0987\u09AD\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u09AC\u09C7\u09B8\u09CD\u099F \u0993\u09AF\u09BC\u09CD\u09AF\u09BE\u09B0\u09B2\u09C7\u09B8 \u09AE\u09BE\u0987\u0995\u0964 \u0995\u09CB\u09A8\u09CB \u09AC\u09CD\u09B2\u09C1\u099F\u09C1\u09A5 \u09AC\u09BE \u0985\u09CD\u09AF\u09BE\u09AA \u09B2\u09BE\u0997\u09AC\u09C7 \u09A8\u09BE\u2014\u09B0\u09BF\u09B8\u09BF\u09AD\u09BE\u09B0 \u09AB\u09CB\u09A8\u09C7 \u09B2\u09BE\u0997\u09BE\u09B2\u09C7\u0987 \u09B8\u09BE\u09A5\u09C7 \u09B8\u09BE\u09A5\u09C7 \u0995\u09BE\u09A8\u09C7\u0995\u09CD\u099F \u09B9\u09AF\u09BC\u09C7 \u09AF\u09BE\u09AF\u09BC\u0964 \u0986\u09B6\u09C7\u09AA\u09BE\u09B6\u09C7\u09B0 \u09A8\u09AF\u09BC\u09C7\u099C \u09AC\u09CD\u09B2\u0995 \u0995\u09B0\u09C7 \u09B8\u09CD\u09AA\u09B7\u09CD\u099F \u09AD\u09AF\u09BC\u09C7\u09B8 \u09B0\u09C7\u0995\u09B0\u09CD\u09A1 \u0995\u09B0\u09C7\u0964",
-    features: [
-      "True Plug and Play (Auto connection in 1 second)",
-      "Intelligent DSP Active Noise Cancellation",
-      "20 Meters Barrier-Free Transmission distance",
-      "360\xB0 Omnidirectional Sound Pickup sponge",
-      "Includes Lightning converter adapter for iPhones"
-    ],
-    specifications: {
-      "Frequency Range": "2.4GHz Digital RF",
-      "Transmission Delay": "0.009s Ultra-low",
-      "Battery Capacity": "80mAh (Up to 10 Hours usage)",
-      "Port Compatibility": "Type-C + Lightning (iPhone)",
-      "Charging Time": "About 1.5 Hours"
-    },
-    warranty: "7 Days Replacement Warranty",
-    colors: [
-      { name: "Standard Black", hex: "#18181b" }
-    ],
-    tags: ["microphone", "vlog", "youtube", "content creator", "k8 wireless"]
-  },
-  {
-    id: "prod-8",
-    name: "Stainless Steel Double-Wall Electric Hot Water Kettle 2.0L",
-    banglaName: "\u09B8\u09CD\u099F\u09C7\u0987\u09A8\u09B2\u09C7\u09B8 \u09B8\u09CD\u099F\u09BF\u09B2 \u0987\u09B2\u09C7\u0995\u099F\u09CD\u09B0\u09BF\u0995 \u0995\u09C7\u099F\u09B2\u09BF \u09E8 \u09B2\u09BF\u099F\u09BE\u09B0 \u0985\u099F\u09CB \u0995\u09BE\u099F-\u0985\u09AB",
-    slug: "stainless-steel-electric-kettle-2l",
-    category: "Home & Kitchen",
-    subcategory: "Electric Kettles",
-    price: 750,
-    originalPrice: 1250,
-    discountPercent: 40,
-    rating: 4.8,
-    reviewCount: 215,
-    images: [
-      "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1517256064527-09c73fc73e38?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 40,
-    soldCount: 380,
-    isFlashDeal: false,
-    isFeatured: true,
-    isTrending: false,
-    brand: "Scarlett / DSP",
-    sku: "BX-KET-2L",
-    shortDescription: "1500W rapid boiling element boils 2 liters of tea water in under 3 minutes with automatic steam shut-off and boil-dry protection.",
-    description: "Food grade 304 stainless steel interior ensures safe, chemical-free drinking water. Features 360-degree swivel cordless base, one-touch pop-up lid, and ergonomic heat-insulated stay-cool handle.",
-    banglaDescription: "\u09A6\u09CD\u09B0\u09C1\u09A4 \u099A\u09BE, \u0995\u09AB\u09BF \u09AC\u09BE \u0997\u09B0\u09AE \u09AA\u09BE\u09A8\u09BF\u09B0 \u099C\u09A8\u09CD\u09AF \u09E8 \u09B2\u09BF\u099F\u09BE\u09B0\u09C7\u09B0 \u09B6\u0995\u09CD\u09A4\u09BF\u09B6\u09BE\u09B2\u09C0 \u0987\u09B2\u09C7\u0995\u099F\u09CD\u09B0\u09BF\u0995 \u0995\u09C7\u099F\u09B2\u09BF\u0964 \u09AA\u09BE\u09A8\u09BF \u09AB\u09C1\u099F\u09C7 \u0997\u09C7\u09B2\u09C7 \u09A8\u09BF\u099C\u09C7 \u09A8\u09BF\u099C\u09C7\u0987 \u09B8\u09C1\u0987\u099A \u0985\u09AB \u09B9\u09AF\u09BC\u09C7 \u09AF\u09BE\u09AF\u09BC\u0964 \u099F\u09C7\u0995\u09B8\u0987 \u09B8\u09CD\u099F\u09C7\u0987\u09A8\u09B2\u09C7\u09B8 \u09B8\u09CD\u099F\u09BF\u09B2 \u09AC\u09A1\u09BF \u09AF\u09BE \u09B8\u09B9\u099C\u09C7 \u09AE\u09B0\u09BF\u099A\u09BE \u09A7\u09B0\u09C7 \u09A8\u09BE\u0964",
-    features: [
-      "Food-Grade 304 Anti-Rust Stainless Steel Inner Tank",
-      "1500W High Speed Rapid Boiling Element",
-      "Automatic Shut-Off when water boils or kettle is empty",
-      "360\xB0 Rotational Base with concealed power cord storage",
-      "LED power indicator light on the bottom base"
-    ],
-    specifications: {
-      "Capacity": "2.0 Liters",
-      "Power Rating": "1500W / 220V 50Hz",
-      "Boiling Speed": "2 to 3 Minutes",
-      "Safety": "Auto-cutoff thermostat with thermal fuse",
-      "Body": "Brushed Stainless Steel"
-    },
-    warranty: "1 Month Replacement Warranty",
-    colors: [
-      { name: "Silver Steel & Black Handle", hex: "#64748b" }
-    ],
-    tags: ["electric kettle", "kitchen", "water boiler", "home appliance"]
-  },
-  {
-    id: "prod-9",
-    name: "Astronaut Galaxy Starry Night Light Laser Projector with Remote",
-    banglaName: "\u0985\u09CD\u09AF\u09BE\u09B8\u09CD\u099F\u09CD\u09B0\u09CB\u09A8\u099F \u0997\u09CD\u09AF\u09BE\u09B2\u09BE\u0995\u09CD\u09B8\u09BF \u09B8\u09CD\u099F\u09BE\u09B0\u09B0\u09BF \u09A8\u09BE\u0987\u099F \u09B2\u09BE\u0987\u099F \u09AA\u09CD\u09B0\u099C\u09C7\u0995\u09CD\u099F\u09B0 \u09B0\u09BF\u09AE\u09CB\u099F \u09B8\u09B9",
-    slug: "astronaut-galaxy-starry-projector",
-    category: "Home & Kitchen",
-    subcategory: "Smart Lamps",
-    price: 1190,
-    originalPrice: 1850,
-    discountPercent: 35,
-    rating: 4.9,
-    reviewCount: 198,
-    images: [
-      "https://images.unsplash.com/photo-1517404215738-15263e9f9178?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1543783207-ec64e4d95325?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 35,
-    soldCount: 460,
-    isFlashDeal: true,
-    flashDealEnd: "2026-10-15T23:59:59",
-    isFeatured: true,
-    isTrending: true,
-    badge: "VIRAL",
-    brand: "SpaceCraft",
-    sku: "BX-LGT-AST",
-    shortDescription: "360\xB0 magnetic rotating astronaut head projects breathtaking nebula clouds and twinkling laser stars across your bedroom ceiling.",
-    description: "Transform any room into a magical cosmic planetarium. Comes with 8 vivid nebula color modes, adjustable brightness, starry speed controls, and a smart sleep timer remote control.",
-    banglaDescription: "\u0998\u09B0\u09C7\u09B0 \u099B\u09BE\u09A6 \u0993 \u09A6\u09C7\u09AF\u09BC\u09BE\u09B2\u0995\u09C7 \u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09C1\u09A8 \u09B0\u09BE\u09A4\u09C7\u09B0 \u09AE\u09BE\u09AF\u09BC\u09BE\u09AC\u09C0 \u09AE\u09B9\u09BE\u0995\u09BE\u09B6! \u09E9\u09EC\u09E6 \u09A1\u09BF\u0997\u09CD\u09B0\u09BF \u0998\u09C1\u09B0\u09BE\u09A8\u09CB \u09AF\u09BE\u09AF\u09BC \u098F\u09AE\u09A8 \u0985\u09CD\u09AF\u09BE\u09B8\u09CD\u099F\u09CD\u09B0\u09CB\u09A8\u099F \u09AA\u09CD\u09B0\u099C\u09C7\u0995\u09CD\u099F\u09B0\u0964 \u09B0\u09BF\u09AE\u09CB\u099F\u09C7\u09B0 \u09B8\u09BE\u09B9\u09BE\u09AF\u09CD\u09AF\u09C7 \u0986\u09B2\u09CB\u09B0 \u09B0\u0999, \u0997\u09A4\u09BF \u098F\u09AC\u0982 \u099F\u09BE\u0987\u09AE\u09BE\u09B0 \u09B8\u09C7\u099F \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u0964 \u09AC\u09BE\u099A\u09CD\u099A\u09BE \u0993 \u09AC\u09A1\u09BC \u09B8\u09AC\u09BE\u09B0 \u0985\u09A4\u09CD\u09AF\u09A8\u09CD\u09A4 \u09AA\u099B\u09A8\u09CD\u09A6\u09C7\u09B0 \u0989\u09AA\u09B9\u09BE\u09B0\u0964",
-    features: [
-      "8 Stunning Nebula Modes with Real Green Twinkling Stars",
-      "360\xB0 Magnetic Rotatable Head to project anywhere",
-      "Included Wireless Remote Controller (Range up to 5 meters)",
-      "45 / 90 Minute Sleep Auto-Shutoff Timer",
-      "Lunar base stand with textured moon surface"
-    ],
-    specifications: {
-      "Light Source": "LED Nebula + 532nm Green Laser",
-      "Control Mode": "Remote Control + Astronaut Back Buttons",
-      "Power Supply": "USB 5V/1A (Plug to any phone adapter)",
-      "Coverage Area": "15 - 50 Square Meters"
-    },
-    warranty: "7 Days Replacement Guarantee",
-    colors: [
-      { name: "Cosmic White", hex: "#f8fafc" },
-      { name: "Lunar Black", hex: "#18181b" }
-    ],
-    tags: ["astronaut", "projector", "night light", "room decor", "galaxy"]
-  },
-  {
-    id: "prod-10",
-    name: "Meetion MT-K9300 RGB Backlit Gaming Keyboard and Optical Mouse Combo",
-    banglaName: "\u09AE\u09BF\u09B6\u09A8 \u0986\u09B0\u099C\u09BF\u09AC\u09BF \u09AC\u09CD\u09AF\u09BE\u0995\u09B2\u09BF\u099F \u0997\u09C7\u09AE\u09BF\u0982 \u0995\u09BF\u09AC\u09CB\u09B0\u09CD\u09A1 \u0993 \u0985\u09AA\u099F\u09BF\u0995\u09CD\u09AF\u09BE\u09B2 \u09AE\u09BE\u0989\u09B8 \u0995\u09AE\u09CD\u09AC\u09CB",
-    slug: "meetion-rgb-gaming-keyboard-mouse-combo",
-    category: "Computer & Gaming",
-    subcategory: "Keyboards & Mice",
-    price: 1550,
-    originalPrice: 2200,
-    discountPercent: 29,
-    rating: 4.7,
-    reviewCount: 76,
-    images: [
-      "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 28,
-    soldCount: 140,
-    isFlashDeal: false,
-    isFeatured: true,
-    isTrending: false,
-    brand: "Meetion",
-    sku: "BX-PC-9300",
-    shortDescription: "Rainbow backlit tactile keyboard with 19-key anti-ghosting, paired with high precision 3200 DPI ergonomic RGB gaming mouse.",
-    description: "Engineered for gamers, coders, and office enthusiasts. Features quiet tactile key switches, spill-resistant braided cable, multimedia hotkeys, and breathing RGB light effects.",
-    banglaDescription: "\u09AC\u09BE\u099C\u09C7\u099F\u09C7\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 \u09B8\u09C7\u09B0\u09BE \u0986\u09B0\u099C\u09BF\u09AC\u09BF \u09AC\u09CD\u09AF\u09BE\u0995\u09B2\u09BF\u099F \u0997\u09C7\u09AE\u09BF\u0982 \u0995\u09BF\u09AC\u09CB\u09B0\u09CD\u09A1 \u0993 \u09AE\u09BE\u0989\u09B8 \u09B8\u09C7\u099F\u0964 \u09B0\u09BE\u09A4\u09C7\u09B0 \u09AC\u09C7\u09B2\u09BE \u099A\u09AE\u09CE\u0995\u09BE\u09B0 \u0986\u09B2\u09CB \u099B\u09A1\u09BC\u09BE\u09AF\u09BC, \u0995\u09C0\u09B8\u09CD\u099F\u09CD\u09B0\u09CB\u0995 \u0985\u09A4\u09CD\u09AF\u09A8\u09CD\u09A4 \u09B8\u09CD\u09AE\u09C1\u09A5 \u0993 \u099F\u09C7\u0995\u09B8\u0987\u0964 \u09B2\u09CD\u09AF\u09BE\u09AA\u099F\u09AA \u098F\u09AC\u0982 \u09A1\u09C7\u0995\u09CD\u09B8\u099F\u09AA \u0989\u09AD\u09AF\u09BC\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09B8\u09B0\u09BE\u09B8\u09B0\u09BF \u09B8\u09BE\u09AA\u09CB\u09B0\u09CD\u099F \u0995\u09B0\u09C7\u0964",
-    features: [
-      "Dynamic 7-Color Rainbow LED Backlighting",
-      "19 Anti-Ghosting Conflict-Free Gaming Keys",
-      "4-Level DPI Switchable Mouse (800 - 1600 - 2400 - 3200 DPI)",
-      "Spill-Proof Drainage Holes & Heavy-duty Braided Cable",
-      "Plug and Play USB: Compatible with Windows, Mac, Linux"
-    ],
-    specifications: {
-      "Keyboard Keys": "104 Standard + 12 Multimedia FN Keys",
-      "Mouse Sensor": "High-Precision Optical Engine",
-      "Cable Length": "1.5 Meter Durable Braided Cord",
-      "Key Life": "Over 10 Million Keystrokes"
-    },
-    warranty: "1 Year Replacement Warranty",
-    colors: [
-      { name: "Matte Black RGB", hex: "#0f172a" }
-    ],
-    tags: ["keyboard", "mouse", "gaming", "rgb", "computer accessories"]
-  },
-  {
-    id: "prod-11",
-    name: "DSP 8-in-1 Multifunction Digital Touchscreen Air Fryer 5.5L",
-    banglaName: "\u09A1\u09BF\u098F\u09B8\u09AA\u09BF \u09EE-\u0987\u09A8-\u09E7 \u09AE\u09BE\u09B2\u09CD\u099F\u09BF\u09AB\u09BE\u0982\u09B6\u09A8 \u09A1\u09BF\u099C\u09BF\u099F\u09BE\u09B2 \u098F\u09AF\u09BC\u09BE\u09B0 \u09AB\u09CD\u09B0\u09BE\u09AF\u09BC\u09BE\u09B0 \u09EB.\u09EB \u09B2\u09BF\u099F\u09BE\u09B0",
-    slug: "dsp-8-in-1-digital-air-fryer-5l",
-    category: "Home & Kitchen",
-    subcategory: "Air Fryers",
-    price: 6490,
-    originalPrice: 8500,
-    discountPercent: 23,
-    rating: 4.9,
-    reviewCount: 54,
-    images: [
-      "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 16,
-    soldCount: 95,
-    isFlashDeal: false,
-    isFeatured: true,
-    isTrending: false,
-    badge: "HEALTHY LIFE",
-    brand: "DSP Germany",
-    sku: "BX-AF-55",
-    shortDescription: "Enjoy 85% less oil and guilt-free crispy fried chicken, fries, fish, and baked cakes with 360\xB0 rapid hot air vortex technology.",
-    description: "The DSP 5.5L Digital Air Fryer brings healthy gourmet cooking to Bangladeshi homes. Comes with an intuitive one-touch LED touchscreen with 8 pre-programmed food settings, non-stick dishwasher-safe basket, and automatic timer alert.",
-    banglaDescription: "\u09A4\u09C7\u09B2 \u099B\u09BE\u09A1\u09BC\u09BE \u09B8\u09CD\u09AC\u09BE\u09B8\u09CD\u09A5\u09CD\u09AF\u0995\u09B0 \u09AE\u09C1\u099A\u09AE\u09C1\u099A\u09C7 \u099A\u09BF\u0995\u09C7\u09A8 \u09AB\u09CD\u09B0\u09BE\u0987, \u09B8\u09AE\u09C1\u099A\u09BE, \u09B0\u09CB\u09B2 \u0993 \u09AB\u09CD\u09B0\u09C7\u099E\u09CD\u099A \u09AB\u09CD\u09B0\u09BE\u0987 \u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09C1\u09A8 \u0996\u09C1\u09AC \u09B8\u09B9\u099C\u09C7\u0964 \u09EE\u09EB% \u0995\u09AE \u09A4\u09C7\u09B2\u09C7 \u0996\u09BE\u09AC\u09BE\u09B0 \u09B0\u09BE\u09A8\u09CD\u09A8\u09BE \u09B9\u09AF\u09BC \u09AF\u09BE \u09AA\u09C1\u09B0\u09CB \u09AA\u09B0\u09BF\u09AC\u09BE\u09B0\u09C7\u09B0 \u09B8\u09CD\u09AC\u09BE\u09B8\u09CD\u09A5\u09CD\u09AF\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u09A8\u09BF\u09B0\u09BE\u09AA\u09A6\u0964 \u09EB.\u09EB \u09B2\u09BF\u099F\u09BE\u09B0 \u09A7\u09BE\u09B0\u09A3\u0995\u09CD\u09B7\u09AE\u09A4\u09BE \u09AC\u09A1\u09BC \u09AA\u09B0\u09BF\u09AC\u09BE\u09B0\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u0986\u09A6\u09B0\u09CD\u09B6\u0964",
-    features: [
-      "Large 5.5L Family Capacity Non-Stick Basket",
-      "8 Intelligent One-Touch Cooking Presets",
-      "360\xB0 High Speed Superheated Air Circulation",
-      "Adjustable Temperature 80\xB0C to 200\xB0C with 60-Minute Timer",
-      "Food-grade Teflon coating basket for quick effortless cleanup"
-    ],
-    specifications: {
-      "Capacity": "5.5 Liters",
-      "Power": "1400W High Efficiency Heating",
-      "Control Panel": "Smart Digital LED Touch Screen",
-      "Voltage": "220V-240V 50Hz"
-    },
-    warranty: "1 Year Motor Service Warranty",
-    colors: [
-      { name: "Piano Glossy Black with Gold Trim", hex: "#18181b" }
-    ],
-    tags: ["air fryer", "kitchen", "oil free", "healthy cooking"]
-  },
-  {
-    id: "prod-12",
-    name: "Portable USB Rechargeable Bladeless Hanging Neck Fan",
-    banglaName: "\u09AA\u09CB\u09B0\u09CD\u099F\u09C7\u09AC\u09B2 \u09B0\u09BF\u099A\u09BE\u09B0\u09CD\u099C\u09C7\u09AC\u09B2 \u09AC\u09CD\u09B2\u09C7\u09A1\u09B2\u09C7\u09B8 \u09A8\u09C7\u0995 \u09AB\u09CD\u09AF\u09BE\u09A8 \u0997\u09B0\u09AE\u09C7 \u0986\u09B0\u09BE\u09AE\u09A6\u09BE\u09AF\u09BC\u0995",
-    slug: "portable-rechargeable-neck-fan",
-    category: "Home & Kitchen",
-    subcategory: "Mini Fans",
-    price: 850,
-    originalPrice: 1350,
-    discountPercent: 37,
-    rating: 4.6,
-    reviewCount: 118,
-    images: [
-      "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?w=800&auto=format&fit=crop&q=80"
-    ],
-    inStock: true,
-    stockCount: 65,
-    soldCount: 390,
-    isFlashDeal: true,
-    flashDealEnd: "2026-10-15T23:59:59",
-    isFeatured: false,
-    isTrending: true,
-    badge: "SUMMER HIT",
-    brand: "CoolBreeze",
-    sku: "BX-FAN-NK",
-    shortDescription: "Hands-free 360\xB0 twin turbine cooling around your neck. Safe bladeless design won't tangle long hair, 3 adjustable wind speeds.",
-    description: "Beat the Bangladeshi summer heat while commuting, walking outside, cooking, or traveling on public transport. The flexible medical silicone collar rests gently around the neck with whisper-quiet brushless motors.",
-    banglaDescription: "\u09B0\u09BE\u09B8\u09CD\u09A4\u09BE\u09AF\u09BC \u099C\u09CD\u09AF\u09BE\u09AE\u09C7 \u09AC\u09BE \u09B0\u09BE\u09A8\u09CD\u09A8\u09BE\u09B0 \u09B8\u09AE\u09AF\u09BC \u0998\u09BE\u09AE\u09C7\u09B0 \u0995\u09B7\u09CD\u099F \u09A5\u09C7\u0995\u09C7 \u09AE\u09C1\u0995\u09CD\u09A4\u09BF \u09AA\u09BE\u09A8\u0964 \u0997\u09B2\u09BE\u09AF\u09BC \u099D\u09C1\u09B2\u09BF\u09AF\u09BC\u09C7 \u09B0\u09BE\u0996\u09BE \u09AF\u09BE\u09AF\u09BC \u098F\u0987 \u09AC\u09CD\u09B2\u09C7\u09A1\u09B2\u09C7\u09B8 \u09A8\u09C7\u0995 \u09AB\u09CD\u09AF\u09BE\u09A8\u0964 \u099A\u09C1\u09B2 \u0986\u099F\u0995\u09C7 \u09AF\u09BE\u0993\u09AF\u09BC\u09BE\u09B0 \u0995\u09CB\u09A8\u09CB \u09AD\u09AF\u09BC \u09A8\u09C7\u0987\u0964 \u098F\u0995\u09AC\u09BE\u09B0 \u099A\u09BE\u09B0\u09CD\u099C\u09C7 \u09EC \u0998\u09A8\u09CD\u099F\u09BE \u09AA\u09B0\u09CD\u09AF\u09A8\u09CD\u09A4 \u09A0\u09BE\u09A8\u09CD\u09A1\u09BE \u09AC\u09BE\u09A4\u09BE\u09B8 \u09AA\u09CD\u09B0\u09A6\u09BE\u09A8 \u0995\u09B0\u09C7\u0964",
-    features: [
-      "Twin Turbine Bladeless Design (100% hair-safe)",
-      "3 Air Velocity Speed Levels (Gentle, Natural, Strong Breeze)",
-      "Up to 6 Hours continuous battery runtime",
-      "Ergonomic skin-friendly food-grade silicone band",
-      "Universal USB Type-C charging port"
-    ],
-    specifications: {
-      "Battery Capacity": "2400mAh Dual Cells",
-      "Charging Time": "2.5 Hours",
-      "Working Time": "3 - 6 Hours depending on speed",
-      "Weight": "220 grams Lightweight"
-    },
-    warranty: "7 Days Replacement Guarantee",
-    colors: [
-      { name: "Arctic White", hex: "#f8fafc" },
-      { name: "Forest Green", hex: "#15803d" },
-      { name: "Sakura Pink", hex: "#f472b6" }
-    ],
-    tags: ["fan", "neck fan", "summer", "portable cooling"]
-  }
-];
-var VALID_COUPONS = [
-  {
-    code: "BANGLA10",
-    title: "10% off for Smart Gadgets and Accessories",
-    discountType: "percentage",
-    amount: 10,
-    minSpend: 1e3,
-    description: "10% instant discount on orders above \u09F31,000",
-    expiryDate: "2026-12-31",
-    status: "active",
-    usageCount: 89
-  },
-  {
-    code: "EXPRESS50",
-    title: "\u09F350 flat discount for first order",
-    discountType: "fixed",
-    amount: 50,
-    minSpend: 800,
-    description: "Flat \u09F350 discount on your order",
-    expiryDate: "2026-12-31",
-    status: "active",
-    usageCount: 142
-  },
-  {
-    code: "EID20",
-    title: "20% off Mega Festival Voucher",
-    discountType: "percentage",
-    amount: 20,
-    minSpend: 1500,
-    description: "20% special discount on orders above \u09F31,500",
-    expiryDate: "2026-06-30",
-    status: "active",
-    usageCount: 57
-  },
-  {
-    code: "FREESHIP",
-    title: "\u09F360 delivery subsidy on orders above \u09F32,000",
-    discountType: "fixed",
-    amount: 60,
-    minSpend: 2e3,
-    description: "\u09F360 off on delivery fee for orders above \u09F32,000",
-    expiryDate: "2026-06-30",
-    status: "active",
-    usageCount: 64
-  }
-];
-
-// src/utils/categoryTaxonomy.ts
-var OFFICIAL_CATEGORIES = [
-  { id: "cat-smartwatches", name: "Smart Watches", banglaName: "\u09B8\u09CD\u09AE\u09BE\u09B0\u09CD\u099F\u0993\u09AF\u09BC\u09BE\u099A \u0993 \u09AC\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1", slug: "smart-watches" },
-  { id: "cat-audio", name: "Earbuds & Audio", banglaName: "\u099F\u09BF\u09A1\u09AC\u09CD\u09B2\u09BF\u0989\u098F\u09B8 \u0993 \u09AC\u09CD\u09B2\u09C1\u099F\u09C1\u09A5 \u09B9\u09C7\u09A1\u09AB\u09CB\u09A8", slug: "earbuds-audio" },
-  { id: "cat-power", name: "Power & Charging", banglaName: "\u099A\u09BE\u09B0\u09CD\u099C\u09BE\u09B0 \u0993 \u09AA\u09BE\u0993\u09AF\u09BC\u09BE\u09B0 \u09AC\u09CD\u09AF\u09BE\u0982\u0995", slug: "power-charging" },
-  { id: "cat-gadgets", name: "Computer & Gaming", banglaName: "\u0995\u09AE\u09CD\u09AA\u09BF\u0989\u099F\u09BE\u09B0 \u0993 \u0997\u09C7\u09AE\u09BF\u0982 \u0997\u09CD\u09AF\u09BE\u099C\u09C7\u099F", slug: "computer-gaming" },
-  { id: "cat-home", name: "Home & Kitchen", banglaName: "\u09B9\u09CB\u09AE \u0993 \u0995\u09BF\u099A\u09C7\u09A8 \u098F\u09AA\u09CD\u09B2\u09BE\u09AF\u09BC\u09C7\u09A8\u09CD\u09B8", slug: "home-kitchen" },
-  { id: "cat-caps", name: "Men's Caps & Fashion", banglaName: "\u09AE\u09C7\u09A8\u09CD\u09B8 \u0995\u09CD\u09AF\u09BE\u09AA \u0993 \u09B2\u09BE\u0987\u09AB\u09B8\u09CD\u099F\u09BE\u0987\u09B2", slug: "mens-caps-fashion" },
-  { id: "cat-personal-care", name: "Health & Grooming", banglaName: "\u0997\u09CD\u09B0\u09C1\u09AE\u09BF\u0982 \u0993 \u09AA\u09BE\u09B0\u09CD\u09B8\u09CB\u09A8\u09BE\u09B2 \u0995\u09C7\u09AF\u09BC\u09BE\u09B0", slug: "health-grooming" },
-  { id: "cat-mobile-acc", name: "Mobile Accessories", banglaName: "\u09AE\u09CB\u09AC\u09BE\u0987\u09B2 \u0993 \u0995\u09CD\u09AF\u09BE\u09AE\u09C7\u09B0\u09BE \u098F\u0995\u09CD\u09B8\u09C7\u09B8\u09B0\u09BF\u099C", slug: "mobile-accessories" }
-];
-
-// server/seoMarketingService.ts
 var DEFAULT_PRIMARY_SITE_URL = "https://banglaxpress.store";
 var META_STANDARD_EVENTS = [
   "PageView",
@@ -1565,27 +773,76 @@ function clearProviderCache(prefix) {
     }
   }
 }
+function slugifyStoreSegment(input) {
+  return String(input || "").toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^\w\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "") || "page";
+}
 function slugifyText(input) {
-  return String(input || "").toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "") || "page";
+  return slugifyStoreSegment(input);
+}
+function normalizeCanonicalSiteUrl(rawUrl) {
+  const raw = String(rawUrl || "").trim();
+  if (!raw) return DEFAULT_PRIMARY_SITE_URL;
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const u = new URL(withProto);
+    u.protocol = "https:";
+    if (u.hostname.toLowerCase() === "www.banglaxpress.store") {
+      u.hostname = "banglaxpress.store";
+    }
+    return `https://${u.host.toLowerCase()}`;
+  } catch {
+    return DEFAULT_PRIMARY_SITE_URL;
+  }
+}
+function normalizeCanonicalHref(rawUrl, siteOrigin) {
+  const cleanSite = normalizeCanonicalSiteUrl(siteOrigin);
+  const raw = String(rawUrl || "").trim();
+  if (!raw) return `${cleanSite}/`;
+  if (raw.startsWith("/")) {
+    return `${cleanSite}${raw}`;
+  }
+  try {
+    const parsed = new URL(raw);
+    const siteHost = new URL(cleanSite).hostname.toLowerCase();
+    const parsedHost = parsed.hostname.toLowerCase();
+    if (parsedHost === siteHost || parsedHost === `www.${siteHost}` || parsedHost === "www.banglaxpress.store" || parsedHost === "banglaxpress.store") {
+      return `${cleanSite}${parsed.pathname || "/"}`;
+    }
+    return `${cleanSite}${parsed.pathname || "/"}`;
+  } catch {
+    return `${cleanSite}/${raw.replace(/^\/+/, "")}`;
+  }
 }
 function stripHtml(raw) {
   return String(raw || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 function buildDefaultRobotsTxt(siteUrl) {
-  const cleanSite = siteUrl.replace(/\/+$/, "");
+  const cleanSite = normalizeCanonicalSiteUrl(siteUrl);
   return [
     "User-agent: *",
     "Allow: /",
     "Disallow: /api/",
     "Disallow: /admin",
+    "Disallow: /login",
+    "Disallow: /register",
+    "Disallow: /signin",
+    "Disallow: /signup",
+    "Disallow: /account",
+    "Disallow: /orders",
     "Disallow: /checkout",
+    "Disallow: /cart",
+    "Disallow: /wishlist",
+    "Disallow: /compare",
+    "Disallow: /search",
+    "Disallow: /*?search=",
+    "Disallow: /*?q=",
     "",
     `Sitemap: ${cleanSite}/sitemap.xml`
   ].join("\n");
 }
 function createDefaultSeoMarketingState(primaryDomain) {
   const now = (/* @__PURE__ */ new Date()).toISOString();
-  const normalizedSite = primaryDomain ? primaryDomain.startsWith("http") ? primaryDomain.replace(/\/+$/, "") : `https://${primaryDomain.replace(/^https?:\/\//, "").replace(/\/+$/, "")}` : DEFAULT_PRIMARY_SITE_URL;
+  const normalizedSite = normalizeCanonicalSiteUrl(primaryDomain || DEFAULT_PRIMARY_SITE_URL);
   const defaultEnabledEvents = META_STANDARD_EVENTS.reduce((acc, ev) => {
     acc[ev] = true;
     return acc;
@@ -1751,6 +1008,8 @@ function createDefaultSeoMarketingState(primaryDomain) {
       sitemapIncludeCollections: true,
       sitemapIncludeStaticPages: true,
       sitemapChangeFreq: "daily",
+      sitemapUseIndex: false,
+      sitemapMaxUrlsPerFile: 5e4,
       enforceTrailingSlash: false,
       enforceLowercaseUrls: true,
       defaultCanonicalEnforced: true,
@@ -1913,48 +1172,149 @@ function appendSeoSyncLog(state, entry) {
     state.syncLogs = state.syncLogs.slice(0, 250);
   }
 }
-function buildUnifiedPagesList(state, products, collections) {
-  const site = (state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL).replace(
-    /\/+$/,
-    ""
+var PRIVATE_DISALLOWED_PREFIXES = [
+  "/admin",
+  "/login",
+  "/register",
+  "/signin",
+  "/signup",
+  "/account",
+  "/orders",
+  "/checkout",
+  "/cart",
+  "/wishlist",
+  "/compare",
+  "/search",
+  "/api"
+];
+function isPrivateOrNonIndexablePath(rawPath) {
+  const clean = String(rawPath || "").trim().toLowerCase();
+  if (!clean) return true;
+  if (clean.includes("?") || clean.includes("#")) return true;
+  const normalized = clean.startsWith("/") ? clean : `/${clean}`;
+  return PRIVATE_DISALLOWED_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  );
+}
+function isProductPublicAndIndexable(prod) {
+  if (!prod || !prod.id) return false;
+  if (prod.status === "draft" || prod.status === "archived") return false;
+  if (prod.dropshipApprovalStatus === "draft" || prod.dropshipApprovalStatus === "pending_approval") {
+    return false;
+  }
+  return true;
+}
+function isCollectionPublicAndIndexable(col) {
+  if (!col || !col.title) return false;
+  if (col.published === false || col.status === "archived") return false;
+  if (col.channels && col.channels.onlineStore === false) return false;
+  return true;
+}
+function normalizeValidTimestamp(raw) {
+  if (!raw || typeof raw !== "string") return void 0;
+  const trimmed = raw.trim();
+  if (!trimmed) return void 0;
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return void 0;
+  return new Date(ms).toISOString();
+}
+function buildUnifiedPagesList(state, products, collections, cmsPages = []) {
+  const site = normalizeCanonicalSiteUrl(
+    state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL
   );
   const savedMap = /* @__PURE__ */ new Map();
   for (const row of state.pagesMetadata) {
     savedMap.set(row.pageKey, row);
   }
+  const cmsById = /* @__PURE__ */ new Map();
+  const cmsBySlug = /* @__PURE__ */ new Map();
+  for (const cp of cmsPages) {
+    cmsById.set(cp.id, cp);
+    if (cp.slug) cmsBySlug.set(cp.slug.toLowerCase(), cp);
+  }
   const allPages = [];
-  const activeProducts = products.length > 0 ? products : PRODUCTS;
+  const activeProducts = (Array.isArray(products) ? products : []).filter(isProductPublicAndIndexable);
+  let hasAllProductsPage = false;
   for (const rec of state.pagesMetadata) {
     if (rec.pageType === "static" || rec.pageType === "blog" || rec.pageType === "landing") {
+      const cleanPath = rec.path.startsWith("/") ? rec.path : `/${rec.path}`;
+      if (isPrivateOrNonIndexablePath(cleanPath)) continue;
+      let effectiveRobotsIndex = rec.robotsIndex;
+      let effectiveUpdatedAt = normalizeValidTimestamp(rec.updatedAt);
+      if (rec.pageKey.startsWith("cms:") && cmsPages.length > 0) {
+        const cmsId = rec.pageKey.slice(4);
+        const linkedCms = cmsById.get(cmsId) || cmsBySlug.get(cleanPath.toLowerCase());
+        if (!linkedCms || linkedCms.status !== "published") {
+          effectiveRobotsIndex = "noindex";
+        } else {
+          effectiveRobotsIndex = linkedCms.seo?.robotsIndex === "noindex" ? "noindex" : "index";
+          effectiveUpdatedAt = normalizeValidTimestamp(linkedCms.updatedAt) || effectiveUpdatedAt;
+        }
+      }
+      if (cleanPath.toLowerCase() === "/all-products") {
+        hasAllProductsPage = true;
+      }
       allPages.push({
         ...rec,
-        canonicalUrl: rec.canonicalUrl || `${site}${rec.path.startsWith("/") ? rec.path : `/${rec.path}`}`
+        path: cleanPath,
+        robotsIndex: effectiveRobotsIndex,
+        canonicalUrl: normalizeCanonicalHref(rec.canonicalUrl || `${site}${cleanPath}`, site),
+        sitemapLastMod: effectiveUpdatedAt,
+        updatedAt: effectiveUpdatedAt || rec.updatedAt || ""
       });
     }
   }
-  const brandSet = /* @__PURE__ */ new Set();
+  if (!hasAllProductsPage) {
+    const savedAll = savedMap.get("static:all-products");
+    const latestProdTs = activeProducts.map((p) => normalizeValidTimestamp(p.updatedAt || p.createdAt)).filter((d) => Boolean(d)).sort().pop();
+    const allLastMod = normalizeValidTimestamp(savedAll?.updatedAt) || latestProdTs;
+    allPages.push({
+      pageKey: "static:all-products",
+      pageType: "static",
+      entityId: "all-products",
+      entityName: "All Products Catalog",
+      slug: "all-products",
+      path: "/all-products",
+      seoTitle: savedAll?.seoTitle || "All Products in Bangladesh | BanglaXpress",
+      metaDescription: savedAll?.metaDescription || `Browse ${activeProducts.length} authentic products on BanglaXpress with fast Cash on Delivery across Bangladesh.`,
+      focusKeyword: savedAll?.focusKeyword || "all products bangladesh",
+      secondaryKeywords: savedAll?.secondaryKeywords || ["banglaxpress products", "online shopping bd"],
+      canonicalUrl: normalizeCanonicalHref(savedAll?.canonicalUrl || `${site}/all-products`, site),
+      ogTitle: savedAll?.ogTitle || "All Products \u2014 BanglaXpress",
+      ogDescription: savedAll?.ogDescription || "Explore our complete catalog of gadgets, electronics, kitchen appliances, and lifestyle essentials.",
+      ogImage: savedAll?.ogImage || "",
+      robotsIndex: savedAll?.robotsIndex || "index",
+      robotsFollow: savedAll?.robotsFollow || "follow",
+      h1Heading: savedAll?.h1Heading || "All Products",
+      bodyContent: savedAll?.bodyContent || "Explore all active products across BanglaXpress collections with fast nationwide Cash on Delivery.",
+      sitemapLastMod: allLastMod,
+      updatedAt: allLastMod || "",
+      updatedBy: savedAll?.updatedBy || "Catalog Auto-Sync"
+    });
+  }
   for (const prod of activeProducts) {
-    if (prod.brand?.trim()) brandSet.add(prod.brand.trim());
     const key = `product:${prod.id}`;
     const saved = savedMap.get(key);
-    const catSlug = slugifyText(prod.category);
-    const prodSlug = prod.slug ? slugifyText(prod.slug) : slugifyText(prod.name);
+    const catSlug = slugifyStoreSegment(prod.category || "all");
+    const prodSlug = slugifyStoreSegment(prod.slug || prod.name || prod.id);
     const path6 = `/${catSlug}/${prodSlug}`;
+    const effectivePath = saved?.path ? saved.path.startsWith("/") ? saved.path : `/${saved.path}` : path6;
     const bodyText = stripHtml(prod.description || prod.shortDescription || prod.banglaDescription || "");
     const defaultTitle = prod.seo?.title?.trim() || `${prod.name.trim().slice(0, 44)} | BanglaXpress`;
     const defaultDesc = prod.seo?.description?.trim() || (bodyText ? `${bodyText.slice(0, 128)} Price \u09F3${prod.price} in Bangladesh.` : `Buy ${prod.name} at \u09F3${prod.price} from BanglaXpress. Fast Cash on Delivery across Bangladesh.`);
+    const realLastMod = normalizeValidTimestamp(saved?.updatedAt) || normalizeValidTimestamp(prod.updatedAt) || normalizeValidTimestamp(prod.createdAt);
     allPages.push({
       pageKey: key,
       pageType: "product",
       entityId: prod.id,
       entityName: prod.name,
       slug: saved?.slug || prodSlug,
-      path: saved?.path || path6,
+      path: effectivePath,
       seoTitle: saved?.seoTitle ?? defaultTitle,
       metaDescription: saved?.metaDescription ?? defaultDesc.slice(0, 160),
       focusKeyword: saved?.focusKeyword ?? `${prod.name.split(" ").slice(0, 3).join(" ").toLowerCase()} price in bd`,
       secondaryKeywords: saved?.secondaryKeywords ?? Array.from(new Set([prod.category, prod.brand, ...prod.tags || []].filter(Boolean))).slice(0, 6),
-      canonicalUrl: saved?.canonicalUrl || `${site}${saved?.path || path6}`,
+      canonicalUrl: normalizeCanonicalHref(saved?.canonicalUrl || `${site}${effectivePath}`, site),
       ogTitle: saved?.ogTitle || prod.seo?.ogTitle || defaultTitle,
       ogDescription: saved?.ogDescription || prod.seo?.ogDescription || defaultDesc.slice(0, 160),
       ogImage: saved?.ogImage || prod.seo?.ogImage || prod.images?.[0] || "",
@@ -1966,58 +1326,33 @@ function buildUnifiedPagesList(state, products, collections) {
         url,
         alt: idx === 0 ? `${prod.name} \u2014 BanglaXpress` : ""
       })),
-      updatedAt: saved?.updatedAt || (/* @__PURE__ */ new Date()).toISOString(),
+      sitemapLastMod: realLastMod,
+      updatedAt: realLastMod || "",
       updatedBy: saved?.updatedBy || "Catalog Auto-Sync"
     });
   }
-  for (const cat of OFFICIAL_CATEGORIES) {
-    const slug = slugifyText(cat.name);
-    const key = `category:${slug}`;
-    const saved = savedMap.get(key);
-    const path6 = `/${slug}`;
-    const catCount = activeProducts.filter(
-      (p) => p.category.toLowerCase() === cat.name.toLowerCase()
-    ).length;
-    allPages.push({
-      pageKey: key,
-      pageType: "category",
-      entityId: slug,
-      entityName: cat.name,
-      slug: saved?.slug || slug,
-      path: saved?.path || path6,
-      seoTitle: saved?.seoTitle ?? `${cat.name} Price in Bangladesh | BanglaXpress`,
-      metaDescription: saved?.metaDescription ?? `Explore ${catCount > 0 ? catCount : "authentic"} ${cat.name} products at BanglaXpress with best BDT prices, warranty support, and fast Cash on Delivery across Bangladesh.`,
-      focusKeyword: saved?.focusKeyword ?? `${cat.name.toLowerCase()} price in bangladesh`,
-      secondaryKeywords: saved?.secondaryKeywords ?? [cat.name.toLowerCase(), `${cat.name.toLowerCase()} dhaka`],
-      canonicalUrl: saved?.canonicalUrl || `${site}${saved?.path || path6}`,
-      ogTitle: saved?.ogTitle || `${cat.name} \u2014 BanglaXpress Bangladesh`,
-      ogDescription: saved?.ogDescription || `Shop ${cat.name} online at BanglaXpress with fast delivery across Bangladesh.`,
-      ogImage: saved?.ogImage || "",
-      robotsIndex: saved?.robotsIndex || "index",
-      robotsFollow: saved?.robotsFollow || "follow",
-      h1Heading: saved?.h1Heading || `${cat.name} Collection`,
-      bodyContent: saved?.bodyContent ?? `Browse our curated ${cat.name} catalog available for Cash on Delivery, bKash, and Nagad across Dhaka and nationwide.`,
-      updatedAt: saved?.updatedAt || (/* @__PURE__ */ new Date()).toISOString(),
-      updatedBy: saved?.updatedBy || "Catalog Auto-Sync"
-    });
-  }
-  for (const col of collections) {
-    const slug = slugifyText(col.slug || col.title);
+  const publicCollections = (Array.isArray(collections) ? collections : []).filter(
+    isCollectionPublicAndIndexable
+  );
+  for (const col of publicCollections) {
+    const storeSlug = slugifyStoreSegment(col.title);
     const key = `collection:${col.id}`;
     const saved = savedMap.get(key);
-    const path6 = `/collections/${slug}`;
+    const defaultPath = `/${storeSlug}`;
+    const effectivePath = saved?.path ? saved.path.startsWith("/") ? saved.path : `/${saved.path}` : defaultPath;
+    const realLastMod = normalizeValidTimestamp(saved?.updatedAt) || normalizeValidTimestamp(col.updatedAt) || normalizeValidTimestamp(col.createdAt);
     allPages.push({
       pageKey: key,
       pageType: "collection",
       entityId: col.id,
       entityName: col.title,
-      slug: saved?.slug || slug,
-      path: saved?.path || path6,
-      seoTitle: saved?.seoTitle ?? `${col.title} | Curated Collection \u2014 BanglaXpress`,
-      metaDescription: saved?.metaDescription ?? (col.description || `Shop the ${col.title} collection online at BanglaXpress with fast Cash on Delivery.`),
+      slug: saved?.slug || storeSlug,
+      path: effectivePath,
+      seoTitle: saved?.seoTitle ?? `${col.title} Price in Bangladesh | BanglaXpress`,
+      metaDescription: saved?.metaDescription ?? (col.description || `Shop ${col.title} online at BanglaXpress with transparent BDT pricing and fast Cash on Delivery across Bangladesh.`),
       focusKeyword: saved?.focusKeyword ?? `${col.title.toLowerCase()} bangladesh`,
       secondaryKeywords: saved?.secondaryKeywords ?? [col.title.toLowerCase(), "banglaxpress collection"],
-      canonicalUrl: saved?.canonicalUrl || `${site}${saved?.path || path6}`,
+      canonicalUrl: normalizeCanonicalHref(saved?.canonicalUrl || `${site}${effectivePath}`, site),
       ogTitle: saved?.ogTitle || `${col.title} \u2014 BanglaXpress`,
       ogDescription: saved?.ogDescription || col.description || "",
       ogImage: saved?.ogImage || col.image || "",
@@ -2025,36 +1360,9 @@ function buildUnifiedPagesList(state, products, collections) {
       robotsFollow: saved?.robotsFollow || "follow",
       h1Heading: saved?.h1Heading || col.title,
       bodyContent: saved?.bodyContent ?? col.description ?? "",
-      updatedAt: saved?.updatedAt || (/* @__PURE__ */ new Date()).toISOString(),
+      sitemapLastMod: realLastMod,
+      updatedAt: realLastMod || "",
       updatedBy: saved?.updatedBy || "Collection Auto-Sync"
-    });
-  }
-  for (const brand of Array.from(brandSet).slice(0, 20)) {
-    const slug = slugifyText(brand);
-    const key = `brand:${slug}`;
-    const saved = savedMap.get(key);
-    const path6 = `/brands/${slug}`;
-    allPages.push({
-      pageKey: key,
-      pageType: "brand",
-      entityId: slug,
-      entityName: brand,
-      slug: saved?.slug || slug,
-      path: saved?.path || path6,
-      seoTitle: saved?.seoTitle ?? `${brand} Products in Bangladesh | Official Store \u2014 BanglaXpress`,
-      metaDescription: saved?.metaDescription ?? `Shop authentic ${brand} products online in Bangladesh at BanglaXpress with transparent BDT prices and fast Cash on Delivery.`,
-      focusKeyword: saved?.focusKeyword ?? `${brand.toLowerCase()} bangladesh`,
-      secondaryKeywords: saved?.secondaryKeywords ?? [`${brand.toLowerCase()} price in bd`, brand.toLowerCase()],
-      canonicalUrl: saved?.canonicalUrl || `${site}${saved?.path || path6}`,
-      ogTitle: saved?.ogTitle || `${brand} \u2014 BanglaXpress`,
-      ogDescription: saved?.ogDescription || `Authentic ${brand} products available in Bangladesh.`,
-      ogImage: saved?.ogImage || "",
-      robotsIndex: saved?.robotsIndex || "index",
-      robotsFollow: saved?.robotsFollow || "follow",
-      h1Heading: saved?.h1Heading || `${brand} Products`,
-      bodyContent: saved?.bodyContent ?? `Explore genuine ${brand} items shipped nationwide by BanglaXpress.`,
-      updatedAt: saved?.updatedAt || (/* @__PURE__ */ new Date()).toISOString(),
-      updatedBy: saved?.updatedBy || "Brand Auto-Sync"
     });
   }
   return allPages;
@@ -2397,40 +1705,329 @@ function runRealAeoAudit(pages, aeoEntity, aeoPages) {
     lastAuditedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
-function generateDynamicSitemapXml(state, pages) {
-  const site = (state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL).replace(
-    /\/+$/,
-    ""
-  );
-  const cfg = state.technicalSeo;
-  const freq = cfg.sitemapChangeFreq || "daily";
-  const included = pages.filter((p) => {
-    if (p.robotsIndex === "noindex") return false;
-    if (p.pageType === "product" && !cfg.sitemapIncludeProducts) return false;
-    if (p.pageType === "category" && !cfg.sitemapIncludeCategories) return false;
-    if (p.pageType === "collection" && !cfg.sitemapIncludeCollections) return false;
-    if ((p.pageType === "static" || p.pageType === "blog" || p.pageType === "landing") && !cfg.sitemapIncludeStaticPages) {
-      return false;
+var sitemapBundleCache = null;
+function invalidateSitemapCache() {
+  sitemapBundleCache = null;
+}
+function escapeXml(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+function resolveSitemapImageUrl(rawUrl, site) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("data:") || trimmed.startsWith("blob:") || trimmed.startsWith("javascript:") || trimmed === "/favicon.svg") {
+    return null;
+  }
+  if (trimmed.startsWith("/")) {
+    return `${site}${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (parsed.hostname.toLowerCase() === "www.banglaxpress.store") {
+      parsed.hostname = "banglaxpress.store";
+      parsed.protocol = "https:";
     }
-    return true;
-  });
-  const escapeXml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-  const urlsXml = included.map((p) => {
-    const loc = p.canonicalUrl?.startsWith("http") ? p.canonicalUrl : `${site}${p.path.startsWith("/") ? p.path : `/${p.path}`}`;
-    const lastmod = (p.updatedAt || (/* @__PURE__ */ new Date()).toISOString()).slice(0, 10);
-    const priority = p.path === "/" ? "1.0" : p.pageType === "category" || p.pageType === "collection" ? "0.8" : p.pageType === "product" ? "0.9" : "0.7";
-    return `  <url>
-    <loc>${escapeXml(loc)}</loc>
-    <lastmod>${lastmod}</lastmod>
-    <changefreq>${freq}</changefreq>
-    <priority>${priority}</priority>
-  </url>`;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+function renderUrlsetXml(entries) {
+  const hasImages = entries.some((e) => e.images.length > 0);
+  const rootAttrs = hasImages ? 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+  const urlsXml = entries.map((e) => {
+    const lines = [`  <url>`, `    <loc>${escapeXml(e.loc)}</loc>`];
+    if (e.lastmod) {
+      lines.push(`    <lastmod>${escapeXml(e.lastmod)}</lastmod>`);
+    }
+    lines.push(`    <changefreq>${e.changefreq}</changefreq>`);
+    lines.push(`    <priority>${e.priority}</priority>`);
+    for (const img of e.images) {
+      lines.push(`    <image:image>`);
+      lines.push(`      <image:loc>${escapeXml(img.loc)}</image:loc>`);
+      if (img.title) {
+        lines.push(`      <image:title>${escapeXml(img.title)}</image:title>`);
+      }
+      lines.push(`    </image:image>`);
+    }
+    lines.push(`  </url>`);
+    return lines.join("\n");
   }).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset ${rootAttrs}>
 ${urlsXml}
 </urlset>
 `;
+}
+function renderSitemapIndexXml(items) {
+  const body = items.map((item) => {
+    const lines = [`  <sitemap>`, `    <loc>${escapeXml(item.loc)}</loc>`];
+    if (item.lastmod) {
+      lines.push(`    <lastmod>${escapeXml(item.lastmod)}</lastmod>`);
+    }
+    lines.push(`  </sitemap>`);
+    return lines.join("\n");
+  }).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${body}
+</sitemapindex>
+`;
+}
+function buildSitemapBundle(state, products, collections, cmsPages = [], bypassCache = false) {
+  const site = normalizeCanonicalSiteUrl(
+    state.technicalSeo.primarySiteUrl || state.primarySiteUrl || DEFAULT_PRIMARY_SITE_URL
+  );
+  const cfg = state.technicalSeo;
+  const maxUrlsPerFile = Math.max(
+    100,
+    Math.min(5e4, Number(cfg.sitemapMaxUrlsPerFile) || 5e4)
+  );
+  const redirects = Array.isArray(cfg.redirects) ? cfg.redirects : [];
+  const fingerprint = JSON.stringify({
+    site,
+    flags: [
+      cfg.sitemapEnabled,
+      cfg.sitemapIncludeProducts,
+      cfg.sitemapIncludeCategories,
+      cfg.sitemapIncludeCollections,
+      cfg.sitemapIncludeStaticPages,
+      cfg.sitemapChangeFreq,
+      cfg.sitemapUseIndex,
+      maxUrlsPerFile
+    ],
+    redirects: redirects.filter((r) => r.enabled).map((r) => [r.fromPath, r.toPath]),
+    products: (products || []).map((p) => [
+      p.id,
+      p.slug,
+      p.category,
+      p.status,
+      p.dropshipApprovalStatus,
+      p.updatedAt,
+      p.images?.[0]
+    ]),
+    collections: (collections || []).map((c) => [
+      c.id,
+      c.title,
+      c.slug,
+      c.published,
+      c.status,
+      c.channels?.onlineStore,
+      c.updatedAt
+    ]),
+    cmsPages: (cmsPages || []).map((cp) => [
+      cp.id,
+      cp.slug,
+      cp.status,
+      cp.updatedAt,
+      cp.seo?.robotsIndex
+    ]),
+    pagesMeta: (state.pagesMetadata || []).map((m) => [
+      m.pageKey,
+      m.path,
+      m.canonicalUrl,
+      m.robotsIndex,
+      m.updatedAt
+    ])
+  });
+  if (!bypassCache && sitemapBundleCache && sitemapBundleCache.fingerprint === fingerprint) {
+    return sitemapBundleCache.bundle;
+  }
+  const allPages = buildUnifiedPagesList(state, products, collections, cmsPages);
+  const productById = /* @__PURE__ */ new Map();
+  for (const p of products || []) {
+    if (p?.id) productById.set(p.id, p);
+  }
+  const activeRedirectFromPaths = new Set(
+    redirects.filter((r) => r.enabled && r.fromPath).map((r) => r.fromPath.trim().toLowerCase())
+  );
+  const excludedCounts = {
+    draftOrUnapprovedProducts: (products || []).filter((p) => !isProductPublicAndIndexable(p)).length,
+    unpublishedCollections: (collections || []).filter((c) => !isCollectionPublicAndIndexable(c)).length,
+    nonPublicCmsPages: (cmsPages || []).filter((cp) => cp.status !== "published").length,
+    noindexPages: 0,
+    redirectedPaths: 0,
+    duplicatesRemoved: 0
+  };
+  const seenLocs = /* @__PURE__ */ new Set();
+  const entries = [];
+  const warnings = [];
+  for (const p of allPages) {
+    if (p.robotsIndex === "noindex") {
+      excludedCounts.noindexPages++;
+      continue;
+    }
+    if (p.pageType === "product" && !cfg.sitemapIncludeProducts) continue;
+    if (p.pageType === "collection" && !cfg.sitemapIncludeCollections && !cfg.sitemapIncludeCategories) {
+      continue;
+    }
+    if ((p.pageType === "static" || p.pageType === "blog" || p.pageType === "landing") && !cfg.sitemapIncludeStaticPages) {
+      continue;
+    }
+    const cleanPath = p.path.startsWith("/") ? p.path : `/${p.path}`;
+    if (isPrivateOrNonIndexablePath(cleanPath)) continue;
+    if (activeRedirectFromPaths.has(cleanPath.toLowerCase())) {
+      excludedCounts.redirectedPaths++;
+      continue;
+    }
+    const rawLoc = `${site}${cleanPath === "/" ? "/" : cleanPath.replace(/\/+$/, "")}`;
+    const normLoc = rawLoc.replace(/([^:]\/)\/+/g, "$1");
+    if (normLoc.includes("?") || normLoc.includes("#")) continue;
+    const dedupKey = normLoc.toLowerCase();
+    if (seenLocs.has(dedupKey)) {
+      excludedCounts.duplicatesRemoved++;
+      continue;
+    }
+    seenLocs.add(dedupKey);
+    let images = [];
+    if (p.pageType === "product") {
+      const prod = productById.get(p.entityId);
+      const rawImgs = Array.from(
+        new Set([...prod?.images || [], p.ogImage || ""].filter(Boolean))
+      );
+      images = rawImgs.map((imgUrl) => resolveSitemapImageUrl(imgUrl, site)).filter((u) => Boolean(u)).slice(0, 5).map((loc) => ({ loc, title: p.entityName }));
+    }
+    const priority = cleanPath === "/" ? "1.0" : cleanPath === "/all-products" ? "0.9" : p.pageType === "product" ? "0.9" : p.pageType === "collection" ? "0.8" : p.pageType === "blog" || p.pageType === "landing" ? "0.7" : "0.6";
+    const changefreq = cleanPath === "/" || p.pageType === "product" || p.pageType === "collection" ? cfg.sitemapChangeFreq || "daily" : p.pageType === "blog" ? "weekly" : "weekly";
+    entries.push({
+      loc: normLoc,
+      path: cleanPath,
+      pageType: p.pageType,
+      lastmod: p.sitemapLastMod,
+      changefreq,
+      priority,
+      images
+    });
+  }
+  const productEntries = entries.filter((e) => e.pageType === "product");
+  const collectionEntries = entries.filter((e) => e.pageType === "collection");
+  const blogEntries = entries.filter((e) => e.pageType === "blog");
+  const pageEntries = entries.filter(
+    (e) => e.pageType === "static" || e.pageType === "landing"
+  );
+  const productsSitemaps = [];
+  if (productEntries.length === 0) {
+    productsSitemaps.push(renderUrlsetXml([]));
+  } else {
+    for (let i = 0; i < productEntries.length; i += maxUrlsPerFile) {
+      productsSitemaps.push(renderUrlsetXml(productEntries.slice(i, i + maxUrlsPerFile)));
+    }
+  }
+  const pagesXml = renderUrlsetXml(pageEntries);
+  const collectionsXml = renderUrlsetXml(collectionEntries);
+  const blogsXml = renderUrlsetXml(blogEntries);
+  const subSitemaps = [];
+  const maxLastMod = (list) => list.map((e) => e.lastmod).filter((d) => Boolean(d)).sort().pop();
+  if (pageEntries.length > 0) {
+    subSitemaps.push({
+      path: "/sitemap-pages.xml",
+      url: `${site}/sitemap-pages.xml`,
+      count: pageEntries.length,
+      type: "pages"
+    });
+  }
+  if (collectionEntries.length > 0) {
+    subSitemaps.push({
+      path: "/sitemap-collections.xml",
+      url: `${site}/sitemap-collections.xml`,
+      count: collectionEntries.length,
+      type: "collections"
+    });
+  }
+  if (productsSitemaps.length === 1) {
+    if (productEntries.length > 0) {
+      subSitemaps.push({
+        path: "/sitemap-products.xml",
+        url: `${site}/sitemap-products.xml`,
+        count: productEntries.length,
+        type: "products"
+      });
+    }
+  } else {
+    productsSitemaps.forEach((_, idx) => {
+      const sliceCount = productEntries.slice(idx * maxUrlsPerFile, (idx + 1) * maxUrlsPerFile).length;
+      subSitemaps.push({
+        path: `/sitemap-products-${idx + 1}.xml`,
+        url: `${site}/sitemap-products-${idx + 1}.xml`,
+        count: sliceCount,
+        type: "products"
+      });
+    });
+  }
+  if (blogEntries.length > 0) {
+    subSitemaps.push({
+      path: "/sitemap-blogs.xml",
+      url: `${site}/sitemap-blogs.xml`,
+      count: blogEntries.length,
+      type: "blogs"
+    });
+  }
+  const isSitemapIndex = Boolean(cfg.sitemapUseIndex) || entries.length > maxUrlsPerFile;
+  let mainXml;
+  if (isSitemapIndex) {
+    const indexItems = [];
+    if (pageEntries.length > 0) {
+      indexItems.push({ loc: `${site}/sitemap-pages.xml`, lastmod: maxLastMod(pageEntries) });
+    }
+    if (collectionEntries.length > 0) {
+      indexItems.push({
+        loc: `${site}/sitemap-collections.xml`,
+        lastmod: maxLastMod(collectionEntries)
+      });
+    }
+    if (productsSitemaps.length === 1 && productEntries.length > 0) {
+      indexItems.push({ loc: `${site}/sitemap-products.xml`, lastmod: maxLastMod(productEntries) });
+    } else if (productsSitemaps.length > 1) {
+      productsSitemaps.forEach((_, idx) => {
+        const chunk = productEntries.slice(idx * maxUrlsPerFile, (idx + 1) * maxUrlsPerFile);
+        indexItems.push({
+          loc: `${site}/sitemap-products-${idx + 1}.xml`,
+          lastmod: maxLastMod(chunk)
+        });
+      });
+    }
+    if (blogEntries.length > 0) {
+      indexItems.push({ loc: `${site}/sitemap-blogs.xml`, lastmod: maxLastMod(blogEntries) });
+    }
+    mainXml = renderSitemapIndexXml(indexItems);
+  } else {
+    mainXml = renderUrlsetXml(entries);
+  }
+  if (site.includes("www.")) {
+    warnings.push("Primary URL includes www.; canonicalize to https://banglaxpress.store.");
+  }
+  if (productEntries.length === 0 && cfg.sitemapIncludeProducts) {
+    warnings.push("No published public products matched for sitemap inclusion.");
+  }
+  const status = {
+    lastGeneratedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    totalUrls: entries.length,
+    isSitemapIndex,
+    maxUrlsPerFile,
+    counts: {
+      homepage: entries.some((e) => e.path === "/") ? 1 : 0,
+      allProducts: entries.some((e) => e.path === "/all-products") ? 1 : 0,
+      products: productEntries.length,
+      collections: collectionEntries.length,
+      pages: pageEntries.filter((e) => e.path !== "/" && e.path !== "/all-products").length,
+      blogs: blogEntries.length
+    },
+    excludedCounts,
+    subSitemaps,
+    warnings,
+    lastError: null
+  };
+  const bundle = {
+    mainXml,
+    pagesXml,
+    collectionsXml,
+    blogsXml,
+    productsSitemaps,
+    status
+  };
+  sitemapBundleCache = { fingerprint, bundle };
+  return bundle;
 }
 function validateRedirectRules(redirects) {
   const map = /* @__PURE__ */ new Map();
@@ -2482,8 +2079,13 @@ function validateRobotsTxtSafety(robotsTxt) {
       );
     }
   }
-  if (!lines.some((l) => /^sitemap:/i.test(l))) {
+  const sitemapLines = lines.filter((l) => /^sitemap:/i.test(l));
+  if (sitemapLines.length === 0) {
     warnings.push('No "Sitemap:" directive found. Include Sitemap: https://banglaxpress.store/sitemap.xml.');
+  } else if (sitemapLines.some((l) => /http:\/\//i.test(l) || /www\.banglaxpress\.store/i.test(l))) {
+    warnings.push(
+      "Canonical Sitemap directive should use non-www HTTPS: Sitemap: https://banglaxpress.store/sitemap.xml."
+    );
   }
   return { safe: warnings.filter((w) => w.startsWith("CRITICAL")).length === 0, warnings };
 }
@@ -3657,11 +3259,14 @@ function buildPublicIntegrations(state) {
     };
   });
 }
-function buildSeoMarketingBootstrap(state, products, collections) {
-  const pagesMetadata = buildUnifiedPagesList(state, products, collections);
+function buildSeoMarketingBootstrap(state, products, collections, cmsPages = []) {
+  const pagesMetadata = buildUnifiedPagesList(state, products, collections, cmsPages);
   const seoAudit = runRealSiteSeoAudit(pagesMetadata, state.technicalSeo);
   const aeoAudit = runRealAeoAudit(pagesMetadata, state.aeoEntity, state.aeoPages);
-  const siteUrl = state.technicalSeo.primarySiteUrl || state.primarySiteUrl;
+  const sitemapBundle = buildSitemapBundle(state, products, collections, cmsPages);
+  const siteUrl = normalizeCanonicalSiteUrl(
+    state.technicalSeo.primarySiteUrl || state.primarySiteUrl
+  );
   const effectivePageSpeed = state.latestPageSpeed && (state.latestPageSpeed.mobile || state.latestPageSpeed.desktop) ? state.latestPageSpeed : createDemoPageSpeedReport(siteUrl);
   return {
     primarySiteUrl: siteUrl,
@@ -3670,7 +3275,12 @@ function buildSeoMarketingBootstrap(state, products, collections) {
     aeoEntity: state.aeoEntity,
     aeoPages: state.aeoPages,
     aeoAudit,
-    technicalSeo: state.technicalSeo,
+    technicalSeo: {
+      ...state.technicalSeo,
+      primarySiteUrl: siteUrl,
+      sitemapLastStatus: sitemapBundle.status
+    },
+    sitemapStatus: sitemapBundle.status,
     technicalBackups: state.technicalBackups.slice(0, 20),
     speedConfig: state.speedConfig,
     speedBackups: state.speedBackups.slice(0, 20),
@@ -4487,7 +4097,7 @@ function createDefaultCmsState() {
     robotsFollow: "follow",
     ogTitle: `${titleEn} \u2014 BanglaXpress`,
     ogDescription: descEn.slice(0, 158),
-    ogImage: `${SITE_ORIGIN}/assets/aistudio/BanglaXpress_H1_d3ff8166.png`,
+    ogImage: `${SITE_ORIGIN}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`,
     imageAltText: `${titleEn} \u2014 BanglaXpress Bangladesh`
   });
   const initialPages = [
@@ -4499,7 +4109,7 @@ function createDefaultCmsState() {
       descriptionEn: "BanglaXpress is Bangladesh\u2019s premier curated e-commerce destination for authentic electronics, smart gadgets, and lifestyle essentials with express home delivery.",
       contentEn: "<h1>About Us</h1><p>BanglaXpress is Bangladesh\u2019s premier curated e-commerce destination for authentic electronics, smart gadgets, and lifestyle essentials with express home delivery.</p><h2>Our Commitment</h2><ul><li>100% Authentic &amp; Quality-Verified Gadgets</li><li>Cash on Delivery Across All 64 Districts</li><li>Instant bKash, Nagad &amp; Mobile Payment Support</li></ul>",
       contentBn: "<h1>\u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u09B8\u09AE\u09CD\u09AA\u09B0\u09CD\u0995\u09C7 (BanglaXpress)</h1><p>BanglaXpress \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7\u09B0 \u0985\u09A8\u09CD\u09AF\u09A4\u09AE \u09A8\u09BF\u09B0\u09CD\u09AD\u09B0\u09AF\u09CB\u0997\u09CD\u09AF \u0997\u09CD\u09AF\u09BE\u099C\u09C7\u099F \u0993 \u09B2\u09BE\u0987\u09AB\u09B8\u09CD\u099F\u09BE\u0987\u09B2 \u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u09B8\u09CD\u099F\u09CB\u09B0\u0964 \u0986\u09AE\u09B0\u09BE \u09B6\u09A4\u09AD\u09BE\u0997 \u0985\u09B0\u09BF\u099C\u09BF\u09A8\u09BE\u09B2 \u09AA\u09A3\u09CD\u09AF, \u09A6\u09CD\u09B0\u09C1\u09A4\u09A4\u09AE \u09B9\u09CB\u09AE \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u098F\u09AC\u0982 \u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE \u09A8\u09BF\u09B6\u09CD\u099A\u09BF\u09A4 \u0995\u09B0\u09BF\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       featuredImageAlt: "BanglaXpress Online Store Bangladesh",
       category: "Company",
       author: "AdminBX",
@@ -4530,7 +4140,7 @@ function createDefaultCmsState() {
       descriptionEn: "We offer a 7-day hassle-free return and replacement guarantee if any product arrives damaged, defective, or different from described.",
       contentEn: "<h1>Return &amp; Refund Policy</h1><p>We offer a 7-day hassle-free return and replacement guarantee if any product arrives damaged, defective, or different from described.</p><h2>How Returns Work</h2><ol><li>Contact Customer Support within 7 days of receiving your order.</li><li>Share your Order ID and clear photos/video of the issue.</li><li>We arrange courier pickup or instant replacement dispatch.</li></ol>",
       contentBn: "<h1>\u09B0\u09BF\u099F\u09BE\u09B0\u09CD\u09A8 \u0993 \u09B0\u09BF\u09AB\u09BE\u09A8\u09CD\u09A1 \u09AA\u09B2\u09BF\u09B8\u09BF</h1><p>\u09AA\u09A3\u09CD\u09AF \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09AA\u09BE\u0993\u09DF\u09BE\u09B0 \u09ED \u09A6\u09BF\u09A8\u09C7\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 \u0995\u09CB\u09A8\u09CB \u09A4\u09CD\u09B0\u09C1\u099F\u09BF \u09AC\u09BE \u0985\u09AE\u09BF\u09B2 \u09A6\u09C7\u0996\u09BE \u09A6\u09BF\u09B2\u09C7 \u099D\u09BE\u09AE\u09C7\u09B2\u09BE\u09B9\u09C0\u09A8 \u09B0\u09BF\u09AA\u09CD\u09B2\u09C7\u09B8\u09AE\u09C7\u09A8\u09CD\u099F \u0985\u09A5\u09AC\u09BE \u09B0\u09BF\u09AB\u09BE\u09A8\u09CD\u09A1 \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE \u09AA\u09BE\u09AC\u09C7\u09A8\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
       featuredImageAlt: "BanglaXpress 7 Days Return Policy",
       category: "Policies",
       author: "AdminBX",
@@ -4561,7 +4171,7 @@ function createDefaultCmsState() {
       descriptionEn: "All orders placed through BanglaXpress are governed by our standard terms of service. Prices include all applicable taxes in BDT.",
       contentEn: "<h1>Terms &amp; Conditions</h1><p>All orders placed through BanglaXpress are governed by our standard terms of service. Prices include all applicable taxes in BDT.</p><h2>Order Verification &amp; Fulfillment</h2><p>Every order is verified prior to courier handover. Delivery timelines depend on Dhaka metro and inter-district courier coverage.</p>",
       contentBn: "<h1>\u09B6\u09B0\u09CD\u09A4\u09BE\u09AC\u09B2\u09C0 (Terms &amp; Conditions)</h1><p>BanglaXpress \u098F\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u0995\u09B0\u09BE \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1\u09BE\u09B0\u09CD\u09A1 \u09B6\u09B0\u09CD\u09A4\u09BE\u09AC\u09B2\u09C0 \u0985\u09A8\u09C1\u09B8\u09BE\u09B0\u09C7 \u09AA\u09B0\u09BF\u099A\u09BE\u09B2\u09BF\u09A4 \u09B9\u09DF\u0964 \u09B8\u0995\u09B2 \u09AE\u09C2\u09B2\u09CD\u09AF \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09BF \u099F\u09BE\u0995\u09BE\u09DF (BDT) \u09AA\u09CD\u09B0\u09A6\u09B0\u09CD\u09B6\u09BF\u09A4\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
       featuredImageAlt: "BanglaXpress Terms & Conditions",
       category: "Policies",
       author: "AdminBX",
@@ -4592,7 +4202,7 @@ function createDefaultCmsState() {
       descriptionEn: "Your privacy is paramount. Customer phone numbers, addresses, and transaction histories are strictly encrypted and never shared.",
       contentEn: "<h1>Privacy Policy</h1><p>Your privacy is paramount. Customer phone numbers, addresses, and transaction histories are strictly encrypted and never shared.</p><h2>How We Protect Data</h2><p>All payment callbacks, customer phone numbers, and courier shipping details are encrypted and processed solely for order fulfillment and fraud prevention.</p>",
       contentBn: "<h1>\u0997\u09CB\u09AA\u09A8\u09C0\u09AF\u09BC\u09A4\u09BE \u09A8\u09C0\u09A4\u09BF (Privacy Policy)</h1><p>\u0986\u09AA\u09A8\u09BE\u09B0 \u09AC\u09CD\u09AF\u0995\u09CD\u09A4\u09BF\u0997\u09A4 \u09A4\u09A5\u09CD\u09AF \u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u0995\u09BE\u099B\u09C7 \u09B8\u09B0\u09CD\u09AC\u09CB\u099A\u09CD\u099A \u0997\u09C1\u09B0\u09C1\u09A4\u09CD\u09AC\u09AA\u09C2\u09B0\u09CD\u09A3\u0964 \u0997\u09CD\u09B0\u09BE\u09B9\u0995\u09C7\u09B0 \u09AB\u09CB\u09A8 \u09A8\u09AE\u09CD\u09AC\u09B0, \u09A0\u09BF\u0995\u09BE\u09A8\u09BE \u0993 \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u09A4\u09A5\u09CD\u09AF \u09B8\u09AE\u09CD\u09AA\u09C2\u09B0\u09CD\u09A3 \u098F\u09A8\u0995\u09CD\u09B0\u09BF\u09AA\u09CD\u099F\u09C7\u09A1 \u09B0\u09BE\u0996\u09BE \u09B9\u09DF\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       featuredImageAlt: "BanglaXpress Privacy Policy",
       category: "Policies",
       author: "AdminBX",
@@ -4623,7 +4233,7 @@ function createDefaultCmsState() {
       descriptionEn: "Inside Dhaka metro: 24-48 hours (\u09F360). Outside Dhaka: 48-72 hours (\u09F3120) via Steadfast & Pathao courier partner network.",
       contentEn: "<h1>Delivery &amp; Shipping Guide</h1><p>Inside Dhaka metro: 24-48 hours (\u09F360). Outside Dhaka: 48-72 hours (\u09F3120) via Steadfast &amp; Pathao courier partner network.</p><h2>Delivery Coverage</h2><ul><li>Inside Dhaka City: \u09F360 (24\u201348 Hours)</li><li>Nationwide Outside Dhaka: \u09F3120 (48\u201372 Hours)</li><li>Trusted Couriers: Steadfast Courier, Pathao Courier, RedX Express, Carry Bee</li></ul>",
       contentBn: "<h1>\u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u0993 \u09B6\u09BF\u09AA\u09BF\u0982 \u0997\u09BE\u0987\u09A1</h1><p>\u09A2\u09BE\u0995\u09BE \u09B8\u09BF\u099F\u09BF\u09B0 \u09AD\u09C7\u09A4\u09B0\u09C7 \u09E8\u09EA\u2013\u09EA\u09EE \u0998\u09A3\u09CD\u099F\u09BE\u09DF \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF (\u09F3\u09EC\u09E6) \u098F\u09AC\u0982 \u09A2\u09BE\u0995\u09BE\u09B0 \u09AC\u09BE\u0987\u09B0\u09C7 \u09B8\u09BE\u09B0\u09BE\u09A6\u09C7\u09B6\u09C7 \u09EA\u09EE\u2013\u09ED\u09E8 \u0998\u09A3\u09CD\u099F\u09BE\u09DF (\u09F3\u09E7\u09E8\u09E6) \u09B8\u09CD\u099F\u09C7\u09A1\u09AB\u09BE\u09B8\u09CD\u099F \u0993 \u09AA\u09BE\u09A0\u09BE\u0993 \u0995\u09C1\u09B0\u09BF\u09DF\u09BE\u09B0\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AA\u09CC\u0981\u099B\u09C7 \u09A6\u09C7\u0993\u09DF\u09BE \u09B9\u09DF\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
       featuredImageAlt: "BanglaXpress Nationwide Delivery",
       category: "Policies",
       author: "AdminBX",
@@ -4654,7 +4264,7 @@ function createDefaultCmsState() {
       descriptionEn: "Contact BanglaXpress customer care via phone, WhatsApp, email, or our live web inquiry form.",
       contentEn: "<h1>Contact Us</h1><p>Our customer support team is available Saturday\u2013Thursday (9:00 AM \u2013 10:00 PM) and ready to assist with orders, delivery tracking, and product questions.</p>",
       contentBn: "<h1>\u09AF\u09CB\u0997\u09BE\u09AF\u09CB\u0997 \u0995\u09B0\u09C1\u09A8</h1><p>\u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u0995\u09BE\u09B8\u09CD\u099F\u09AE\u09BE\u09B0 \u09B8\u09BE\u09AA\u09CB\u09B0\u09CD\u099F \u099F\u09BF\u09AE\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09AB\u09CB\u09A8, \u09B9\u09CB\u09DF\u09BE\u099F\u09B8\u0985\u09CD\u09AF\u09BE\u09AA \u09AC\u09BE \u09A8\u09BF\u099A\u09C7\u09B0 \u0995\u09A8\u09CD\u099F\u09BE\u0995\u09CD\u099F \u09AB\u09B0\u09CD\u09AE\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AF\u09CB\u0997\u09BE\u09AF\u09CB\u0997 \u0995\u09B0\u09C1\u09A8\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      featuredImage: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       featuredImageAlt: "Contact BanglaXpress Support",
       category: "Customer Support",
       author: "AdminBX",
@@ -4685,7 +4295,7 @@ function createDefaultCmsState() {
       descriptionEn: "Frequently asked questions about ordering, Cash on Delivery, shipping charges, bKash/Nagad, and warranty.",
       contentEn: "<h1>Frequently Asked Questions</h1><p>Everything you need to know about shopping at BanglaXpress, Cash on Delivery across Bangladesh, and our 7-day replacement promise.</p>",
       contentBn: "<h1>\u09B8\u099A\u09B0\u09BE\u099A\u09B0 \u099C\u09BF\u099C\u09CD\u099E\u09BE\u09B8\u09BF\u09A4 \u09AA\u09CD\u09B0\u09B6\u09CD\u09A8\u09BE\u09AC\u09B2\u09C0 (FAQ)</h1><p>\u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF, \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u0993 \u0993\u09DF\u09BE\u09B0\u09C7\u09A8\u09CD\u099F\u09BF \u09B8\u0982\u0995\u09CD\u09B0\u09BE\u09A8\u09CD\u09A4 \u09B8\u09BE\u09A7\u09BE\u09B0\u09A3 \u09AA\u09CD\u09B0\u09B6\u09CD\u09A8\u0997\u09C1\u09B2\u09CB\u09B0 \u0989\u09A4\u09CD\u09A4\u09B0 \u099C\u09BE\u09A8\u09C1\u09A8\u0964</p>",
-      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      featuredImage: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
       featuredImageAlt: "BanglaXpress FAQ",
       category: "Customer Support",
       author: "AdminBX",
@@ -4814,7 +4424,7 @@ function createDefaultCmsState() {
     {
       id: "med-5",
       name: "banglaxpress-h1-official-banner.png",
-      url: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      url: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       mimeType: "image/png",
       sizeBytes: 117760,
       sizeFormatted: "115 KB",
@@ -4830,7 +4440,7 @@ function createDefaultCmsState() {
     {
       id: "med-h2",
       name: "banglaxpress-h2-commitment-banner.png",
-      url: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      url: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
       mimeType: "image/png",
       sizeBytes: 245760,
       sizeFormatted: "240 KB",
@@ -4846,7 +4456,7 @@ function createDefaultCmsState() {
     {
       id: "med-h3",
       name: "banglaxpress-h3-smart-lifestyle-banner.png",
-      url: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      url: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
       mimeType: "image/png",
       sizeBytes: 256e3,
       sizeFormatted: "250 KB",
@@ -4886,8 +4496,8 @@ function createDefaultCmsState() {
       titleBn: "BanglaXpress \u2014 Shop More, Live Better",
       subtitleEn: "Authentic Products \u2022 Fast Delivery Across Bangladesh \u2022 Best Quality Guaranteed",
       subtitleBn: "\u09A8\u09BF\u09B0\u09CD\u09AD\u09B0\u09AF\u09CB\u0997\u09CD\u09AF \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF \u09AA\u09A3\u09CD\u09AF \u2022 \u09A6\u09CD\u09B0\u09C1\u09A4 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09B8\u09BE\u09B0\u09BE \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7 \u2022 \u09B8\u09C7\u09B0\u09BE \u09AE\u09BE\u09A8\u09C7\u09B0 \u09A8\u09BF\u09B6\u09CD\u099A\u09BF\u09A4 \u09AA\u09A3\u09CD\u09AF",
-      desktopImageUrl: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      mobileImageUrl: "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
+      desktopImageUrl: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      mobileImageUrl: "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       ctaTextEn: "Shop Now",
       ctaTextBn: "\u098F\u0996\u09A8\u0987 \u0995\u09BF\u09A8\u09C1\u09A8",
       ctaUrl: "/",
@@ -4907,8 +4517,8 @@ function createDefaultCmsState() {
       titleBn: "\u0986\u09AA\u09A8\u09BE\u09B0 \u09AA\u099B\u09A8\u09CD\u09A6, \u0986\u09AE\u09BE\u09A6\u09C7\u09B0 \u09AA\u09CD\u09B0\u09A4\u09BF\u09B6\u09CD\u09B0\u09C1\u09A4\u09BF",
       subtitleEn: "Trusted Online Shopping \u2022 Easy Ordering \u2022 Fast Delivery",
       subtitleBn: "\u09AC\u09BF\u09B6\u09CD\u09AC\u09B8\u09CD\u09A4 \u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u09B6\u09AA\u09BF\u0982 \u2022 \u09B8\u09B9\u099C \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u2022 \u09A6\u09CD\u09B0\u09C1\u09A4 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF",
-      desktopImageUrl: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      mobileImageUrl: "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
+      desktopImageUrl: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      mobileImageUrl: "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
       ctaTextEn: "Explore Deals",
       ctaTextBn: "\u0985\u09AB\u09BE\u09B0 \u09A6\u09C7\u0996\u09C1\u09A8",
       ctaUrl: "/#flash-sale-section",
@@ -4928,8 +4538,8 @@ function createDefaultCmsState() {
       titleBn: "\u099C\u09C0\u09AC\u09A8 \u09B9\u09CB\u0995 \u0986\u09B0\u0993 \u09B8\u09CD\u09AE\u09BE\u09B0\u09CD\u099F, \u09AA\u09CD\u09B0\u09A4\u09BF\u099F\u09BF \u09AE\u09C1\u09B9\u09C2\u09B0\u09CD\u09A4 \u09B9\u09CB\u0995 \u09B8\u09B9\u099C!",
       subtitleEn: "Gadgets, Electronics, Home Appliances & Lifestyle Essentials \u2014 All in One Place.",
       subtitleBn: "Gadgets, Electronics, Home Appliances & Lifestyle Essentials \u2014 \u09B8\u09AC\u0995\u09BF\u099B\u09C1 \u098F\u0995 \u09A0\u09BF\u0995\u09BE\u09A8\u09BE\u09DF\u0964",
-      desktopImageUrl: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
-      mobileImageUrl: "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
+      desktopImageUrl: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+      mobileImageUrl: "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
       ctaTextEn: "Browse Gadgets",
       ctaTextBn: "\u09B8\u09AC \u09AA\u09A3\u09CD\u09AF \u09A6\u09C7\u0996\u09C1\u09A8",
       ctaUrl: "/smart-watches",
@@ -5660,8 +5270,9 @@ function buildCmsAdminBootstrap(cms, collections, products, seoState) {
     roles: CMS_ROLES_LIST
   };
 }
-function buildCmsPublicPayload(cms, seoState) {
+function buildCmsPublicPayload(cms, seoState, options) {
   const nowMs = Date.now();
+  const lean = Boolean(options?.leanHomepage);
   return {
     pages: cms.pages.filter((p) => p.status === "published").map((p) => ({
       id: p.id,
@@ -5670,8 +5281,8 @@ function buildCmsPublicPayload(cms, seoState) {
       slug: p.slug,
       slugBn: p.slugBn,
       descriptionEn: p.descriptionEn,
-      contentEn: p.contentEn,
-      contentBn: p.contentBn,
+      contentEn: lean ? "" : p.contentEn,
+      contentBn: lean ? "" : p.contentBn,
       featuredImage: p.featuredImage,
       featuredImageAlt: p.featuredImageAlt,
       category: p.category,
@@ -5688,9 +5299,837 @@ function buildCmsPublicPayload(cms, seoState) {
   };
 }
 
+// src/data/mockData.ts
+var STORE_SETTINGS = {
+  name: "BanglaXpress",
+  tagline: "Your Trusted Express E-Commerce in Bangladesh",
+  phone: "+8801938812599",
+  whatsapp: "+8801938812599",
+  email: "support@banglaxpress.store",
+  address: "Banasree Project, East Rampura, Dhaka-1219, Bangladesh",
+  deliveryInsideDhaka: 60,
+  deliveryOutsideDhaka: 120,
+  freeDeliveryThreshold: 3e3,
+  estimatedDeliveryDhaka: "24 - 48 Hours",
+  estimatedDeliveryNationwide: "48 - 72 Hours",
+  bkashNumber: "01700-123456 (Merchant)",
+  nagadNumber: "01800-654321 (Merchant)",
+  rocketNumber: "01900-987654 (Merchant)"
+};
+var PRODUCTS = [
+  {
+    id: "prod-shopify-stand-881",
+    name: "Multi-Function Foldable Laptop & Tablet Stand \u2013 Portable Adjustable Desk Stand",
+    banglaName: "\u09AE\u09BE\u09B2\u09CD\u099F\u09BF-\u09AB\u09BE\u0982\u09B6\u09A8 \u09AB\u09CB\u09B2\u09CD\u09A1\u09C7\u09AC\u09B2 \u09B2\u09CD\u09AF\u09BE\u09AA\u099F\u09AA \u0993 \u099F\u09CD\u09AF\u09BE\u09AC\u09B2\u09C7\u099F \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1 \u2013 \u09AA\u09CB\u09B0\u09CD\u099F\u09C7\u09AC\u09B2 \u09A1\u09C7\u09B8\u09CD\u0995 \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1",
+    slug: "multi-function-foldable-laptop-tablet-stand-portable-adjustable-desk-stand",
+    category: "Laptop Stands in Computer Risers & Stands",
+    subcategory: "Laptop & Tablet Stand",
+    price: 899,
+    originalPrice: 1450,
+    discountPercent: 38,
+    rating: 4.9,
+    reviewCount: 26,
+    images: [
+      "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 5,
+    soldCount: 42,
+    isFlashDeal: true,
+    flashDealEnd: "2026-10-20T23:59:59",
+    isFeatured: true,
+    isTrending: true,
+    badge: "SHOPIFY FEATURED",
+    brand: "Merrono",
+    sku: "BX-STAND-881",
+    shortDescription: "Create a comfortable and organized workspace with this Multi-Function Laptop & Tablet Stand. Designed for modern users, this adjustable stand supports laptops, tablets, and smartphones.",
+    description: `Create a comfortable and organized workspace with this Multi-Function Laptop & Tablet Stand. Designed for modern users, this adjustable stand supports laptops, tablets, and smartphones while providing flexible viewing angles for better comfort during work, study, meetings, and entertainment.
+
+The foldable and lightweight design allows you to carry it easily, while its durable aluminum construction ensures stable support for everyday use.
+
+Key Features:
+\u{1F504} Multi-Device Compatibility
+Compatible with laptops, tablets, and smartphones, making it a versatile stand for different devices.
+
+\u{1F4D0} Adjustable Viewing Angle
+Adjust the stand according to your preferred height and angle for a more comfortable viewing experience.
+
+\u{1F392} Foldable & Portable Design
+Easy to fold, store, and carry \u2014 ideal for office, home, classroom, and travel use.`,
+    banglaDescription: "\u0986\u09AA\u09A8\u09BE\u09B0 \u0995\u09BE\u099C \u0993 \u09AA\u09DC\u09BE\u09B6\u09CB\u09A8\u09BE\u0995\u09C7 \u0986\u09B0\u0993 \u0986\u09B0\u09BE\u09AE\u09A6\u09BE\u09DF\u0995 \u0993 \u09A8\u09BF\u0996\u09C1\u0981\u09A4 \u0995\u09B0\u09A4\u09C7 \u09AB\u09CB\u09B2\u09CD\u09A1\u09C7\u09AC\u09B2 \u0993 \u0985\u09CD\u09AF\u09BE\u09A1\u099C\u09BE\u09B8\u09CD\u099F\u09C7\u09AC\u09B2 \u0985\u09CD\u09AF\u09BE\u09B2\u09C1\u09AE\u09BF\u09A8\u09BF\u09AF\u09BC\u09BE\u09AE \u09B8\u09CD\u099F\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1\u0964 \u09B2\u09CD\u09AF\u09BE\u09AA\u099F\u09AA, \u099F\u09CD\u09AF\u09BE\u09AC\u09B2\u09C7\u099F \u0993 \u09B8\u09CD\u09AE\u09BE\u09B0\u09CD\u099F\u09AB\u09CB\u09A8\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u09AA\u09BE\u09B0\u09AB\u09C7\u0995\u09CD\u099F\u0964",
+    features: [
+      "Multi-Device Compatibility (Laptops, Tablets, Smartphones)",
+      "Adjustable Multi-Level Viewing Angles",
+      "Foldable, Lightweight & Ultra-Portable Design",
+      "Premium Aircraft-Grade Aluminum Build"
+    ],
+    specifications: {
+      "Material": "Aluminum",
+      "Angles Supported": "Adjustable",
+      "Compatible Device": "Tablet, Smartphone, Laptop",
+      "Power Source": "Manual / No Power",
+      "Product Type": "Multi-Function Device Stand"
+    },
+    warranty: "There is no warranty provided with this product.",
+    colors: [
+      { name: "Orange", hex: "#ea580c" },
+      { name: "Silver", hex: "#94a3b8" },
+      { name: "Black", hex: "#1e293b" }
+    ],
+    options: [
+      {
+        id: "opt-color",
+        name: "Color",
+        values: ["Orange", "Silver", "Black"]
+      }
+    ],
+    tags: ["Laptop & Tablet Stand", "Computer & IT Accessories", "Desk Stand"],
+    bulkPricingTiers: [
+      { id: "tier-stand-2", minQuantity: 2, discountPercent: 5, label: "Duo Pack" },
+      { id: "tier-stand-3", minQuantity: 3, discountPercent: 8, label: "Team Bundle" },
+      { id: "tier-stand-5", minQuantity: 5, discountPercent: 12, label: "Office Bulk" }
+    ],
+    status: "active",
+    publishing: ["All channels", "Online Store"],
+    productType: "Laptop & Tablet Stand",
+    vendor: "Merrono",
+    collections: ["Computer & IT Accessories"],
+    themeTemplate: "Default product",
+    costPerItem: 560,
+    chargeTax: false,
+    inventoryTracked: true,
+    continueSellingWhenOutOfStock: false,
+    barcode: "8811531075778",
+    isPhysicalProduct: true,
+    packageType: "Store default \u2022 Sample box - 22",
+    weight: 0.35,
+    weightUnit: "kg",
+    countryOfOrigin: "China",
+    hsCode: "8473.30.00",
+    categoryMetafields: {
+      color: ["Orange", "Silver", "Black"],
+      material: "Aluminum",
+      anglesSupported: "Adjustable",
+      compatibleDevice: ["Tablet", "Smartphone", "Laptop"],
+      features: ["Foldable", "Lightweight", "Portable", "Adjustable"],
+      powerSource: "Manual / No Power"
+    },
+    productMetafields: {
+      specification: `Material: Aluminum
+Angles Supported: Adjustable
+Compatible Device: Tablet, Smartphone, Laptop
+Features: Foldable, Lightweight, Portable, Adjustable
+Power Source: Manual / No Power
+Product Type: Multi-Function Device Stand`,
+      warranty: "There is no warranty provided with this product."
+    },
+    variantMetafields: {
+      googleAgeGroup: "Adult",
+      googleCondition: "New",
+      googleGender: "Unisex",
+      googleMpn: "BX-STAND-881"
+    },
+    seo: {
+      title: "Multi-Function Foldable Laptop & Tablet Stand \u2013 Portable Adjustable Desk Stand",
+      description: "Create a comfortable and organized workspace with this Multi-Function Laptop & Tablet Stand. Designed for modern users, this adjustable stand supports laptops, tablets, and smartphones...",
+      handle: "multi-function-foldable-laptop-tablet-stand-portable-adjustable-desk-stand"
+    }
+  },
+  {
+    id: "prod-1",
+    name: 'T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09" HD Display',
+    banglaName: "\u099F\u09BF\u09EF\u09E6\u09E6 \u0986\u09B2\u09CD\u099F\u09CD\u09B0\u09BE \u09E8 \u09AC\u09CD\u09B2\u09C1\u099F\u09C1\u09A5 \u0995\u09B2\u09BF\u0982 \u09B8\u09CD\u09AE\u09BE\u09B0\u09CD\u099F\u0993\u09AF\u09BC\u09BE\u099A \u09E8.\u09E6\u09EF \u0987\u099E\u09CD\u099A\u09BF \u098F\u0987\u099A\u09A1\u09BF \u09A1\u09BF\u09B8\u09AA\u09CD\u09B2\u09C7",
+    slug: "t900-ultra-2-smartwatch",
+    category: "Smart Watches",
+    subcategory: "Ultra Series",
+    price: 1390,
+    originalPrice: 2250,
+    discountPercent: 38,
+    rating: 4.8,
+    reviewCount: 142,
+    images: [
+      "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 45,
+    soldCount: 310,
+    isFlashDeal: true,
+    flashDealEnd: "2026-10-15T23:59:59",
+    isFeatured: true,
+    isTrending: true,
+    badge: "FLASH DEAL",
+    brand: "Ultra Series",
+    sku: "BX-SW-902",
+    shortDescription: "Latest 2026 Edition with full screen infinite display, Bluetooth voice calls, heart rate monitoring, sports modes, and wireless charging dock.",
+    description: "The T900 Ultra 2 is the most popular rugged smart watch in Bangladesh with an ultra-bright 2.09-inch HD infinite touch display, waterproof casing, customizable watch faces, dual straps, and high-fidelity speaker for seamless phone calling.",
+    banglaDescription: "\u099F\u09BF\u09EF\u09E6\u09E6 \u0986\u09B2\u09CD\u099F\u09CD\u09B0\u09BE \u09E8 \u09B8\u09AE\u09CD\u09AA\u09C2\u09B0\u09CD\u09A3 \u09A8\u09A4\u09C1\u09A8 \u09B8\u0982\u09B8\u09CD\u0995\u09B0\u09A3\u09C7 \u09B0\u09AF\u09BC\u09C7\u099B\u09C7 \u09E8.\u09E6\u09EF \u0987\u099E\u09CD\u099A\u09BF\u09B0 \u09AC\u09BF\u09B6\u09BE\u09B2 \u09A1\u09BF\u09B8\u09AA\u09CD\u09B2\u09C7, \u09B8\u09B0\u09BE\u09B8\u09B0\u09BF \u09AE\u09CB\u09AC\u09BE\u0987\u09B2 \u0995\u09B2 \u09B0\u09BF\u09B8\u09BF\u09AD \u0993 \u09A1\u09BE\u09AF\u09BC\u09BE\u09B2 \u0995\u09B0\u09BE\u09B0 \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE, \u09B9\u09BE\u09B0\u09CD\u099F \u09B0\u09C7\u099F \u0993 \u09B8\u09CD\u09B2\u09BF\u09AA \u099F\u09CD\u09B0\u09CD\u09AF\u09BE\u0995\u09BE\u09B0 \u098F\u09AC\u0982 \u0993\u09AF\u09BC\u09CD\u09AF\u09BE\u09B0\u09B2\u09C7\u09B8 \u099A\u09BE\u09B0\u09CD\u099C\u09BF\u0982 \u09A1\u0995\u0964 \u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE \u09B8\u09B9 \u0998\u09B0\u09C7 \u09AC\u09B8\u09C7\u0987 \u09AA\u09C7\u09AF\u09BC\u09C7 \u09AF\u09BE\u09A8\u0964",
+    features: [
+      "Crystal Clear Bluetooth Calling & Contacts Sync",
+      "2.09-inch Infinite HD IPS Display with Always-On Support",
+      "Accurate Heart Rate, Blood Oxygen (SpO2) & Sleep Tracker",
+      "Magnetic Wireless Quick Charger Included",
+      "IP68 Water Resistant for Rain and Daily Handwashing",
+      "Includes 2 interchangeable premium ocean straps"
+    ],
+    specifications: {
+      "Screen Size": "2.09 Inch IPS HD",
+      "Resolution": "320 x 385 Pixels",
+      "Battery Life": "3 - 5 Days Normal Usage",
+      "Connectivity": "Bluetooth 5.0 + BLE",
+      "Compatibility": "Android 5.0+ / iOS 9.0+",
+      "Charging Type": "Wireless Magnetic Dock"
+    },
+    warranty: "6 Months Replacement Warranty",
+    colors: [
+      { name: "Bright Vermilion Strap + Titanium Case", hex: "#F54927" },
+      { name: "Midnight Black + Matte Black Case", hex: "#18181b" },
+      { name: "Silver White + Silver Case", hex: "#e2e8f0" }
+    ],
+    tags: ["smartwatch", "ultra", "calling watch", "bangladesh deal"],
+    bulkPricingTiers: [
+      { id: "tier-sw-3", minQuantity: 3, discountPercent: 5, label: "Combo Pack" },
+      { id: "tier-sw-5", minQuantity: 5, discountPercent: 10, label: "Reseller Deal" },
+      { id: "tier-sw-10", minQuantity: 10, discountPercent: 15, label: "Wholesale" }
+    ]
+  },
+  {
+    id: "prod-2",
+    name: "Lenovo LP40 Pro True Wireless Stereo Bluetooth Earbuds (TWS)",
+    banglaName: "\u09B2\u09C7\u09A8\u09CB\u09AD\u09CB \u098F\u09B2\u09AA\u09BF\u09EA\u09E6 \u09AA\u09CD\u09B0\u09CB \u099F\u09CD\u09B0\u09C1 \u0993\u09AF\u09BC\u09CD\u09AF\u09BE\u09B0\u09B2\u09C7\u09B8 \u09B8\u09CD\u099F\u09C7\u09B0\u09BF\u0993 \u09AC\u09CD\u09B2\u09C1\u099F\u09C1\u09A5 \u0987\u09AF\u09BC\u09BE\u09B0\u09AC\u09BE\u09A1\u09B8",
+    slug: "lenovo-lp40-pro-tws-earbuds",
+    category: "Earbuds & Audio",
+    subcategory: "TWS Earbuds",
+    price: 890,
+    originalPrice: 1450,
+    discountPercent: 39,
+    rating: 4.9,
+    reviewCount: 284,
+    images: [
+      "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1606220588913-b3aacb4d2f46?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 88,
+    soldCount: 650,
+    isFlashDeal: true,
+    flashDealEnd: "2026-10-15T23:59:59",
+    isFeatured: true,
+    isTrending: true,
+    badge: "BEST SELLER",
+    brand: "Lenovo",
+    sku: "BX-AUD-40",
+    shortDescription: "Upgraded Bluetooth 5.1 chip, low gaming latency, deep bass diaphragm, ergonomic comfortable semi-in-ear fit, and Type-C fast charging.",
+    description: "Lenovo LP40 Pro offers audiophile-grade sound quality in a compact, lightweight case. Equipped with smart touch controls, auto instant pairing upon opening the lid, and noise reduction for clear HD calls.",
+    banglaDescription: "\u09E7\u09E6\u09E6% \u0985\u09B0\u09BF\u099C\u09BF\u09A8\u09BE\u09B2 \u09B2\u09C7\u09A8\u09CB\u09AD\u09CB \u098F\u09B2\u09AA\u09BF\u09EA\u09E6 \u09AA\u09CD\u09B0\u09CB \u0987\u09AF\u09BC\u09BE\u09B0\u09AC\u09BE\u09A1\u09B8\u0964 \u0985\u09B8\u09BE\u09A7\u09BE\u09B0\u09A3 \u09AD\u09BE\u09B0\u09C0 \u09AC\u09BE\u09B8 \u0993 \u09B8\u09CD\u09AC\u099A\u09CD\u099B \u0995\u09CD\u09B0\u09BF\u09B8\u09CD\u099F\u09BE\u09B2 \u0985\u09A1\u09BF\u0993 \u0995\u09CB\u09AF\u09BC\u09BE\u09B2\u09BF\u099F\u09BF\u0964 \u0997\u09C7\u09AE\u09BF\u0982 \u098F\u09B0 \u099C\u09A8\u09CD\u09AF \u09B2\u09CB \u09B2\u09CD\u09AF\u09BE\u099F\u09C7\u09A8\u09CD\u09B8\u09BF \u098F\u09AC\u0982 \u098F\u0995\u099F\u09BE\u09A8\u09BE \u09EA-\u09EB \u0998\u09A8\u09CD\u099F\u09BE \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF \u09AC\u09CD\u09AF\u09BE\u0995\u0986\u09AA\u0964",
+    features: [
+      "Dual Master Earbuds (Independent Left/Right connectivity)",
+      "13mm Large Composite Dynamic Bass Driver",
+      "Environmental Noise Cancellation (ENC) for Calls",
+      "Total 24 Hours Playtime with 250mAh Charging Box",
+      "Comfortable semi-in-ear design that fits all ears without ear fatigue"
+    ],
+    specifications: {
+      "Bluetooth Version": "v5.1 High Stability",
+      "Driver Unit": "13mm Titanium Moving Coil",
+      "Playtime": "4-5 Hours per charge (20+ Hours with Case)",
+      "Charging Interface": "USB Type-C",
+      "Waterproof": "IPX5 Sweat & Splash Proof"
+    },
+    warranty: "7 Days Replacement Guarantee",
+    colors: [
+      { name: "Pure White", hex: "#f8fafc" },
+      { name: "Graphite Black", hex: "#1e293b" },
+      { name: "Pastel Pink", hex: "#f472b6" }
+    ],
+    tags: ["earbuds", "lenovo", "tws", "wireless audio", "low latency"]
+  },
+  {
+    id: "prod-3",
+    name: "Baseus 65W GaN5 Pro 3-Port Fast Wall Charger with 100W Cable",
+    banglaName: "\u09AC\u09C7\u09B8\u09BF\u09AF\u09BC\u09BE\u09B8 \u09EC\u09EB \u0993\u09AF\u09BC\u09BE\u099F \u09AB\u09BE\u09B8\u09CD\u099F \u0993\u09AF\u09BC\u09BE\u09B2 \u099A\u09BE\u09B0\u09CD\u099C\u09BE\u09B0 \u09E9 \u09AA\u09CB\u09B0\u09CD\u099F \u099F\u09BE\u0987\u09AA-\u09B8\u09BF \u0993 \u0987\u0989\u098F\u09B8\u09AC\u09BF",
+    slug: "baseus-65w-gan5-pro-fast-charger",
+    category: "Power & Charging",
+    subcategory: "Fast Chargers",
+    price: 2350,
+    originalPrice: 3200,
+    discountPercent: 27,
+    rating: 4.9,
+    reviewCount: 95,
+    images: [
+      "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 30,
+    soldCount: 180,
+    isFlashDeal: false,
+    isFeatured: true,
+    isTrending: false,
+    brand: "Baseus",
+    sku: "BX-PWR-65",
+    shortDescription: "Next-Gen GaN5 technology. Charges laptops, MacBooks, iPhones, and Android smartphones at maximum turbo speeds simultaneously.",
+    description: "Upgraded GaN5 technology makes this Baseus charger 53% smaller with enhanced heat dissipation. Featuring 2x USB-C PD 65W ports and 1x USB-A QC 60W port, you can charge your laptop, tablet, and smartphone from a single wall socket safely.",
+    banglaDescription: "\u09AC\u09C7\u09B8\u09BF\u09AF\u09BC\u09BE\u09B8 \u0985\u09B0\u09BF\u099C\u09BF\u09A8\u09BE\u09B2 \u09EC\u09EB \u0993\u09AF\u09BC\u09BE\u099F \u09AB\u09BE\u09B8\u09CD\u099F \u099A\u09BE\u09B0\u09CD\u099C\u09BE\u09B0\u0964 \u098F\u0995\u0987 \u09B8\u09BE\u09A5\u09C7 \u09B2\u09CD\u09AF\u09BE\u09AA\u099F\u09AA, \u0986\u0987\u09AB\u09CB\u09A8 \u0993 \u0985\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1\u09CD\u09B0\u09AF\u09BC\u09C7\u09A1 \u09AB\u09CB\u09A8 \u09B8\u09C1\u09AA\u09BE\u09B0 \u09AB\u09BE\u09B8\u09CD\u099F \u0997\u09A4\u09BF\u09A4\u09C7 \u099A\u09BE\u09B0\u09CD\u099C \u0995\u09B0\u09BE\u09B0 \u09B8\u09C7\u09B0\u09BE \u09B8\u09AE\u09BE\u09A7\u09BE\u09A8\u0964 \u09B8\u09BE\u09A5\u09C7 \u09AB\u09CD\u09B0\u09BF \u09AA\u09BE\u099A\u09CD\u099B\u09C7\u09A8 \u09E7\u09E6\u09E6 \u0993\u09AF\u09BC\u09BE\u099F \u099F\u09BE\u0987\u09AA-\u09B8\u09BF \u0995\u09CD\u09AF\u09BE\u09AC\u09B2\u0964",
+    features: [
+      "Triple Port Simultaneous Fast Charging (2x Type-C + 1x USB-A)",
+      "BPS II Intelligent Power Allocation prevents overheating",
+      "Full Compatibility: PD 3.0, QC 4.0+, Samsung Super Fast Charge, PPS",
+      "Free 100W Type-C to Type-C 1 Meter Braided Cable included in box",
+      "Over-voltage, over-current, and short circuit protection"
+    ],
+    specifications: {
+      "Total Output": "65W Max",
+      "Input": "AC 100-240V, 50/60Hz, 1.5A Max",
+      "Type-C1/C2 Output": "5V/3A, 9V/3A, 12V/3A, 15V/3A, 20V/3.25A (65W Max)",
+      "USB-A Output": "5V/3A, 9V/3A, 12V/3A, 20V/3A (60W Max)",
+      "Dimensions": "65 x 36 x 32 mm"
+    },
+    warranty: "1 Year Official Brand Warranty",
+    colors: [
+      { name: "Matte Black", hex: "#0f172a" },
+      { name: "Polar White", hex: "#f1f5f9" }
+    ],
+    tags: ["charger", "baseus", "gan", "fast charging", "macbook"]
+  },
+  {
+    id: "prod-4",
+    name: "Remax RPP-292 20000mAh 22.5W Fast Charging Power Bank with Digital Display",
+    banglaName: "\u09B0\u09BF\u09AE\u09C7\u0995\u09CD\u09B8 \u09E8\u09E6\u09E6\u09E6\u09E6 \u098F\u09AE\u098F\u098F\u0987\u099A \u09E8\u09E8.\u09EB \u0993\u09AF\u09BC\u09BE\u099F \u09AB\u09BE\u09B8\u09CD\u099F \u099A\u09BE\u09B0\u09CD\u099C\u09BF\u0982 \u09AA\u09BE\u0993\u09AF\u09BC\u09BE\u09B0 \u09AC\u09CD\u09AF\u09BE\u0982\u0995",
+    slug: "remax-rpp-292-20000mah-power-bank",
+    category: "Power & Charging",
+    subcategory: "Power Banks",
+    price: 1850,
+    originalPrice: 2600,
+    discountPercent: 29,
+    rating: 4.7,
+    reviewCount: 167,
+    images: [
+      "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 55,
+    soldCount: 420,
+    isFlashDeal: true,
+    flashDealEnd: "2026-10-15T23:59:59",
+    isFeatured: true,
+    isTrending: true,
+    badge: "POPULAR",
+    brand: "Remax",
+    sku: "BX-PB-292",
+    shortDescription: "Massive 20000mAh capacity with 22.5W Huawei SuperCharge and 20W PD two-way fast charging, precise smart LED battery percentage screen.",
+    description: "Never run out of power on the go. The Remax RPP-292 features airline-approved safety ratings, a scratch-resistant textured polycarbonate body, and charges typical smartphones 4 to 5 times on a single full charge.",
+    banglaDescription: "\u09B0\u09BF\u09AE\u09C7\u0995\u09CD\u09B8 \u09E8\u09E6\u09E6\u09E6\u09E6 \u098F\u09AE\u098F\u098F\u0987\u099A \u0985\u09B0\u09BF\u099C\u09BF\u09A8\u09BE\u09B2 \u09AA\u09BE\u0993\u09AF\u09BC\u09BE\u09B0 \u09AC\u09CD\u09AF\u09BE\u0982\u0995\u0964 \u098F\u09B2\u0987\u09A1\u09BF \u09A1\u09BF\u099C\u09BF\u099F\u09BE\u09B2 \u09A1\u09BF\u09B8\u09AA\u09CD\u09B2\u09C7\u09A4\u09C7 \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF\u09B0 \u09B6\u09A4\u0995\u09B0\u09BE \u09AA\u09B0\u09BF\u09AE\u09BE\u09A3 \u09A6\u09C7\u0996\u09BE \u09AF\u09BE\u09AF\u09BC\u0964 \u09E8\u09E8.\u09EB \u0993\u09AF\u09BC\u09BE\u099F \u09AB\u09BE\u09B8\u09CD\u099F \u099A\u09BE\u09B0\u09CD\u099C\u09BF\u0982 \u098F\u09B0 \u09B8\u09BE\u09B9\u09BE\u09AF\u09CD\u09AF\u09C7 \u09AE\u09BE\u09A4\u09CD\u09B0 \u09E9\u09E6 \u09AE\u09BF\u09A8\u09BF\u099F\u09C7 \u09EC\u09E6% \u099A\u09BE\u09B0\u09CD\u099C \u09B8\u09AE\u09CD\u09AA\u09A8\u09CD\u09A8 \u09B9\u09AF\u09BC\u0964",
+    features: [
+      "20000mAh High-Density Polymer Lithium Cell",
+      "22.5W Super Fast Charging Output",
+      "Two-Way Fast Charge Type-C port (Input & Output)",
+      "Multi-protection circuit board approved for flights",
+      "Simultaneous dual device charging"
+    ],
+    specifications: {
+      "Battery Capacity": "20000mAh / 74Wh",
+      "Output Ports": "1x USB-A (22.5W Max) + 1x Type-C (20W PD Max)",
+      "Input Ports": "1x Type-C (18W) + 1x Micro USB (18W)",
+      "Display": "LED Smart Digital Percentage Indicator",
+      "Weight": "408 grams"
+    },
+    warranty: "6 Months Brand Replacement Warranty",
+    colors: [
+      { name: "Dark Navy", hex: "#1e3a8a" },
+      { name: "Pearl White", hex: "#f8fafc" }
+    ],
+    tags: ["powerbank", "remax", "20000mah", "fast charge"]
+  },
+  {
+    id: "prod-5",
+    name: "Vintage T9 Professional Cordless Hair & Beard Trimmer with Dragon Carving",
+    banglaName: "\u09AD\u09BF\u09A8\u09CD\u099F\u09C7\u099C \u099F\u09BF\u09EF \u09AA\u09CD\u09B0\u09AB\u09C7\u09B6\u09A8\u09BE\u09B2 \u09B9\u09C7\u09AF\u09BC\u09BE\u09B0 \u0993 \u09AC\u09BF\u09AF\u09BC\u09BE\u09B0\u09CD\u09A1 \u099F\u09CD\u09B0\u09BF\u09AE\u09BE\u09B0 \u0997\u09CB\u09B2\u09CD\u09A1\u09C7\u09A8 \u09A1\u09CD\u09B0\u09BE\u0997\u09A8 \u09A1\u09BF\u099C\u09BE\u0987\u09A8",
+    slug: "vintage-t9-cordless-hair-trimmer",
+    category: "Health & Grooming",
+    subcategory: "Electric Trimmers",
+    price: 680,
+    originalPrice: 1200,
+    discountPercent: 43,
+    rating: 4.8,
+    reviewCount: 312,
+    images: [
+      "https://images.unsplash.com/photo-1621607512214-68297480165e?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 92,
+    soldCount: 890,
+    isFlashDeal: true,
+    flashDealEnd: "2026-10-15T23:59:59",
+    isFeatured: true,
+    isTrending: true,
+    badge: "TOP DEAL",
+    brand: "Vintage",
+    sku: "BX-TRM-T9",
+    shortDescription: "Full metal vintage carved body, ultra-sharp T-blade zero-gapped cutter head, rechargeable USB lithium battery with 4 guide combs.",
+    description: "Achieve barber-quality beard lining, hair fading, and trimming at home. The Vintage T9 features a silent high-torque rotary motor, titanium carbon steel T-blade that does not pinch skin, and 120 minutes of continuous runtime.",
+    banglaDescription: "\u09AC\u09B0\u09CD\u09A4\u09AE\u09BE\u09A8\u09C7 \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7\u09B0 \u09B8\u09AC\u099A\u09C7\u09AF\u09BC\u09C7 \u099C\u09A8\u09AA\u09CD\u09B0\u09BF\u09AF\u09BC \u09AD\u09BF\u09A8\u09CD\u099F\u09C7\u099C \u099F\u09BF\u09EF \u099F\u09CD\u09B0\u09BF\u09AE\u09BE\u09B0\u0964 \u09B8\u09AE\u09CD\u09AA\u09C2\u09B0\u09CD\u09A3 \u09AE\u09C7\u099F\u09BE\u09B2 \u0996\u09CB\u09A6\u09BE\u0987 \u0995\u09B0\u09BE \u09AC\u09A1\u09BF, \u09EA\u099F\u09BF \u09AD\u09BF\u09A8\u09CD\u09A8 \u09B8\u09BE\u0987\u099C\u09C7\u09B0 \u0995\u09BE\u099F\u09BF\u0982 \u0995\u09CD\u09B2\u09BF\u09AA \u098F\u09AC\u0982 \u09B0\u09BF\u099A\u09BE\u09B0\u09CD\u099C\u09C7\u09AC\u09B2 \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF\u0964 \u09A6\u09BE\u09A1\u09BC\u09BF \u0993 \u099A\u09C1\u09B2 \u09A8\u09BF\u0996\u09C1\u0981\u09A4\u09AD\u09BE\u09AC\u09C7 \u09B8\u09BE\u0987\u099C \u0995\u09B0\u09BE\u09B0 \u0986\u09A6\u09B0\u09CD\u09B6 \u0997\u09CD\u09AF\u09BE\u099C\u09C7\u099F\u0964",
+    features: [
+      "Zero-Gap Titanium Stainless Steel T-Blade",
+      "Heavy-duty Bronze Dragon Embossed Metal Body",
+      "High-Power 7000 RPM Motor with Quiet Sound Dampening",
+      "1200mAh USB Rechargeable Battery (2 Hours Runtime)",
+      "Comes with 4 Guide Combs (1.5mm, 2mm, 3mm, 4mm), cleaning brush & lube oil"
+    ],
+    specifications: {
+      "Blade Material": "Titanium Carbon Steel",
+      "Battery": "1200mAh 18650 Li-ion",
+      "Charging Time": "2 Hours via USB",
+      "Usage Time": "120 Minutes Non-stop",
+      "Voltage": "110-240V Worldwide"
+    },
+    warranty: "7 Days Checking Warranty",
+    colors: [
+      { name: "Antique Gold Dragon", hex: "#d97706" },
+      { name: "Metallic Silver Buddha", hex: "#94a3b8" }
+    ],
+    tags: ["trimmer", "grooming", "beard trimmer", "vintage t9"]
+  },
+  {
+    id: "prod-6",
+    name: "Premium New York Yankees 3D Embroidered Structured Baseball Cap",
+    banglaName: "\u09AA\u09CD\u09B0\u09BF\u09AE\u09BF\u09AF\u09BC\u09BE\u09AE \u09A8\u09BF\u0989 \u0987\u09AF\u09BC\u09B0\u09CD\u0995 \u0987\u09AF\u09BC\u09BE\u0999\u09CD\u0995\u09BF\u09B8 \u09E9\u09A1\u09BF \u098F\u09AE\u09AC\u09CD\u09B0\u09AF\u09BC\u09A1\u09BE\u09B0\u09BF \u09AC\u09C7\u09B8\u09AC\u09B2 \u0995\u09CD\u09AF\u09BE\u09AA",
+    slug: "ny-yankees-baseball-cap",
+    category: "Men's Caps & Fashion",
+    subcategory: "Baseball Caps",
+    price: 490,
+    originalPrice: 850,
+    discountPercent: 42,
+    rating: 4.7,
+    reviewCount: 88,
+    images: [
+      "https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 60,
+    soldCount: 240,
+    isFlashDeal: false,
+    isFeatured: true,
+    isTrending: false,
+    brand: "New Era Style",
+    sku: "BX-CAP-NY",
+    shortDescription: "100% breathable heavy cotton twill, high-density 3D stitched raised NY monogram, sweat-wicking inner headband, adjustable brass buckle strap.",
+    description: "Step out in timeless urban street style. This structured 6-panel cap maintains its crisp shape all day, features pre-curved visor for UV sun protection, and fits all head sizes seamlessly with the back closure buckle.",
+    banglaDescription: "\u09E7\u09E6\u09E6% \u09AA\u09BF\u0993\u09B0 \u0995\u099F\u09A8 \u09AB\u09C7\u09AC\u09CD\u09B0\u09BF\u0995\u09C7\u09B0 \u09A4\u09C8\u09B0\u09BF \u0995\u09CD\u09B2\u09BE\u09B8\u09BF\u0995 \u098F\u09A8\u0993\u09AF\u09BC\u09BE\u0987 \u09AC\u09C7\u09B8\u09AC\u09B2 \u0995\u09CD\u09AF\u09BE\u09AA\u0964 \u09AA\u09CD\u09B0\u09BF\u09AE\u09BF\u09AF\u09BC\u09BE\u09AE \u09E9\u09A1\u09BF \u09B8\u09CD\u099F\u09BF\u099A\u09BF\u0982 \u098F\u09AC\u0982 \u0985\u09CD\u09AF\u09BE\u09A1\u099C\u09BE\u09B8\u09CD\u099F\u09C7\u09AC\u09B2 \u09B8\u09BE\u0987\u099C \u09AF\u09BE \u09AF\u09C7\u0995\u09CB\u09A8\u09CB \u0995\u09BE\u09B0\u09CB \u09AE\u09BE\u09A5\u09BE\u09AF\u09BC \u09AA\u09BE\u09B0\u09AB\u09C7\u0995\u09CD\u099F\u09AD\u09BE\u09AC\u09C7 \u09AB\u09BF\u099F \u09B9\u09AF\u09BC\u0964 \u09B0\u09CB\u09A6 \u0993 \u0997\u09B0\u09AE\u09C7 \u09AA\u09CD\u09B0\u09A4\u09BF\u09A6\u09BF\u09A8\u09C7\u09B0 \u09AC\u09CD\u09AF\u09AC\u09B9\u09BE\u09B0\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u0985\u09A4\u09CD\u09AF\u09A8\u09CD\u09A4 \u0986\u09B0\u09BE\u09AE\u09A6\u09BE\u09AF\u09BC\u0995\u0964",
+    features: [
+      "100% Premium Pure Cotton Heavyweight Twill",
+      "Raised 3D Needlework Embroidery Front Logo",
+      "Embroidered ventilation eyelets for breathability in hot weather",
+      "Adjustable back cloth strap with antique brass buckle",
+      "Reinforced front crown maintains round shape permanently"
+    ],
+    specifications: {
+      "Material": "100% Washed Cotton Canvas",
+      "Circumference": "56 - 60 cm (Adjustable)",
+      "Visor Length": "7.5 cm Curved Brim",
+      "Panel Count": "6-Panel Crown with Stitching"
+    },
+    warranty: "100% Authentic Quality Guarantee",
+    colors: [
+      { name: "Deep Navy Blue", hex: "#1e3a8a" },
+      { name: "Charcoal Jet Black", hex: "#0f172a" },
+      { name: "Military Khaki", hex: "#78716c" }
+    ],
+    tags: ["cap", "fashion", "men fashion", "baseball cap", "banglaxpress caps"]
+  },
+  {
+    id: "prod-7",
+    name: "K8 Wireless Lavalier Dual Clip-on Microphone for Smartphone & PC",
+    banglaName: "\u0995\u09C7\u09EE \u0993\u09AF\u09BC\u09CD\u09AF\u09BE\u09B0\u09B2\u09C7\u09B8 \u09B2\u09CD\u09AF\u09BE\u09AD\u09BE\u09B2\u09BF\u09AF\u09BC\u09BE\u09B0 \u0995\u09B2\u09BE\u09B0 \u09AE\u09BE\u0987\u0995\u09CD\u09B0\u09CB\u09AB\u09CB\u09A8 \u099F\u09BE\u0987\u09AA-\u09B8\u09BF \u0993 \u0986\u0987\u09AB\u09CB\u09A8",
+    slug: "k8-wireless-lavalier-microphone",
+    category: "Mobile Accessories",
+    subcategory: "Lavalier Microphones",
+    price: 590,
+    originalPrice: 1150,
+    discountPercent: 48,
+    rating: 4.6,
+    reviewCount: 145,
+    images: [
+      "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 70,
+    soldCount: 530,
+    isFlashDeal: true,
+    flashDealEnd: "2026-10-15T23:59:59",
+    isFeatured: false,
+    isTrending: true,
+    badge: "CREATOR PICK",
+    brand: "K8 Studio",
+    sku: "BX-MIC-K8",
+    shortDescription: "Plug-and-play wireless collar mic for Facebook Live, YouTube videos, TikTok, vlogs, and online classes. No app or Bluetooth pairing needed.",
+    description: "Simply plug the receiver into your mobile port and clip the transmitter mic to your collar. Built-in DSP chip filters out ambient street wind and crowd noise, recording pristine 360-degree omnidirectional studio audio up to 20 meters away.",
+    banglaDescription: "\u0987\u0989\u099F\u09BF\u0989\u09AC \u0995\u09A8\u099F\u09C7\u09A8\u09CD\u099F \u0995\u09CD\u09B0\u09BF\u09AF\u09BC\u09C7\u099F\u09B0, \u099F\u09BF\u0995\u099F\u0995 \u0993 \u09AB\u09C7\u09B8\u09AC\u09C1\u0995 \u09B2\u09BE\u0987\u09AD\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u09AC\u09C7\u09B8\u09CD\u099F \u0993\u09AF\u09BC\u09CD\u09AF\u09BE\u09B0\u09B2\u09C7\u09B8 \u09AE\u09BE\u0987\u0995\u0964 \u0995\u09CB\u09A8\u09CB \u09AC\u09CD\u09B2\u09C1\u099F\u09C1\u09A5 \u09AC\u09BE \u0985\u09CD\u09AF\u09BE\u09AA \u09B2\u09BE\u0997\u09AC\u09C7 \u09A8\u09BE\u2014\u09B0\u09BF\u09B8\u09BF\u09AD\u09BE\u09B0 \u09AB\u09CB\u09A8\u09C7 \u09B2\u09BE\u0997\u09BE\u09B2\u09C7\u0987 \u09B8\u09BE\u09A5\u09C7 \u09B8\u09BE\u09A5\u09C7 \u0995\u09BE\u09A8\u09C7\u0995\u09CD\u099F \u09B9\u09AF\u09BC\u09C7 \u09AF\u09BE\u09AF\u09BC\u0964 \u0986\u09B6\u09C7\u09AA\u09BE\u09B6\u09C7\u09B0 \u09A8\u09AF\u09BC\u09C7\u099C \u09AC\u09CD\u09B2\u0995 \u0995\u09B0\u09C7 \u09B8\u09CD\u09AA\u09B7\u09CD\u099F \u09AD\u09AF\u09BC\u09C7\u09B8 \u09B0\u09C7\u0995\u09B0\u09CD\u09A1 \u0995\u09B0\u09C7\u0964",
+    features: [
+      "True Plug and Play (Auto connection in 1 second)",
+      "Intelligent DSP Active Noise Cancellation",
+      "20 Meters Barrier-Free Transmission distance",
+      "360\xB0 Omnidirectional Sound Pickup sponge",
+      "Includes Lightning converter adapter for iPhones"
+    ],
+    specifications: {
+      "Frequency Range": "2.4GHz Digital RF",
+      "Transmission Delay": "0.009s Ultra-low",
+      "Battery Capacity": "80mAh (Up to 10 Hours usage)",
+      "Port Compatibility": "Type-C + Lightning (iPhone)",
+      "Charging Time": "About 1.5 Hours"
+    },
+    warranty: "7 Days Replacement Warranty",
+    colors: [
+      { name: "Standard Black", hex: "#18181b" }
+    ],
+    tags: ["microphone", "vlog", "youtube", "content creator", "k8 wireless"]
+  },
+  {
+    id: "prod-8",
+    name: "Stainless Steel Double-Wall Electric Hot Water Kettle 2.0L",
+    banglaName: "\u09B8\u09CD\u099F\u09C7\u0987\u09A8\u09B2\u09C7\u09B8 \u09B8\u09CD\u099F\u09BF\u09B2 \u0987\u09B2\u09C7\u0995\u099F\u09CD\u09B0\u09BF\u0995 \u0995\u09C7\u099F\u09B2\u09BF \u09E8 \u09B2\u09BF\u099F\u09BE\u09B0 \u0985\u099F\u09CB \u0995\u09BE\u099F-\u0985\u09AB",
+    slug: "stainless-steel-electric-kettle-2l",
+    category: "Home & Kitchen",
+    subcategory: "Electric Kettles",
+    price: 750,
+    originalPrice: 1250,
+    discountPercent: 40,
+    rating: 4.8,
+    reviewCount: 215,
+    images: [
+      "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1517256064527-09c73fc73e38?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 40,
+    soldCount: 380,
+    isFlashDeal: false,
+    isFeatured: true,
+    isTrending: false,
+    brand: "Scarlett / DSP",
+    sku: "BX-KET-2L",
+    shortDescription: "1500W rapid boiling element boils 2 liters of tea water in under 3 minutes with automatic steam shut-off and boil-dry protection.",
+    description: "Food grade 304 stainless steel interior ensures safe, chemical-free drinking water. Features 360-degree swivel cordless base, one-touch pop-up lid, and ergonomic heat-insulated stay-cool handle.",
+    banglaDescription: "\u09A6\u09CD\u09B0\u09C1\u09A4 \u099A\u09BE, \u0995\u09AB\u09BF \u09AC\u09BE \u0997\u09B0\u09AE \u09AA\u09BE\u09A8\u09BF\u09B0 \u099C\u09A8\u09CD\u09AF \u09E8 \u09B2\u09BF\u099F\u09BE\u09B0\u09C7\u09B0 \u09B6\u0995\u09CD\u09A4\u09BF\u09B6\u09BE\u09B2\u09C0 \u0987\u09B2\u09C7\u0995\u099F\u09CD\u09B0\u09BF\u0995 \u0995\u09C7\u099F\u09B2\u09BF\u0964 \u09AA\u09BE\u09A8\u09BF \u09AB\u09C1\u099F\u09C7 \u0997\u09C7\u09B2\u09C7 \u09A8\u09BF\u099C\u09C7 \u09A8\u09BF\u099C\u09C7\u0987 \u09B8\u09C1\u0987\u099A \u0985\u09AB \u09B9\u09AF\u09BC\u09C7 \u09AF\u09BE\u09AF\u09BC\u0964 \u099F\u09C7\u0995\u09B8\u0987 \u09B8\u09CD\u099F\u09C7\u0987\u09A8\u09B2\u09C7\u09B8 \u09B8\u09CD\u099F\u09BF\u09B2 \u09AC\u09A1\u09BF \u09AF\u09BE \u09B8\u09B9\u099C\u09C7 \u09AE\u09B0\u09BF\u099A\u09BE \u09A7\u09B0\u09C7 \u09A8\u09BE\u0964",
+    features: [
+      "Food-Grade 304 Anti-Rust Stainless Steel Inner Tank",
+      "1500W High Speed Rapid Boiling Element",
+      "Automatic Shut-Off when water boils or kettle is empty",
+      "360\xB0 Rotational Base with concealed power cord storage",
+      "LED power indicator light on the bottom base"
+    ],
+    specifications: {
+      "Capacity": "2.0 Liters",
+      "Power Rating": "1500W / 220V 50Hz",
+      "Boiling Speed": "2 to 3 Minutes",
+      "Safety": "Auto-cutoff thermostat with thermal fuse",
+      "Body": "Brushed Stainless Steel"
+    },
+    warranty: "1 Month Replacement Warranty",
+    colors: [
+      { name: "Silver Steel & Black Handle", hex: "#64748b" }
+    ],
+    tags: ["electric kettle", "kitchen", "water boiler", "home appliance"]
+  },
+  {
+    id: "prod-9",
+    name: "Astronaut Galaxy Starry Night Light Laser Projector with Remote",
+    banglaName: "\u0985\u09CD\u09AF\u09BE\u09B8\u09CD\u099F\u09CD\u09B0\u09CB\u09A8\u099F \u0997\u09CD\u09AF\u09BE\u09B2\u09BE\u0995\u09CD\u09B8\u09BF \u09B8\u09CD\u099F\u09BE\u09B0\u09B0\u09BF \u09A8\u09BE\u0987\u099F \u09B2\u09BE\u0987\u099F \u09AA\u09CD\u09B0\u099C\u09C7\u0995\u09CD\u099F\u09B0 \u09B0\u09BF\u09AE\u09CB\u099F \u09B8\u09B9",
+    slug: "astronaut-galaxy-starry-projector",
+    category: "Home & Kitchen",
+    subcategory: "Smart Lamps",
+    price: 1190,
+    originalPrice: 1850,
+    discountPercent: 35,
+    rating: 4.9,
+    reviewCount: 198,
+    images: [
+      "https://images.unsplash.com/photo-1517404215738-15263e9f9178?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1543783207-ec64e4d95325?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 35,
+    soldCount: 460,
+    isFlashDeal: true,
+    flashDealEnd: "2026-10-15T23:59:59",
+    isFeatured: true,
+    isTrending: true,
+    badge: "VIRAL",
+    brand: "SpaceCraft",
+    sku: "BX-LGT-AST",
+    shortDescription: "360\xB0 magnetic rotating astronaut head projects breathtaking nebula clouds and twinkling laser stars across your bedroom ceiling.",
+    description: "Transform any room into a magical cosmic planetarium. Comes with 8 vivid nebula color modes, adjustable brightness, starry speed controls, and a smart sleep timer remote control.",
+    banglaDescription: "\u0998\u09B0\u09C7\u09B0 \u099B\u09BE\u09A6 \u0993 \u09A6\u09C7\u09AF\u09BC\u09BE\u09B2\u0995\u09C7 \u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09C1\u09A8 \u09B0\u09BE\u09A4\u09C7\u09B0 \u09AE\u09BE\u09AF\u09BC\u09BE\u09AC\u09C0 \u09AE\u09B9\u09BE\u0995\u09BE\u09B6! \u09E9\u09EC\u09E6 \u09A1\u09BF\u0997\u09CD\u09B0\u09BF \u0998\u09C1\u09B0\u09BE\u09A8\u09CB \u09AF\u09BE\u09AF\u09BC \u098F\u09AE\u09A8 \u0985\u09CD\u09AF\u09BE\u09B8\u09CD\u099F\u09CD\u09B0\u09CB\u09A8\u099F \u09AA\u09CD\u09B0\u099C\u09C7\u0995\u09CD\u099F\u09B0\u0964 \u09B0\u09BF\u09AE\u09CB\u099F\u09C7\u09B0 \u09B8\u09BE\u09B9\u09BE\u09AF\u09CD\u09AF\u09C7 \u0986\u09B2\u09CB\u09B0 \u09B0\u0999, \u0997\u09A4\u09BF \u098F\u09AC\u0982 \u099F\u09BE\u0987\u09AE\u09BE\u09B0 \u09B8\u09C7\u099F \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u0964 \u09AC\u09BE\u099A\u09CD\u099A\u09BE \u0993 \u09AC\u09A1\u09BC \u09B8\u09AC\u09BE\u09B0 \u0985\u09A4\u09CD\u09AF\u09A8\u09CD\u09A4 \u09AA\u099B\u09A8\u09CD\u09A6\u09C7\u09B0 \u0989\u09AA\u09B9\u09BE\u09B0\u0964",
+    features: [
+      "8 Stunning Nebula Modes with Real Green Twinkling Stars",
+      "360\xB0 Magnetic Rotatable Head to project anywhere",
+      "Included Wireless Remote Controller (Range up to 5 meters)",
+      "45 / 90 Minute Sleep Auto-Shutoff Timer",
+      "Lunar base stand with textured moon surface"
+    ],
+    specifications: {
+      "Light Source": "LED Nebula + 532nm Green Laser",
+      "Control Mode": "Remote Control + Astronaut Back Buttons",
+      "Power Supply": "USB 5V/1A (Plug to any phone adapter)",
+      "Coverage Area": "15 - 50 Square Meters"
+    },
+    warranty: "7 Days Replacement Guarantee",
+    colors: [
+      { name: "Cosmic White", hex: "#f8fafc" },
+      { name: "Lunar Black", hex: "#18181b" }
+    ],
+    tags: ["astronaut", "projector", "night light", "room decor", "galaxy"]
+  },
+  {
+    id: "prod-10",
+    name: "Meetion MT-K9300 RGB Backlit Gaming Keyboard and Optical Mouse Combo",
+    banglaName: "\u09AE\u09BF\u09B6\u09A8 \u0986\u09B0\u099C\u09BF\u09AC\u09BF \u09AC\u09CD\u09AF\u09BE\u0995\u09B2\u09BF\u099F \u0997\u09C7\u09AE\u09BF\u0982 \u0995\u09BF\u09AC\u09CB\u09B0\u09CD\u09A1 \u0993 \u0985\u09AA\u099F\u09BF\u0995\u09CD\u09AF\u09BE\u09B2 \u09AE\u09BE\u0989\u09B8 \u0995\u09AE\u09CD\u09AC\u09CB",
+    slug: "meetion-rgb-gaming-keyboard-mouse-combo",
+    category: "Computer & Gaming",
+    subcategory: "Keyboards & Mice",
+    price: 1550,
+    originalPrice: 2200,
+    discountPercent: 29,
+    rating: 4.7,
+    reviewCount: 76,
+    images: [
+      "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 28,
+    soldCount: 140,
+    isFlashDeal: false,
+    isFeatured: true,
+    isTrending: false,
+    brand: "Meetion",
+    sku: "BX-PC-9300",
+    shortDescription: "Rainbow backlit tactile keyboard with 19-key anti-ghosting, paired with high precision 3200 DPI ergonomic RGB gaming mouse.",
+    description: "Engineered for gamers, coders, and office enthusiasts. Features quiet tactile key switches, spill-resistant braided cable, multimedia hotkeys, and breathing RGB light effects.",
+    banglaDescription: "\u09AC\u09BE\u099C\u09C7\u099F\u09C7\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 \u09B8\u09C7\u09B0\u09BE \u0986\u09B0\u099C\u09BF\u09AC\u09BF \u09AC\u09CD\u09AF\u09BE\u0995\u09B2\u09BF\u099F \u0997\u09C7\u09AE\u09BF\u0982 \u0995\u09BF\u09AC\u09CB\u09B0\u09CD\u09A1 \u0993 \u09AE\u09BE\u0989\u09B8 \u09B8\u09C7\u099F\u0964 \u09B0\u09BE\u09A4\u09C7\u09B0 \u09AC\u09C7\u09B2\u09BE \u099A\u09AE\u09CE\u0995\u09BE\u09B0 \u0986\u09B2\u09CB \u099B\u09A1\u09BC\u09BE\u09AF\u09BC, \u0995\u09C0\u09B8\u09CD\u099F\u09CD\u09B0\u09CB\u0995 \u0985\u09A4\u09CD\u09AF\u09A8\u09CD\u09A4 \u09B8\u09CD\u09AE\u09C1\u09A5 \u0993 \u099F\u09C7\u0995\u09B8\u0987\u0964 \u09B2\u09CD\u09AF\u09BE\u09AA\u099F\u09AA \u098F\u09AC\u0982 \u09A1\u09C7\u0995\u09CD\u09B8\u099F\u09AA \u0989\u09AD\u09AF\u09BC\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09B8\u09B0\u09BE\u09B8\u09B0\u09BF \u09B8\u09BE\u09AA\u09CB\u09B0\u09CD\u099F \u0995\u09B0\u09C7\u0964",
+    features: [
+      "Dynamic 7-Color Rainbow LED Backlighting",
+      "19 Anti-Ghosting Conflict-Free Gaming Keys",
+      "4-Level DPI Switchable Mouse (800 - 1600 - 2400 - 3200 DPI)",
+      "Spill-Proof Drainage Holes & Heavy-duty Braided Cable",
+      "Plug and Play USB: Compatible with Windows, Mac, Linux"
+    ],
+    specifications: {
+      "Keyboard Keys": "104 Standard + 12 Multimedia FN Keys",
+      "Mouse Sensor": "High-Precision Optical Engine",
+      "Cable Length": "1.5 Meter Durable Braided Cord",
+      "Key Life": "Over 10 Million Keystrokes"
+    },
+    warranty: "1 Year Replacement Warranty",
+    colors: [
+      { name: "Matte Black RGB", hex: "#0f172a" }
+    ],
+    tags: ["keyboard", "mouse", "gaming", "rgb", "computer accessories"]
+  },
+  {
+    id: "prod-11",
+    name: "DSP 8-in-1 Multifunction Digital Touchscreen Air Fryer 5.5L",
+    banglaName: "\u09A1\u09BF\u098F\u09B8\u09AA\u09BF \u09EE-\u0987\u09A8-\u09E7 \u09AE\u09BE\u09B2\u09CD\u099F\u09BF\u09AB\u09BE\u0982\u09B6\u09A8 \u09A1\u09BF\u099C\u09BF\u099F\u09BE\u09B2 \u098F\u09AF\u09BC\u09BE\u09B0 \u09AB\u09CD\u09B0\u09BE\u09AF\u09BC\u09BE\u09B0 \u09EB.\u09EB \u09B2\u09BF\u099F\u09BE\u09B0",
+    slug: "dsp-8-in-1-digital-air-fryer-5l",
+    category: "Home & Kitchen",
+    subcategory: "Air Fryers",
+    price: 6490,
+    originalPrice: 8500,
+    discountPercent: 23,
+    rating: 4.9,
+    reviewCount: 54,
+    images: [
+      "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 16,
+    soldCount: 95,
+    isFlashDeal: false,
+    isFeatured: true,
+    isTrending: false,
+    badge: "HEALTHY LIFE",
+    brand: "DSP Germany",
+    sku: "BX-AF-55",
+    shortDescription: "Enjoy 85% less oil and guilt-free crispy fried chicken, fries, fish, and baked cakes with 360\xB0 rapid hot air vortex technology.",
+    description: "The DSP 5.5L Digital Air Fryer brings healthy gourmet cooking to Bangladeshi homes. Comes with an intuitive one-touch LED touchscreen with 8 pre-programmed food settings, non-stick dishwasher-safe basket, and automatic timer alert.",
+    banglaDescription: "\u09A4\u09C7\u09B2 \u099B\u09BE\u09A1\u09BC\u09BE \u09B8\u09CD\u09AC\u09BE\u09B8\u09CD\u09A5\u09CD\u09AF\u0995\u09B0 \u09AE\u09C1\u099A\u09AE\u09C1\u099A\u09C7 \u099A\u09BF\u0995\u09C7\u09A8 \u09AB\u09CD\u09B0\u09BE\u0987, \u09B8\u09AE\u09C1\u099A\u09BE, \u09B0\u09CB\u09B2 \u0993 \u09AB\u09CD\u09B0\u09C7\u099E\u09CD\u099A \u09AB\u09CD\u09B0\u09BE\u0987 \u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09C1\u09A8 \u0996\u09C1\u09AC \u09B8\u09B9\u099C\u09C7\u0964 \u09EE\u09EB% \u0995\u09AE \u09A4\u09C7\u09B2\u09C7 \u0996\u09BE\u09AC\u09BE\u09B0 \u09B0\u09BE\u09A8\u09CD\u09A8\u09BE \u09B9\u09AF\u09BC \u09AF\u09BE \u09AA\u09C1\u09B0\u09CB \u09AA\u09B0\u09BF\u09AC\u09BE\u09B0\u09C7\u09B0 \u09B8\u09CD\u09AC\u09BE\u09B8\u09CD\u09A5\u09CD\u09AF\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u09A8\u09BF\u09B0\u09BE\u09AA\u09A6\u0964 \u09EB.\u09EB \u09B2\u09BF\u099F\u09BE\u09B0 \u09A7\u09BE\u09B0\u09A3\u0995\u09CD\u09B7\u09AE\u09A4\u09BE \u09AC\u09A1\u09BC \u09AA\u09B0\u09BF\u09AC\u09BE\u09B0\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u0986\u09A6\u09B0\u09CD\u09B6\u0964",
+    features: [
+      "Large 5.5L Family Capacity Non-Stick Basket",
+      "8 Intelligent One-Touch Cooking Presets",
+      "360\xB0 High Speed Superheated Air Circulation",
+      "Adjustable Temperature 80\xB0C to 200\xB0C with 60-Minute Timer",
+      "Food-grade Teflon coating basket for quick effortless cleanup"
+    ],
+    specifications: {
+      "Capacity": "5.5 Liters",
+      "Power": "1400W High Efficiency Heating",
+      "Control Panel": "Smart Digital LED Touch Screen",
+      "Voltage": "220V-240V 50Hz"
+    },
+    warranty: "1 Year Motor Service Warranty",
+    colors: [
+      { name: "Piano Glossy Black with Gold Trim", hex: "#18181b" }
+    ],
+    tags: ["air fryer", "kitchen", "oil free", "healthy cooking"]
+  },
+  {
+    id: "prod-12",
+    name: "Portable USB Rechargeable Bladeless Hanging Neck Fan",
+    banglaName: "\u09AA\u09CB\u09B0\u09CD\u099F\u09C7\u09AC\u09B2 \u09B0\u09BF\u099A\u09BE\u09B0\u09CD\u099C\u09C7\u09AC\u09B2 \u09AC\u09CD\u09B2\u09C7\u09A1\u09B2\u09C7\u09B8 \u09A8\u09C7\u0995 \u09AB\u09CD\u09AF\u09BE\u09A8 \u0997\u09B0\u09AE\u09C7 \u0986\u09B0\u09BE\u09AE\u09A6\u09BE\u09AF\u09BC\u0995",
+    slug: "portable-rechargeable-neck-fan",
+    category: "Home & Kitchen",
+    subcategory: "Mini Fans",
+    price: 850,
+    originalPrice: 1350,
+    discountPercent: 37,
+    rating: 4.6,
+    reviewCount: 118,
+    images: [
+      "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?w=800&auto=format&fit=crop&q=80"
+    ],
+    inStock: true,
+    stockCount: 65,
+    soldCount: 390,
+    isFlashDeal: true,
+    flashDealEnd: "2026-10-15T23:59:59",
+    isFeatured: false,
+    isTrending: true,
+    badge: "SUMMER HIT",
+    brand: "CoolBreeze",
+    sku: "BX-FAN-NK",
+    shortDescription: "Hands-free 360\xB0 twin turbine cooling around your neck. Safe bladeless design won't tangle long hair, 3 adjustable wind speeds.",
+    description: "Beat the Bangladeshi summer heat while commuting, walking outside, cooking, or traveling on public transport. The flexible medical silicone collar rests gently around the neck with whisper-quiet brushless motors.",
+    banglaDescription: "\u09B0\u09BE\u09B8\u09CD\u09A4\u09BE\u09AF\u09BC \u099C\u09CD\u09AF\u09BE\u09AE\u09C7 \u09AC\u09BE \u09B0\u09BE\u09A8\u09CD\u09A8\u09BE\u09B0 \u09B8\u09AE\u09AF\u09BC \u0998\u09BE\u09AE\u09C7\u09B0 \u0995\u09B7\u09CD\u099F \u09A5\u09C7\u0995\u09C7 \u09AE\u09C1\u0995\u09CD\u09A4\u09BF \u09AA\u09BE\u09A8\u0964 \u0997\u09B2\u09BE\u09AF\u09BC \u099D\u09C1\u09B2\u09BF\u09AF\u09BC\u09C7 \u09B0\u09BE\u0996\u09BE \u09AF\u09BE\u09AF\u09BC \u098F\u0987 \u09AC\u09CD\u09B2\u09C7\u09A1\u09B2\u09C7\u09B8 \u09A8\u09C7\u0995 \u09AB\u09CD\u09AF\u09BE\u09A8\u0964 \u099A\u09C1\u09B2 \u0986\u099F\u0995\u09C7 \u09AF\u09BE\u0993\u09AF\u09BC\u09BE\u09B0 \u0995\u09CB\u09A8\u09CB \u09AD\u09AF\u09BC \u09A8\u09C7\u0987\u0964 \u098F\u0995\u09AC\u09BE\u09B0 \u099A\u09BE\u09B0\u09CD\u099C\u09C7 \u09EC \u0998\u09A8\u09CD\u099F\u09BE \u09AA\u09B0\u09CD\u09AF\u09A8\u09CD\u09A4 \u09A0\u09BE\u09A8\u09CD\u09A1\u09BE \u09AC\u09BE\u09A4\u09BE\u09B8 \u09AA\u09CD\u09B0\u09A6\u09BE\u09A8 \u0995\u09B0\u09C7\u0964",
+    features: [
+      "Twin Turbine Bladeless Design (100% hair-safe)",
+      "3 Air Velocity Speed Levels (Gentle, Natural, Strong Breeze)",
+      "Up to 6 Hours continuous battery runtime",
+      "Ergonomic skin-friendly food-grade silicone band",
+      "Universal USB Type-C charging port"
+    ],
+    specifications: {
+      "Battery Capacity": "2400mAh Dual Cells",
+      "Charging Time": "2.5 Hours",
+      "Working Time": "3 - 6 Hours depending on speed",
+      "Weight": "220 grams Lightweight"
+    },
+    warranty: "7 Days Replacement Guarantee",
+    colors: [
+      { name: "Arctic White", hex: "#f8fafc" },
+      { name: "Forest Green", hex: "#15803d" },
+      { name: "Sakura Pink", hex: "#f472b6" }
+    ],
+    tags: ["fan", "neck fan", "summer", "portable cooling"]
+  }
+];
+var VALID_COUPONS = [
+  {
+    code: "BANGLA10",
+    title: "10% off for Smart Gadgets and Accessories",
+    discountType: "percentage",
+    amount: 10,
+    minSpend: 1e3,
+    description: "10% instant discount on orders above \u09F31,000",
+    expiryDate: "2026-12-31",
+    status: "active",
+    usageCount: 89
+  },
+  {
+    code: "EXPRESS50",
+    title: "\u09F350 flat discount for first order",
+    discountType: "fixed",
+    amount: 50,
+    minSpend: 800,
+    description: "Flat \u09F350 discount on your order",
+    expiryDate: "2026-12-31",
+    status: "active",
+    usageCount: 142
+  },
+  {
+    code: "EID20",
+    title: "20% off Mega Festival Voucher",
+    discountType: "percentage",
+    amount: 20,
+    minSpend: 1500,
+    description: "20% special discount on orders above \u09F31,500",
+    expiryDate: "2026-06-30",
+    status: "active",
+    usageCount: 57
+  },
+  {
+    code: "FREESHIP",
+    title: "\u09F360 delivery subsidy on orders above \u09F32,000",
+    discountType: "fixed",
+    amount: 60,
+    minSpend: 2e3,
+    description: "\u09F360 off on delivery fee for orders above \u09F32,000",
+    expiryDate: "2026-06-30",
+    status: "active",
+    usageCount: 64
+  }
+];
+
 // server/db.ts
 var DATA_DIR2 = path3.resolve(process.cwd(), ".data");
 var DB_FILE = path3.join(DATA_DIR2, "banglaxpress-dropship-db.json");
+var CMS_UPLOADS_DIR2 = path3.resolve(process.cwd(), ".data", "cms-uploads");
+var dbWriteVersion = 1;
+function getDbVersion() {
+  return dbWriteVersion;
+}
+var OPTIMIZED_AISTUDIO_WEBP_MAP = {
+  "/assets/aistudio/BanglaXpress_H1_d3ff8166.png": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+  "/assets/aistudio/BanglaXpress_H2_a22bb796.png": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+  "/assets/aistudio/BanglaXpre_H3_07ff195f.png": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+  "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png": "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp",
+  "/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.png": "/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.webp"
+};
+function upgradeStorefrontImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+  let next = rawUrl;
+  for (const [pngPath, webpPath] of Object.entries(OPTIMIZED_AISTUDIO_WEBP_MAP)) {
+    if (next.endsWith(pngPath)) {
+      next = next.slice(0, next.length - pngPath.length) + webpPath;
+      break;
+    }
+  }
+  return next;
+}
+function extractDataUriImageToMedia(rawUrl, prefix = "asset") {
+  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return upgradeStorefrontImageUrl(rawUrl);
+  const rawExt = match[1].toLowerCase();
+  const ext = rawExt === "jpeg" ? "jpg" : rawExt;
+  const b64 = match[2].replace(/\s+/g, "");
+  const buf = Buffer.from(b64, "base64");
+  if (!buf.length || buf.length > 10 * 1024 * 1024) return rawUrl;
+  const safePrefix = String(prefix || "asset").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48) || "asset";
+  const hash = crypto5.createHash("sha256").update(buf).digest("hex").slice(0, 12);
+  const fileName = `${safePrefix}-${hash}.${ext}`;
+  if (!fs3.existsSync(CMS_UPLOADS_DIR2)) {
+    fs3.mkdirSync(CMS_UPLOADS_DIR2, { recursive: true });
+  }
+  const destPath = path3.resolve(CMS_UPLOADS_DIR2, fileName);
+  if (!destPath.startsWith(CMS_UPLOADS_DIR2 + path3.sep)) {
+    return rawUrl;
+  }
+  if (!fs3.existsSync(destPath)) {
+    fs3.writeFileSync(destPath, buf);
+  }
+  return `/cms-media/${fileName}`;
+}
 function generateCollectionSlug(title, existingSlugs = []) {
   const base = String(title || "").toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "") || `collection-${Date.now()}`;
   if (!existingSlugs.includes(base)) return base;
@@ -5713,7 +6152,7 @@ var DEFAULT_STORE_COLLECTIONS = [
     conditionValue: "Gadgets",
     productIds: [],
     excludedProductIds: [],
-    image: "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png",
+    image: "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp",
     badgeLogoText: "BANGLA XPRESS GADGETS",
     themeTemplate: "Default collection",
     published: true,
@@ -6708,6 +7147,7 @@ function ensureAllSuppliersConfigured(db) {
   }
   return mutated;
 }
+var lastFileMtimeMs = 0;
 function readDb() {
   try {
     if (!fs3.existsSync(DATA_DIR2)) {
@@ -6717,10 +7157,17 @@ function readDb() {
       const initial = inMemoryDbFallback || createDefaultState();
       ensureAllSuppliersConfigured(initial);
       inMemoryDbFallback = initial;
+      lastFileMtimeMs = Date.now();
       fs3.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
       return initial;
     }
+    const stats = fs3.statSync(DB_FILE);
+    if (inMemoryDbFallback && stats.mtimeMs <= lastFileMtimeMs) {
+      return inMemoryDbFallback;
+    }
     const raw = fs3.readFileSync(DB_FILE, "utf8");
+    lastFileMtimeMs = stats.mtimeMs;
+    dbWriteVersion++;
     const parsed = JSON.parse(raw);
     const base = createDefaultState();
     const merged = {
@@ -6803,22 +7250,34 @@ function readDb() {
           ...ap,
           directAnswerSummary: replaceComDomain(ap.directAnswerSummary) || ap.directAnswerSummary
         })) : defaultSeo.aeoPages;
+        const normalizedPrimarySiteUrl = normalizeCanonicalSiteUrl(
+          replaceComDomain(savedSeo.primarySiteUrl) || defaultSeo.primarySiteUrl
+        );
+        const normalizedTechSiteUrl = normalizeCanonicalSiteUrl(
+          replaceComDomain(savedSeo.technicalSeo?.primarySiteUrl) || defaultSeo.technicalSeo.primarySiteUrl
+        );
+        const rawRobots = replaceComDomain(savedSeo.technicalSeo?.robotsTxt) || "";
+        const normLines = (s) => s.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+        const legacyDefaultRobots = "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /checkout\nSitemap: https://banglaxpress.store/sitemap.xml";
+        const upgradedRobotsTxt = !rawRobots.trim() || normLines(rawRobots) === legacyDefaultRobots ? buildDefaultRobotsTxt(normalizedTechSiteUrl) : rawRobots;
         return {
           ...defaultSeo,
           ...savedSeo,
-          primarySiteUrl: replaceComDomain(savedSeo.primarySiteUrl) || defaultSeo.primarySiteUrl,
+          primarySiteUrl: normalizedPrimarySiteUrl,
           aeoEntity: {
             ...defaultSeo.aeoEntity,
             ...savedSeo.aeoEntity || {},
-            organizationUrl: replaceComDomain(savedSeo.aeoEntity?.organizationUrl) || defaultSeo.aeoEntity.organizationUrl,
+            organizationUrl: normalizeCanonicalSiteUrl(
+              replaceComDomain(savedSeo.aeoEntity?.organizationUrl) || defaultSeo.aeoEntity.organizationUrl
+            ),
             logoUrl: replaceComDomain(savedSeo.aeoEntity?.logoUrl) || defaultSeo.aeoEntity.logoUrl,
             contactEmail: replaceComDomain(savedSeo.aeoEntity?.contactEmail) || defaultSeo.aeoEntity.contactEmail
           },
           technicalSeo: {
             ...defaultSeo.technicalSeo,
             ...savedSeo.technicalSeo || {},
-            primarySiteUrl: replaceComDomain(savedSeo.technicalSeo?.primarySiteUrl) || defaultSeo.technicalSeo.primarySiteUrl,
-            robotsTxt: replaceComDomain(savedSeo.technicalSeo?.robotsTxt) || defaultSeo.technicalSeo.robotsTxt,
+            primarySiteUrl: normalizedTechSiteUrl,
+            robotsTxt: upgradedRobotsTxt,
             redirects: Array.isArray(savedSeo.technicalSeo?.redirects) ? savedSeo.technicalSeo.redirects : defaultSeo.technicalSeo.redirects,
             notFoundLogs: Array.isArray(savedSeo.technicalSeo?.notFoundLogs) ? savedSeo.technicalSeo.notFoundLogs : defaultSeo.technicalSeo.notFoundLogs
           },
@@ -6912,25 +7371,30 @@ function readDb() {
       cmsAddressMigrated = true;
     }
     const defaultHeroBannerByPageKey = {
-      "page-1": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "/about-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "page-2": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      "/return-policy": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      "page-3": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
-      "/terms": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
-      "page-4": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "/privacy-policy": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "page-5": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      "/delivery-guide": "/assets/aistudio/BanglaXpress_H2_a22bb796.png",
-      "page-contact": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "/contact-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.png",
-      "page-faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.png",
-      "/faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.png"
+      "page-1": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "/about-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "page-2": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      "/return-policy": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      "page-3": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+      "/terms": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+      "page-4": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "/privacy-policy": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "page-5": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      "/delivery-guide": "/assets/aistudio/BanglaXpress_H2_a22bb796.webp",
+      "page-contact": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "/contact-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
+      "page-faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp",
+      "/faq": "/assets/aistudio/BanglaXpre_H3_07ff195f.webp"
     };
     let cmsPageHeroMigrated = false;
     merged.cms.pages = merged.cms.pages.map((p) => {
+      const upgradedExisting = upgradeStorefrontImageUrl(p.featuredImage || "");
+      if (upgradedExisting && upgradedExisting !== p.featuredImage) {
+        cmsPageHeroMigrated = true;
+        return { ...p, featuredImage: upgradedExisting };
+      }
       if (p.featuredImage && p.featuredImage.trim()) return p;
-      const mappedBanner = defaultHeroBannerByPageKey[p.id] || defaultHeroBannerByPageKey[p.slug] || "/assets/aistudio/BanglaXpress_H1_d3ff8166.png";
+      const mappedBanner = defaultHeroBannerByPageKey[p.id] || defaultHeroBannerByPageKey[p.slug] || "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp";
       cmsPageHeroMigrated = true;
       return {
         ...p,
@@ -6938,6 +7402,65 @@ function readDb() {
         featuredImageAlt: p.featuredImageAlt || p.titleEn || "BanglaXpress Hero Banner"
       };
     });
+    let webpMediaMigrated = false;
+    merged.cms.mediaAssets = merged.cms.mediaAssets.map((m) => {
+      const nextUrl = upgradeStorefrontImageUrl(m.url);
+      if (nextUrl !== m.url) {
+        webpMediaMigrated = true;
+        return { ...m, url: nextUrl };
+      }
+      return m;
+    });
+    merged.cms.heroBanners = merged.cms.heroBanners.map((b) => {
+      const d = upgradeStorefrontImageUrl(b.desktopImageUrl);
+      const m = upgradeStorefrontImageUrl(b.mobileImageUrl);
+      if (d !== b.desktopImageUrl || m !== b.mobileImageUrl) {
+        webpMediaMigrated = true;
+        return { ...b, desktopImageUrl: d, mobileImageUrl: m };
+      }
+      return b;
+    });
+    if (Array.isArray(merged.seo_marketing?.pagesMetadata)) {
+      merged.seo_marketing.pagesMetadata = merged.seo_marketing.pagesMetadata.map((pm) => {
+        const nextOg = pm.ogImage ? upgradeStorefrontImageUrl(pm.ogImage) : pm.ogImage;
+        if (nextOg !== pm.ogImage) {
+          webpMediaMigrated = true;
+          return { ...pm, ogImage: nextOg };
+        }
+        return pm;
+      });
+    }
+    let mediaExtracted = false;
+    merged.collections = merged.collections.map((col) => {
+      if (!col.image) return col;
+      const nextImg = extractDataUriImageToMedia(col.image, col.id || "col");
+      if (nextImg !== col.image) {
+        mediaExtracted = true;
+        return { ...col, image: nextImg };
+      }
+      return col;
+    });
+    if (Array.isArray(merged.custom_products)) {
+      merged.custom_products = merged.custom_products.map((prod) => {
+        let changed = false;
+        const nextImages = Array.isArray(prod.images) ? prod.images.map((img, idx) => {
+          const out = extractDataUriImageToMedia(img, `${prod.id || "prod"}-${idx}`);
+          if (out !== img) changed = true;
+          return out;
+        }) : prod.images;
+        const nextMedia = Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m, idx) => {
+          const out = extractDataUriImageToMedia(m.url, `${prod.id || "prod"}-m-${idx}`);
+          if (out !== m.url) {
+            changed = true;
+            return { ...m, url: out };
+          }
+          return m;
+        }) : prod.mediaItems;
+        if (!changed) return prod;
+        mediaExtracted = true;
+        return { ...prod, images: nextImages, mediaItems: nextMedia };
+      });
+    }
     const defaultCmsMedia = createDefaultCmsState().mediaAssets;
     for (const extraBannerId of ["med-h2", "med-h3"]) {
       if (!merged.cms.mediaAssets.some((m) => m.id === extraBannerId)) {
@@ -6948,9 +7471,9 @@ function readDb() {
         }
       }
     }
-    const needsSeoDomainMigration = parsed.seo_marketing?.primarySiteUrl === "https://banglaxpress.com" || parsed.seo_marketing?.technicalSeo?.primarySiteUrl === "https://banglaxpress.com";
+    const needsSeoDomainMigration = parsed.seo_marketing?.primarySiteUrl === "https://banglaxpress.com" || parsed.seo_marketing?.technicalSeo?.primarySiteUrl === "https://banglaxpress.com" || typeof parsed.seo_marketing?.primarySiteUrl === "string" && parsed.seo_marketing.primarySiteUrl.includes("www.banglaxpress.store") || typeof parsed.seo_marketing?.technicalSeo?.robotsTxt === "string" && parsed.seo_marketing.technicalSeo.robotsTxt.trim() !== merged.seo_marketing.technicalSeo.robotsTxt.trim();
     const cmsScheduledMutated = runCmsScheduler(merged.cms);
-    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || !parsed.cms) {
+    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || webpMediaMigrated || mediaExtracted || !parsed.cms) {
       writeDb(merged);
     }
     inMemoryDbFallback = merged;
@@ -6965,6 +7488,7 @@ function readDb() {
 }
 function writeDb(state) {
   inMemoryDbFallback = state;
+  dbWriteVersion++;
   try {
     if (!fs3.existsSync(DATA_DIR2)) {
       fs3.mkdirSync(DATA_DIR2, { recursive: true });
@@ -6972,6 +7496,9 @@ function writeDb(state) {
     const tmpFile = `${DB_FILE}.tmp`;
     fs3.writeFileSync(tmpFile, JSON.stringify(state, null, 2), "utf8");
     fs3.renameSync(tmpFile, DB_FILE);
+    if (fs3.existsSync(DB_FILE)) {
+      lastFileMtimeMs = fs3.statSync(DB_FILE).mtimeMs;
+    }
   } catch {
   }
 }
@@ -7152,7 +7679,7 @@ function buildBootstrapPayload(db, role) {
 }
 
 // server/adapters/aliexpressAdapter.ts
-import crypto6 from "crypto";
+import crypto7 from "crypto";
 
 // server/adapters/types.ts
 var SupplierIntegrationError = class extends Error {
@@ -7165,7 +7692,7 @@ var SupplierIntegrationError = class extends Error {
 };
 
 // server/adapters/partnerGatewayAdapter.ts
-import crypto5 from "crypto";
+import crypto6 from "crypto";
 var PLATFORM_META = {
   aliexpress: {
     name: "AliExpress",
@@ -7597,7 +8124,7 @@ function extractPartnerProductId(platform, input) {
 }
 function signPartnerPayload(appKey, appSecret, params) {
   const sorted = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join("");
-  return crypto5.createHmac("sha256", appSecret || appKey).update(sorted).digest("hex").toUpperCase();
+  return crypto6.createHmac("sha256", appSecret || appKey).update(sorted).digest("hex").toUpperCase();
 }
 function buildFallbackPartnerProduct(platform, extractedId) {
   const meta = PLATFORM_META[platform];
@@ -7872,7 +8399,7 @@ function signAliExpressRequest(params, appSecret, apiPath) {
   for (const key of sortedKeys) {
     baseString += `${key}${params[key]}`;
   }
-  return crypto6.createHmac("sha256", appSecret).update(baseString, "utf8").digest("hex").toUpperCase();
+  return crypto7.createHmac("sha256", appSecret).update(baseString, "utf8").digest("hex").toUpperCase();
 }
 function parsePriceNumber(raw) {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -9675,6 +10202,20 @@ function computeBangladeshPricing(params) {
 
 // server/geminiAssistant.ts
 import { GoogleGenAI as GoogleGenAI2, Type as Type2 } from "@google/genai";
+
+// src/utils/categoryTaxonomy.ts
+var OFFICIAL_CATEGORIES = [
+  { id: "cat-smartwatches", name: "Smart Watches", banglaName: "\u09B8\u09CD\u09AE\u09BE\u09B0\u09CD\u099F\u0993\u09AF\u09BC\u09BE\u099A \u0993 \u09AC\u09CD\u09AF\u09BE\u09A8\u09CD\u09A1", slug: "smart-watches" },
+  { id: "cat-audio", name: "Earbuds & Audio", banglaName: "\u099F\u09BF\u09A1\u09AC\u09CD\u09B2\u09BF\u0989\u098F\u09B8 \u0993 \u09AC\u09CD\u09B2\u09C1\u099F\u09C1\u09A5 \u09B9\u09C7\u09A1\u09AB\u09CB\u09A8", slug: "earbuds-audio" },
+  { id: "cat-power", name: "Power & Charging", banglaName: "\u099A\u09BE\u09B0\u09CD\u099C\u09BE\u09B0 \u0993 \u09AA\u09BE\u0993\u09AF\u09BC\u09BE\u09B0 \u09AC\u09CD\u09AF\u09BE\u0982\u0995", slug: "power-charging" },
+  { id: "cat-gadgets", name: "Computer & Gaming", banglaName: "\u0995\u09AE\u09CD\u09AA\u09BF\u0989\u099F\u09BE\u09B0 \u0993 \u0997\u09C7\u09AE\u09BF\u0982 \u0997\u09CD\u09AF\u09BE\u099C\u09C7\u099F", slug: "computer-gaming" },
+  { id: "cat-home", name: "Home & Kitchen", banglaName: "\u09B9\u09CB\u09AE \u0993 \u0995\u09BF\u099A\u09C7\u09A8 \u098F\u09AA\u09CD\u09B2\u09BE\u09AF\u09BC\u09C7\u09A8\u09CD\u09B8", slug: "home-kitchen" },
+  { id: "cat-caps", name: "Men's Caps & Fashion", banglaName: "\u09AE\u09C7\u09A8\u09CD\u09B8 \u0995\u09CD\u09AF\u09BE\u09AA \u0993 \u09B2\u09BE\u0987\u09AB\u09B8\u09CD\u099F\u09BE\u0987\u09B2", slug: "mens-caps-fashion" },
+  { id: "cat-personal-care", name: "Health & Grooming", banglaName: "\u0997\u09CD\u09B0\u09C1\u09AE\u09BF\u0982 \u0993 \u09AA\u09BE\u09B0\u09CD\u09B8\u09CB\u09A8\u09BE\u09B2 \u0995\u09C7\u09AF\u09BC\u09BE\u09B0", slug: "health-grooming" },
+  { id: "cat-mobile-acc", name: "Mobile Accessories", banglaName: "\u09AE\u09CB\u09AC\u09BE\u0987\u09B2 \u0993 \u0995\u09CD\u09AF\u09BE\u09AE\u09C7\u09B0\u09BE \u098F\u0995\u09CD\u09B8\u09C7\u09B8\u09B0\u09BF\u099C", slug: "mobile-accessories" }
+];
+
+// server/geminiAssistant.ts
 async function runGeminiProductAssistant(payload) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
@@ -10024,6 +10565,34 @@ function parseDateRangeQuery(req) {
     comparePrevious: req.query.compare === "true"
   };
 }
+function buildPublicSeoPixelConfig(db, options) {
+  const s = db.seo_marketing;
+  const lean = Boolean(options?.leanHomepage);
+  return {
+    ok: true,
+    primarySiteUrl: s.technicalSeo.primarySiteUrl || s.primarySiteUrl,
+    aeoEntity: s.aeoEntity,
+    aeoPages: lean ? (s.aeoPages || []).filter((ap) => ap.path === "/") : s.aeoPages,
+    pagesMetadata: lean ? (s.pagesMetadata || []).filter((pm) => pm.path === "/") : s.pagesMetadata,
+    speedPublicHints: {
+      enableLazyLoadingImages: s.speedConfig.enableLazyLoadingImages,
+      enableResponsiveSrcset: s.speedConfig.enableResponsiveSrcset,
+      preferWebpAvifHints: s.speedConfig.preferWebpAvifHints,
+      cdnEnabled: s.speedConfig.cdnEnabled,
+      cdnBaseUrl: s.speedConfig.cdnBaseUrl
+    },
+    metaPixel: {
+      pixelId: s.metaPixel.pixelId,
+      enabled: s.metaPixel.enabled,
+      capiEnabled: s.metaPixel.capiEnabled,
+      requireUserConsent: s.metaPixel.requireUserConsent,
+      consentBannerText: s.metaPixel.consentBannerText,
+      enabledEvents: s.metaPixel.enabledEvents,
+      deduplicationEnabled: s.metaPixel.deduplicationEnabled,
+      orderPurchaseDedupEnabled: s.metaPixel.orderPurchaseDedupEnabled
+    }
+  };
+}
 function registerSeoMarketingRoutes(app, getRequestActor2) {
   app.use((req, res, next) => {
     if (req.method !== "GET" || req.path.startsWith("/api/") || req.path.startsWith("/assets/") || req.path.startsWith("/@") || req.path.startsWith("/src/") || req.path.startsWith("/node_modules/")) {
@@ -10043,17 +10612,102 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     }
     return next();
   });
+  const serveSitemapXml = (res, xml) => {
+    if (!xml) {
+      return res.status(404).type("text/plain").send("Requested sitemap file not found.");
+    }
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.send(xml);
+  };
   app.get("/sitemap.xml", (_req, res) => {
     const db = readDb();
     const seoState = db.seo_marketing;
     if (!seoState.technicalSeo.sitemapEnabled) {
       return res.status(404).type("text/plain").send("Sitemap is currently disabled in Technical SEO settings.");
     }
-    const pages = buildUnifiedPagesList(seoState, db.custom_products || [], db.collections || []);
-    const xml = generateDynamicSitemapXml(seoState, pages);
-    res.setHeader("Content-Type", "application/xml; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=300");
-    return res.send(xml);
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    seoState.technicalSeo.sitemapLastStatus = bundle.status;
+    return serveSitemapXml(res, bundle.mainXml);
+  });
+  app.get("/sitemap-pages.xml", (_req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type("text/plain").send("Sitemap is currently disabled.");
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.pagesXml);
+  });
+  app.get("/sitemap-collections.xml", (_req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type("text/plain").send("Sitemap is currently disabled.");
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.collectionsXml);
+  });
+  app.get("/sitemap-blogs.xml", (_req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type("text/plain").send("Sitemap is currently disabled.");
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.blogsXml);
+  });
+  app.get("/sitemap-products.xml", (_req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type("text/plain").send("Sitemap is currently disabled.");
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.productsSitemaps[0]);
+  });
+  app.get("/sitemap-products-:page.xml", (req, res) => {
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    if (!seoState.technicalSeo.sitemapEnabled) {
+      return res.status(404).type("text/plain").send("Sitemap is currently disabled.");
+    }
+    const pageNum = Number(req.params.page);
+    if (!Number.isInteger(pageNum) || pageNum < 1) {
+      return res.status(404).type("text/plain").send("Invalid sitemap page.");
+    }
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
+    return serveSitemapXml(res, bundle.productsSitemaps[pageNum - 1]);
   });
   app.get("/robots.txt", (_req, res) => {
     const db = readDb();
@@ -10064,31 +10718,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
   });
   app.get("/api/seo/public-config", (_req, res) => {
     const db = readDb();
-    const s = db.seo_marketing;
-    return res.json({
-      ok: true,
-      primarySiteUrl: s.technicalSeo.primarySiteUrl || s.primarySiteUrl,
-      aeoEntity: s.aeoEntity,
-      aeoPages: s.aeoPages,
-      pagesMetadata: s.pagesMetadata,
-      speedPublicHints: {
-        enableLazyLoadingImages: s.speedConfig.enableLazyLoadingImages,
-        enableResponsiveSrcset: s.speedConfig.enableResponsiveSrcset,
-        preferWebpAvifHints: s.speedConfig.preferWebpAvifHints,
-        cdnEnabled: s.speedConfig.cdnEnabled,
-        cdnBaseUrl: s.speedConfig.cdnBaseUrl
-      },
-      metaPixel: {
-        pixelId: s.metaPixel.pixelId,
-        enabled: s.metaPixel.enabled,
-        capiEnabled: s.metaPixel.capiEnabled,
-        requireUserConsent: s.metaPixel.requireUserConsent,
-        consentBannerText: s.metaPixel.consentBannerText,
-        enabledEvents: s.metaPixel.enabledEvents,
-        deduplicationEnabled: s.metaPixel.deduplicationEnabled,
-        orderPurchaseDedupEnabled: s.metaPixel.orderPurchaseDedupEnabled
-      }
-    });
+    return res.json(buildPublicSeoPixelConfig(db));
   });
   app.post("/api/seo/log-404", (req, res) => {
     const rawPath = String(req.body?.path || "").trim().slice(0, 260);
@@ -10224,7 +10854,8 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     const payload = buildSeoMarketingBootstrap(
       db.seo_marketing,
       db.custom_products || [],
-      db.collections || []
+      db.collections || [],
+      db.cms?.pages || []
     );
     return res.json({ ok: true, data: payload });
   });
@@ -10232,7 +10863,12 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     const { actor } = getRequestActor2(req);
     const db = readDb();
     const seoState = db.seo_marketing;
-    const pages = buildUnifiedPagesList(seoState, db.custom_products || [], db.collections || []);
+    const pages = buildUnifiedPagesList(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
     const seoAudit = runRealSiteSeoAudit(pages, seoState.technicalSeo);
     const aeoAudit = runRealAeoAudit(pages, seoState.aeoEntity, seoState.aeoPages);
     seoState.lastSyncedAt = (/* @__PURE__ */ new Date()).toISOString();
@@ -10248,7 +10884,52 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       ok: true,
       seoAudit,
       aeoAudit,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
+    });
+  });
+  app.post("/api/admin/seo-marketing/sitemap/regenerate", (req, res) => {
+    const { actor, role } = getRequestActor2(req);
+    const db = readDb();
+    const seoState = db.seo_marketing;
+    invalidateSitemapCache();
+    const bundle = buildSitemapBundle(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || [],
+      true
+    );
+    seoState.technicalSeo.sitemapLastStatus = bundle.status;
+    appendSeoSyncLog(seoState, {
+      provider: "technical_seo",
+      action: `Regenerated XML sitemap (${bundle.status.totalUrls} indexable URLs)`,
+      status: "success",
+      details: `Products: ${bundle.status.counts.products} \xB7 Collections: ${bundle.status.counts.collections} \xB7 Pages: ${bundle.status.counts.pages} \xB7 Blogs: ${bundle.status.counts.blogs}`,
+      actor
+    });
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Regenerated dynamic XML sitemap (${bundle.status.totalUrls} URLs)`,
+      category: "publish",
+      status: "success",
+      details: bundle.status.isSitemapIndex ? "Served as sitemap index" : "Served as urlset"
+    });
+    writeDb(db);
+    return res.json({
+      ok: true,
+      sitemapStatus: bundle.status,
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
   app.put("/api/admin/seo-marketing/metadata", (req, res) => {
@@ -10322,11 +11003,17 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       status: "success",
       details: record.seoTitle
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
       record,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
   app.post("/api/admin/seo-marketing/pages/create", (req, res) => {
@@ -10342,7 +11029,9 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     const pageKey = `${safeType}:${cleanSlug}`;
     const db = readDb();
     const seoState = db.seo_marketing;
-    const site = (seoState.technicalSeo.primarySiteUrl || seoState.primarySiteUrl).replace(/\/+$/, "");
+    const site = normalizeCanonicalSiteUrl(
+      seoState.technicalSeo.primarySiteUrl || seoState.primarySiteUrl
+    );
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const newRec = {
       pageKey,
@@ -10370,18 +11059,29 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       newRec,
       ...seoState.pagesMetadata.filter((p) => p.pageKey !== pageKey)
     ];
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
       record: newRec,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
   app.post("/api/admin/seo-marketing/ai/seo-writer", async (req, res) => {
     const { actor } = getRequestActor2(req);
     const db = readDb();
     const seoState = db.seo_marketing;
-    const allPages = buildUnifiedPagesList(seoState, db.custom_products || [], db.collections || []);
+    const allPages = buildUnifiedPagesList(
+      seoState,
+      db.custom_products || [],
+      db.collections || [],
+      db.cms?.pages || []
+    );
     try {
       const body = req.body || {};
       const result = await runAiSeoWriter({
@@ -10435,10 +11135,16 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       details: `Entity: ${seoState.aeoEntity.organizationName}`,
       actor
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
   app.put("/api/admin/seo-marketing/aeo/page", (req, res) => {
@@ -10478,11 +11184,17 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       details: `Schemas: ${rec.schemaTypes.join(", ")}`,
       actor
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
       record: rec,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
   app.put("/api/admin/seo-marketing/technical", (req, res) => {
@@ -10519,7 +11231,9 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     if (seoState.technicalBackups.length > 25) {
       seoState.technicalBackups = seoState.technicalBackups.slice(0, 25);
     }
-    const nextSiteUrl = typeof body.primarySiteUrl === "string" && body.primarySiteUrl.trim() ? body.primarySiteUrl.trim().replace(/\/+$/, "") : prev.primarySiteUrl;
+    const nextSiteUrl = normalizeCanonicalSiteUrl(
+      typeof body.primarySiteUrl === "string" && body.primarySiteUrl.trim() ? body.primarySiteUrl.trim() : prev.primarySiteUrl
+    );
     seoState.primarySiteUrl = nextSiteUrl;
     seoState.technicalSeo = {
       ...prev,
@@ -10531,6 +11245,8 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       sitemapIncludeCollections: typeof body.sitemapIncludeCollections === "boolean" ? body.sitemapIncludeCollections : prev.sitemapIncludeCollections,
       sitemapIncludeStaticPages: typeof body.sitemapIncludeStaticPages === "boolean" ? body.sitemapIncludeStaticPages : prev.sitemapIncludeStaticPages,
       sitemapChangeFreq: body.sitemapChangeFreq || prev.sitemapChangeFreq,
+      sitemapUseIndex: typeof body.sitemapUseIndex === "boolean" ? body.sitemapUseIndex : prev.sitemapUseIndex,
+      sitemapMaxUrlsPerFile: typeof body.sitemapMaxUrlsPerFile === "number" && Number.isFinite(body.sitemapMaxUrlsPerFile) && body.sitemapMaxUrlsPerFile >= 10 && body.sitemapMaxUrlsPerFile <= 5e4 ? Math.floor(body.sitemapMaxUrlsPerFile) : prev.sitemapMaxUrlsPerFile,
       enforceTrailingSlash: typeof body.enforceTrailingSlash === "boolean" ? body.enforceTrailingSlash : prev.enforceTrailingSlash,
       enforceLowercaseUrls: typeof body.enforceLowercaseUrls === "boolean" ? body.enforceLowercaseUrls : prev.enforceLowercaseUrls,
       defaultCanonicalEnforced: typeof body.defaultCanonicalEnforced === "boolean" ? body.defaultCanonicalEnforced : prev.defaultCanonicalEnforced,
@@ -10538,6 +11254,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       updatedAt: now,
       updatedBy: actor
     };
+    invalidateSitemapCache();
     appendSeoSyncLog(seoState, {
       provider: "technical_seo",
       action: "Published Technical SEO configuration (with automatic rollback snapshot)",
@@ -10557,7 +11274,12 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     return res.json({
       ok: true,
       warnings: robotsSafety.warnings,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
   app.post("/api/admin/seo-marketing/technical/rollback/:backupId", (req, res) => {
@@ -10577,6 +11299,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       updatedAt: now,
       updatedBy: `${actor} (Rollback)`
     };
+    invalidateSitemapCache();
     appendSeoSyncLog(seoState, {
       provider: "technical_seo",
       action: `Rolled back Technical SEO to snapshot ${backup.id}`,
@@ -10587,7 +11310,12 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(
+        seoState,
+        db.custom_products || [],
+        db.collections || [],
+        db.cms?.pages || []
+      )
     });
   });
   app.delete("/api/admin/seo-marketing/technical/404/:id", (req, res) => {
@@ -10599,7 +11327,8 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       data: buildSeoMarketingBootstrap(
         db.seo_marketing,
         db.custom_products || [],
-        db.collections || []
+        db.collections || [],
+        db.cms?.pages || []
       )
     });
   });
@@ -10618,7 +11347,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
         ok: true,
         cached: true,
         report: existing,
-        data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+        data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
       });
     }
     const report = await runLivePageSpeedInsights(homepageUrl, seoState, forceRefresh);
@@ -10647,7 +11376,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       ok: !report.error,
       cached: false,
       report: seoState.latestPageSpeed,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.post("/api/admin/seo-marketing/speed/analyze", async (req, res) => {
@@ -10684,7 +11413,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     return res.json({
       ok: !report.error,
       report: seoState.latestPageSpeed,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.put("/api/admin/seo-marketing/speed/config", (req, res) => {
@@ -10721,7 +11450,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.post("/api/admin/seo-marketing/speed/rollback/:backupId", (req, res) => {
@@ -10747,7 +11476,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.get("/api/admin/seo-marketing/integrations/google/oauth-url", (req, res) => {
@@ -10854,7 +11583,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.post("/api/admin/seo-marketing/integrations/:provider/disconnect", (req, res) => {
@@ -10890,7 +11619,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.post("/api/admin/seo-marketing/integrations/:provider/test", async (req, res) => {
@@ -10955,7 +11684,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     return res.json({
       ok: testOk,
       message,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.get("/api/admin/seo-marketing/gsc/report", async (req, res) => {
@@ -11034,7 +11763,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.post("/api/admin/seo-marketing/meta-pixel/test-event", async (req, res) => {
@@ -11073,7 +11802,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     return res.json({
       ok: log.serverStatus === "sent",
       eventLog: log,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.post("/api/admin/seo-marketing/ai/recommendations", async (req, res) => {
@@ -11116,7 +11845,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       return res.json({
         ok: true,
         recommendations,
-        data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+        data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
       });
     } catch (err) {
       return res.status(502).json({
@@ -11146,7 +11875,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.put("/api/admin/seo-marketing/reports-alerts", (req, res) => {
@@ -11172,7 +11901,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     writeDb(db);
     return res.json({
       ok: true,
-      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [])
+      data: buildSeoMarketingBootstrap(seoState, db.custom_products || [], db.collections || [], db.cms?.pages || [])
     });
   });
   app.get("/api/admin/seo-marketing/reports/export", (req, res) => {
@@ -11181,7 +11910,8 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     const bootstrap = buildSeoMarketingBootstrap(
       db.seo_marketing,
       db.custom_products || [],
-      db.collections || []
+      db.collections || [],
+      db.cms?.pages || []
     );
     const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     let csv = "";
@@ -11244,7 +11974,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
 import express from "express";
 import path4 from "path";
 import fs4 from "fs";
-import crypto7 from "crypto";
+import crypto8 from "crypto";
 var contactRateLimitMap = /* @__PURE__ */ new Map();
 var contactDuplicateHashMap = /* @__PURE__ */ new Map();
 var contactIdempotencyMap = /* @__PURE__ */ new Map();
@@ -11257,10 +11987,19 @@ function registerCmsRoutes(app, getRequestActor2) {
     return { actor, caps };
   };
   const getDbProducts = (db) => db.custom_products || [];
-  app.get("/api/cms/public", (_req, res) => {
+  app.get("/api/cms/public", (req, res) => {
     const db = readDb();
+    const version = getDbVersion();
+    const etag = `W/"bx-cms-v${version}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("Cache-Control", "public, max-age=0, s-maxage=15, must-revalidate");
+    res.setHeader("Vary", "Accept-Encoding");
+    if (req.headers["if-none-match"] === etag) {
+      return res.status(304).end();
+    }
     return res.json({
       ok: true,
+      version,
       data: buildCmsPublicPayload(db.cms, db.seo_marketing)
     });
   });
@@ -11347,7 +12086,7 @@ function registerCmsRoutes(app, getRequestActor2) {
         error: "Message is too long. Maximum length is 3,000 characters."
       });
     }
-    const contentHash = crypto7.createHash("sha256").update(
+    const contentHash = crypto8.createHash("sha256").update(
       `${ip}|${phone.replace(/\D/g, "")}|${email.toLowerCase()}|${rawSubject.toLowerCase()}|${message.toLowerCase()}`
     ).digest("hex");
     for (const [k, v] of contactDuplicateHashMap.entries()) {
@@ -11578,6 +12317,7 @@ function registerCmsRoutes(app, getRequestActor2) {
       status: "success",
       details: newPage.titleEn
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
@@ -11686,6 +12426,7 @@ function registerCmsRoutes(app, getRequestActor2) {
       action: `Updated page "${page.titleEn}" (${page.status})`,
       details: `Slug: ${page.slug} \xB7 Revision #${page.versionCounter} stored`
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
@@ -11728,6 +12469,7 @@ function registerCmsRoutes(app, getRequestActor2) {
       action: `Changed "${page.titleEn}" status: ${prevStatus} \u2192 ${nextStatus}`,
       details: `Slug: ${page.slug}`
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
@@ -11792,6 +12534,7 @@ function registerCmsRoutes(app, getRequestActor2) {
       action: `Duplicated page "${src.titleEn}"`,
       details: `Created draft "${clone.slug}"`
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
@@ -11843,6 +12586,7 @@ function registerCmsRoutes(app, getRequestActor2) {
       action: `Restored "${page.titleEn}" to Version #${rev.version}`,
       details: `Backup preserved as #${page.versionCounter}`
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
@@ -11877,6 +12621,7 @@ function registerCmsRoutes(app, getRequestActor2) {
       action: `Permanently deleted page "${removed.titleEn}"`,
       details: `Slug: ${removed.slug}`
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
@@ -12581,7 +13326,7 @@ function registerCmsRoutes(app, getRequestActor2) {
 }
 
 // server/customerRoutes.ts
-import crypto9 from "crypto";
+import crypto10 from "crypto";
 
 // src/utils/bulkPricing.ts
 function normalizeBulkTiers(tiers) {
@@ -13084,7 +13829,7 @@ async function sendCustomerAccountStatusEmail(params) {
 }
 
 // server/customerService.ts
-import crypto8 from "crypto";
+import crypto9 from "crypto";
 function normalizeBangladeshMobile(raw) {
   const cleaned = String(raw || "").trim().replace(/[\s\-()]/g, "");
   if (!cleaned) {
@@ -13151,8 +13896,8 @@ function validatePasswordStrength(password) {
   return { valid: true };
 }
 function hashPassword(password) {
-  const salt = crypto8.randomBytes(16).toString("hex");
-  const derived = crypto8.scryptSync(password, salt, 64).toString("hex");
+  const salt = crypto9.randomBytes(16).toString("hex");
+  const derived = crypto9.scryptSync(password, salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 function verifyPassword(password, storedHash) {
@@ -13162,30 +13907,30 @@ function verifyPassword(password, storedHash) {
   const [, salt, hexDigest] = parts;
   if (!salt || !hexDigest) return false;
   try {
-    const derived = crypto8.scryptSync(password, salt, 64);
+    const derived = crypto9.scryptSync(password, salt, 64);
     const storedBuf = Buffer.from(hexDigest, "hex");
     if (derived.length !== storedBuf.length) return false;
-    return crypto8.timingSafeEqual(derived, storedBuf);
+    return crypto9.timingSafeEqual(derived, storedBuf);
   } catch {
     return false;
   }
 }
 function hashTokenOrOtp(raw) {
-  return crypto8.createHash("sha256").update(String(raw || "")).digest("hex");
+  return crypto9.createHash("sha256").update(String(raw || "")).digest("hex");
 }
 function generateOpaqueToken(bytes = 32) {
-  return crypto8.randomBytes(bytes).toString("base64url");
+  return crypto9.randomBytes(bytes).toString("base64url");
 }
 function generateNumericOtp(digits = 6) {
   const min = Math.pow(10, digits - 1);
   const max = Math.pow(10, digits) - 1;
-  return String(crypto8.randomInt(min, max + 1));
+  return String(crypto9.randomInt(min, max + 1));
 }
 function generatePermanentCustomerId(db) {
   let candidate = "";
   do {
-    const num = 1e4 + crypto8.randomInt(0, 9e4);
-    const suffix = crypto8.randomBytes(2).toString("hex").toUpperCase();
+    const num = 1e4 + crypto9.randomInt(0, 9e4);
+    const suffix = crypto9.randomBytes(2).toString("hex").toUpperCase();
     candidate = `BX-C-${num}${suffix}`;
   } while (db.customers.some((c) => c.id === candidate));
   return candidate;
@@ -13219,7 +13964,7 @@ function toPublicCustomerProfile(rec) {
 }
 function appendCustomerActivity(db, entry) {
   db.customer_activity_logs.unshift({
-    id: `cact-${Date.now()}-${crypto8.randomBytes(3).toString("hex")}`,
+    id: `cact-${Date.now()}-${crypto9.randomBytes(3).toString("hex")}`,
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     ...entry
   });
@@ -13229,7 +13974,7 @@ function appendCustomerActivity(db, entry) {
 }
 function appendCustomerAdminAudit(db, entry) {
   db.customer_audit_logs.unshift({
-    id: `caud-${Date.now()}-${crypto8.randomBytes(3).toString("hex")}`,
+    id: `caud-${Date.now()}-${crypto9.randomBytes(3).toString("hex")}`,
     timestamp: (/* @__PURE__ */ new Date()).toISOString(),
     ...entry
   });
@@ -13751,7 +14496,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const rawVerifyToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: emailCheck.email,
@@ -13767,7 +14512,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = 7 * 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -13890,7 +14635,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = rememberMe ? 30 * 24 * 3600 : 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -14001,7 +14746,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const rawToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: customer.email,
@@ -14209,7 +14954,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -14573,7 +15318,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const label = body.label === "Office" || body.label === "Other" ? body.label : "Home";
     db.customer_addresses.unshift({
-      id: `addr-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `addr-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       label,
       fullName,
@@ -14717,7 +15462,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     }
     const label = stripHeaderInjection(sanitizePlainText(body.label || "", 60), 60) || `${String(type).toUpperCase()} Option`;
     db.customer_payment_options.unshift({
-      id: `pm-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `pm-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       type,
       label,
@@ -15072,7 +15817,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       }
     ];
     db.customer_cancellations.unshift({
-      id: `can-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `can-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       orderId: order.id,
       reason,
@@ -15121,7 +15866,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     db.customer_returns.unshift({
-      id: `ret-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `ret-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       orderId,
       reason,
@@ -15182,7 +15927,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       });
     }
     db.customer_reviews.unshift({
-      id: `rev-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `rev-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId,
       customerName: customer.fullName,
       orderId,
@@ -15619,7 +16364,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -15676,7 +16421,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       return res.status(404).json({ ok: false, error: "Customer not found." });
     }
     db.customer_admin_notes.unshift({
-      id: `cnote-${Date.now()}-${crypto9.randomBytes(2).toString("hex")}`,
+      id: `cnote-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       adminId: actor,
       adminName: actor,
@@ -15768,11 +16513,357 @@ function registerCustomerRoutes(app, getRequestActor2) {
   });
 }
 
+// src/utils/slugValidation.ts
+function slugifyUnicodeSegment(text) {
+  if (!text) return "";
+  return text.toString().toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^\w\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
+}
+function suggestProductSlugFromTitle(title) {
+  return slugifyUnicodeSegment(title || "product");
+}
+var RESERVED_SLUGS = /* @__PURE__ */ new Set([
+  "admin",
+  "login",
+  "register",
+  "signin",
+  "signup",
+  "account",
+  "orders",
+  "cart",
+  "checkout",
+  "wishlist",
+  "compare",
+  "search",
+  "api",
+  "assets",
+  "collections",
+  "all-products",
+  "flash-deals",
+  "about-us",
+  "return-policy",
+  "terms",
+  "privacy-policy",
+  "delivery-guide",
+  "contact-us",
+  "faq"
+]);
+function validateProductSlugFormat(slugInput) {
+  const normalized = slugifyUnicodeSegment(slugInput);
+  if (!normalized) {
+    return {
+      valid: false,
+      normalizedSlug: "",
+      formattedSuggestion: "product-handle",
+      error: "URL handle cannot be empty."
+    };
+  }
+  if (RESERVED_SLUGS.has(normalized)) {
+    return {
+      valid: false,
+      normalizedSlug: normalized,
+      formattedSuggestion: `${normalized}-item`,
+      error: `"${normalized}" is a reserved system URL and cannot be used as a product handle.`
+    };
+  }
+  if (normalized.length > 120) {
+    const truncated = normalized.slice(0, 120).replace(/-+$/, "");
+    return {
+      valid: false,
+      normalizedSlug: truncated,
+      formattedSuggestion: truncated,
+      error: "URL handle cannot exceed 120 characters."
+    };
+  }
+  return {
+    valid: true,
+    normalizedSlug: normalized,
+    formattedSuggestion: normalized
+  };
+}
+function checkProductSlugCollision(params) {
+  const targetSlug = slugifyUnicodeSegment(params.slug);
+  const targetCat = slugifyUnicodeSegment(params.category || "products");
+  const targetPath = `/${targetCat}/${targetSlug}`;
+  if (Array.isArray(params.cmsPages)) {
+    const hitsCms = params.cmsPages.some((p) => {
+      const pSlug = (p.slug || "").toLowerCase().replace(/^\/+/, "");
+      const pSlugBn = (p.slugBn || "").toLowerCase().replace(/^\/+/, "");
+      return pSlug === targetSlug || pSlugBn === targetSlug || pSlug === `/${targetSlug}` || `/${pSlug}` === targetPath;
+    });
+    if (hitsCms) {
+      return { unique: false, error: `URL handle "${targetSlug}" conflicts with an existing CMS page URL.` };
+    }
+  }
+  if (Array.isArray(params.redirects)) {
+    const hitsRedirect = params.redirects.some(
+      (r) => r.enabled && r.fromPath.toLowerCase().replace(/\/+$/, "") === targetPath.toLowerCase()
+    );
+    if (hitsRedirect) {
+      return { unique: false, error: `URL handle "${targetSlug}" matches an active redirect source path.` };
+    }
+  }
+  if (Array.isArray(params.products)) {
+    const collision = params.products.some((p) => {
+      if (params.excludeProductId && p.id === params.excludeProductId) return false;
+      const pSlug = slugifyUnicodeSegment(p.seo?.handle || p.slug || p.name || p.id);
+      const pCat = slugifyUnicodeSegment(p.category || "products");
+      const pPath = `/${pCat}/${pSlug}`;
+      if (pPath.toLowerCase() === targetPath.toLowerCase()) return true;
+      if (pSlug === targetSlug && pCat === targetCat) return true;
+      if (Array.isArray(p.previousSlugs) && p.previousSlugs.some((ps) => slugifyUnicodeSegment(ps) === targetSlug)) {
+        return true;
+      }
+      if (Array.isArray(p.previousPaths) && p.previousPaths.some((pp) => pp.toLowerCase().replace(/\/+$/, "") === targetPath.toLowerCase())) {
+        return true;
+      }
+      return false;
+    });
+    if (collision) {
+      return { unique: false, error: `URL handle "${targetSlug}" in category "${params.category}" is already in use by another product.` };
+    }
+  }
+  return { unique: true };
+}
+
+// src/utils/productUrl.ts
+var DEFAULT_PRIMARY_DOMAIN = "banglaxpress.store";
+var BASE_STORE_URL = `https://${DEFAULT_PRIMARY_DOMAIN}`;
+var slugify = (text) => {
+  if (!text) return "";
+  return text.toString().toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^\w\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
+};
+var getCategorySlug = (category) => {
+  return slugify(category || "all");
+};
+var getProductSlug = (nameOrHandle) => {
+  return slugify(nameOrHandle || "product");
+};
+var getProductPath = (category, nameOrHandle) => {
+  const catSlug = getCategorySlug(category);
+  const prodSlug = getProductSlug(nameOrHandle);
+  return `/${catSlug}/${prodSlug}`;
+};
+var parseCategoryPath = (pathOrHash) => {
+  if (!pathOrHash) return null;
+  const clean = pathOrHash.replace(/^[#/]+/, "").replace(/\/+$/, "");
+  const parts = clean.split("/").filter(Boolean);
+  if (parts.length === 1) {
+    const seg = parts[0].toLowerCase();
+    if ([
+      "assets",
+      "api",
+      "index.html",
+      "favicon.ico",
+      "favicon.svg",
+      "favicon-16x16.png",
+      "favicon-32x32.png",
+      "apple-touch-icon.png",
+      "android-chrome-192x192.png",
+      "android-chrome-512x512.png",
+      "site.webmanifest",
+      "manifest.json",
+      "robots.txt",
+      "sitemap.xml"
+    ].includes(seg)) {
+      return null;
+    }
+    return slugify(parts[0]);
+  }
+  return null;
+};
+var parseProductPath = (pathOrHash) => {
+  if (!pathOrHash) return null;
+  const clean = pathOrHash.replace(/^[#/]+/, "").replace(/\/+$/, "");
+  const parts = clean.split("/").filter(Boolean);
+  if (parts[0]?.toLowerCase() === "assets" || parts[0]?.toLowerCase() === "api") {
+    return null;
+  }
+  if (parts.length >= 2) {
+    return {
+      categorySlug: slugify(parts[0]),
+      productSlug: slugify(parts[1])
+    };
+  }
+  return null;
+};
+
+// src/utils/routeClassifier.ts
+var PRIVATE_UTILITY_ROUTES = /* @__PURE__ */ new Set([
+  "/admin",
+  "/login",
+  "/register",
+  "/signin",
+  "/signup",
+  "/account",
+  "/orders",
+  "/cart",
+  "/checkout",
+  "/wishlist",
+  "/compare",
+  "/search"
+]);
+var KNOWN_CMS_PATHS = /* @__PURE__ */ new Set([
+  "/about-us",
+  "/return-policy",
+  "/terms",
+  "/terms-and-conditions",
+  "/privacy-policy",
+  "/delivery-guide",
+  "/contact-us",
+  "/faq"
+]);
+function normalizePathname(rawPathname) {
+  const pathOnly = (rawPathname || "/").split(/[?#]/)[0] || "/";
+  return pathOnly.length > 1 ? pathOnly.replace(/\/+$/, "") : "/";
+}
+function classifyInitialRoute(rawPathname, rawHash = "") {
+  const pathname = normalizePathname(rawPathname);
+  const lower = pathname.toLowerCase();
+  if (lower === "/" && !rawHash) {
+    return { kind: "home" };
+  }
+  if (PRIVATE_UTILITY_ROUTES.has(lower)) {
+    return { kind: "private", pathname: lower };
+  }
+  if (lower === "/all-products" || lower === "/collections") {
+    return { kind: "all-products" };
+  }
+  if (lower === "/flash-deals") {
+    return { kind: "flash-deals" };
+  }
+  if (KNOWN_CMS_PATHS.has(lower)) {
+    return { kind: "cms", pathname };
+  }
+  if (lower.startsWith("/collections/")) {
+    const slug = pathname.slice("/collections/".length).replace(/\/+$/, "");
+    return { kind: "collection-explicit", slug, pathname };
+  }
+  if (lower.startsWith("/blog/") || lower === "/blog") {
+    return { kind: "static-seo", pathname };
+  }
+  if (lower.startsWith("/assets/") || lower.startsWith("/cms-media/") || lower.startsWith("/api/")) {
+    return { kind: "home" };
+  }
+  const pathSegments = pathname.split("/").filter(Boolean);
+  if (pathSegments.length >= 2) {
+    const parsed = parseProductPath(pathname);
+    if (parsed) {
+      return {
+        kind: "product",
+        categorySlug: parsed.categorySlug,
+        productSlug: parsed.productSlug,
+        pathname,
+        fromHash: false
+      };
+    }
+  }
+  if (pathSegments.length === 1) {
+    const catSlug = parseCategoryPath(pathname);
+    if (catSlug) {
+      return { kind: "collection-or-page", slug: catSlug, pathname };
+    }
+  }
+  if (pathname === "/" && rawHash) {
+    const hashParsedProduct = parseProductPath(rawHash);
+    if (hashParsedProduct) {
+      return {
+        kind: "product",
+        categorySlug: hashParsedProduct.categorySlug,
+        productSlug: hashParsedProduct.productSlug,
+        pathname: `/${hashParsedProduct.categorySlug}/${hashParsedProduct.productSlug}`,
+        fromHash: true
+      };
+    }
+    const hashCat = parseCategoryPath(rawHash);
+    if (hashCat) {
+      return { kind: "collection-or-page", slug: hashCat, pathname: `/${hashCat}` };
+    }
+  }
+  return { kind: "home" };
+}
+function isPublicProduct(prod) {
+  if (!prod || typeof prod !== "object") return false;
+  return prod.status !== "draft" && prod.status !== "archived" && prod.dropshipApprovalStatus !== "draft" && prod.dropshipApprovalStatus !== "pending_approval";
+}
+function matchProductForRoute(list, categorySlug, productSlug, pathname) {
+  const cleanCurrentPath = pathname.length > 1 ? pathname.replace(/\/+$/, "").toLowerCase() : pathname.toLowerCase();
+  const targetCat = (categorySlug || "").toLowerCase();
+  const targetSlug = (productSlug || "").toLowerCase();
+  for (const prod of list) {
+    if (!isPublicProduct(prod)) continue;
+    const catMatch = getCategorySlug(prod.category) === targetCat || targetCat === "products" || targetCat === "product" || targetCat === "all";
+    const prodSlug = getProductSlug(prod.seo?.handle || prod.slug || prod.name);
+    if (catMatch && prodSlug === targetSlug || prodSlug === targetSlug || String(prod.id).toLowerCase() === targetSlug) {
+      return prod;
+    }
+    if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp) => String(pp).replace(/\/+$/, "").toLowerCase() === cleanCurrentPath)) {
+      return prod;
+    }
+    if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps) => String(ps).toLowerCase() === targetSlug)) {
+      return prod;
+    }
+  }
+  return null;
+}
+
+// src/utils/categoryMatcher.ts
+var resolveCategoryBySlug = (slug, categories, products) => {
+  if (!slug) return null;
+  const cleanSlug = slugify(slug);
+  if (!cleanSlug) return null;
+  if (cleanSlug === "all" || cleanSlug === "all-products" || cleanSlug === "collections") {
+    return { name: "all", categoryObj: null };
+  }
+  const matchedCat = categories.find(
+    (c) => getCategorySlug(c.name) === cleanSlug || slugify(c.slug) === cleanSlug || c.banglaName && getCategorySlug(c.banglaName) === cleanSlug
+  );
+  if (matchedCat) {
+    return { name: matchedCat.name, categoryObj: matchedCat };
+  }
+  for (const p of products) {
+    if (p.category && getCategorySlug(p.category) === cleanSlug) {
+      return { name: p.category, categoryObj: null };
+    }
+    if (p.subcategory && getCategorySlug(p.subcategory) === cleanSlug) {
+      return { name: p.subcategory, categoryObj: null };
+    }
+    if (p.collections) {
+      const colMatch = p.collections.find((col) => getCategorySlug(col) === cleanSlug);
+      if (colMatch) {
+        return { name: colMatch, categoryObj: null };
+      }
+    }
+  }
+  if (cleanSlug === "gadgets-and-electronics" || cleanSlug === "gadgets-electronics") {
+    const existingGadgetCat = categories.find((c) => c.name.toLowerCase().includes("gadget"));
+    if (existingGadgetCat) {
+      return {
+        name: existingGadgetCat.name,
+        categoryObj: existingGadgetCat
+      };
+    }
+  }
+  return null;
+};
+
 // server.ts
 var PORT = Number(process.env.PORT || 3e3);
 function getRequestActor(req) {
-  const rawRole = String(req.header("x-admin-role") || "super_admin");
-  const permissions = ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole) || ROLE_PERMISSIONS_LIST[0];
+  const headerRole = req.header("x-admin-role");
+  const rawRole = String(headerRole || "super_admin");
+  const matched = ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole);
+  const permissions = matched || {
+    role: rawRole,
+    label: headerRole ? String(headerRole) : "Restricted",
+    description: "Restricted Read-Only Role",
+    canManageConnections: false,
+    canImportAndEditProducts: false,
+    canPublishProducts: false,
+    canSyncInventory: false,
+    canManageOrders: false,
+    canManagePricingAndFinance: false,
+    canViewCredentialsMeta: false
+  };
   const actor = String(req.header("x-admin-user") || "AdminBX").slice(0, 80);
   return { actor, role: permissions.role, permissions };
 }
@@ -15789,30 +16880,82 @@ function sendError(res, err, fallbackStatus = 400) {
 async function startServer() {
   const app = express2();
   app.set("trust proxy", true);
+  app.use(compression());
   app.use(express2.json({ limit: "30mb" }));
   app.use((req, res, next) => {
-    if (req.path.startsWith("/api/") || req.method !== "GET") return next();
+    if (req.path.startsWith("/api/") || req.method !== "GET" && req.method !== "HEAD") return next();
     const rawHost = String(req.headers.host || "").split(":")[0].toLowerCase();
-    if (!rawHost || rawHost === "localhost" || rawHost === "127.0.0.1" || rawHost === "0.0.0.0" || rawHost.endsWith(".run.app")) {
-      return next();
-    }
+    const isPreviewOrLocal = !rawHost || rawHost === "localhost" || rawHost === "127.0.0.1" || rawHost === "0.0.0.0" || rawHost.endsWith(".run.app");
     const db = readDb();
     const cfg = db.domain_config;
-    if (!cfg || !cfg.primaryDomain) return next();
-    const cleanHost = rawHost.replace(/^www\./, "");
-    const primaryNorm = normalizeDomainName(cfg.primaryDomain);
-    const primaryRec = cfg.domains.find((d) => d.id === cfg.primaryDomainId || d.domain === primaryNorm);
-    const forwardedProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim().toLowerCase();
-    const matchedSecondary = cfg.domains.find(
-      (d) => d.role !== "primary" && d.redirectToPrimary && normalizeDomainName(d.domain) === cleanHost
-    );
-    if (matchedSecondary && primaryRec && primaryRec.status === "verified" && primaryNorm !== cleanHost) {
-      const targetProto = cfg.enforceHttps ? "https" : forwardedProto || "https";
-      const targetUrl = `${targetProto}://${primaryNorm}${req.originalUrl}`;
-      return res.redirect(matchedSecondary.redirectType === 302 ? 302 : 301, targetUrl);
+    const primaryNorm = cfg?.primaryDomain ? normalizeDomainName(cfg.primaryDomain) : "banglaxpress.store";
+    if (!isPreviewOrLocal && cfg && cfg.primaryDomain) {
+      const cleanHost = rawHost.replace(/^www\./, "");
+      const primaryRec = cfg.domains.find((d) => d.id === cfg.primaryDomainId || d.domain === primaryNorm);
+      const forwardedProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim().toLowerCase();
+      if (primaryNorm && !primaryNorm.startsWith("www.") && rawHost === `www.${primaryNorm}`) {
+        return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+      }
+      const matchedSecondary = cfg.domains.find(
+        (d) => d.role !== "primary" && d.redirectToPrimary && normalizeDomainName(d.domain) === cleanHost
+      );
+      if (matchedSecondary && primaryRec && primaryRec.status === "verified" && primaryNorm !== cleanHost) {
+        const targetProto = cfg.enforceHttps ? "https" : forwardedProto || "https";
+        const targetUrl = `${targetProto}://${primaryNorm}${req.originalUrl}`;
+        return res.redirect(matchedSecondary.redirectType === 302 ? 302 : 301, targetUrl);
+      }
+      if (cfg.enforceHttps && cfg.httpToHttpsRedirect && forwardedProto === "http" && cleanHost === primaryNorm && primaryRec?.ssl?.httpsEnabled) {
+        return res.redirect(301, `https://${primaryNorm}${req.originalUrl}`);
+      }
     }
-    if (cfg.enforceHttps && cfg.httpToHttpsRedirect && forwardedProto === "http" && cleanHost === primaryNorm && primaryRec?.ssl?.httpsEnabled) {
-      return res.redirect(301, `https://${rawHost}${req.originalUrl}`);
+    const reqPathRaw = req.path || "/";
+    const isSystemOrAssetPath = reqPathRaw === "/" || reqPathRaw.startsWith("/assets/") || reqPathRaw.startsWith("/cms-media/") || reqPathRaw === "/robots.txt" || reqPathRaw === "/sitemap.xml" || reqPathRaw.startsWith("/sitemap-") || /\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|json|map|txt|xml)$/i.test(reqPathRaw);
+    if (!isSystemOrAssetPath) {
+      let decodedPath = reqPathRaw;
+      try {
+        decodedPath = decodeURIComponent(reqPathRaw);
+      } catch {
+        decodedPath = reqPathRaw;
+      }
+      const cleanReqPath = decodedPath.length > 1 ? decodedPath.replace(/\/+$/, "") : decodedPath;
+      const redirects = db.seo_marketing?.technicalSeo?.redirects || [];
+      const firstRule = redirects.find(
+        (r) => r.enabled && r.fromPath.toLowerCase() === cleanReqPath.toLowerCase()
+      );
+      if (firstRule) {
+        let currentTarget = firstRule.toPath;
+        const visited = /* @__PURE__ */ new Set([cleanReqPath.toLowerCase()]);
+        let statusCode = firstRule.statusCode === 302 ? 302 : 301;
+        let loopDetected = false;
+        for (let hop = 0; hop < 5; hop++) {
+          const targetLower = currentTarget.toLowerCase();
+          if (visited.has(targetLower)) {
+            loopDetected = true;
+            break;
+          }
+          visited.add(targetLower);
+          const nextRule = redirects.find(
+            (r) => r.enabled && r.fromPath.toLowerCase() === targetLower
+          );
+          if (!nextRule) break;
+          currentTarget = nextRule.toPath;
+          if (nextRule.statusCode === 301) statusCode = 301;
+        }
+        if (!loopDetected && currentTarget && currentTarget.toLowerCase() !== cleanReqPath.toLowerCase()) {
+          firstRule.hits = (firstRule.hits || 0) + 1;
+          writeDb(db);
+          const qIdx = req.originalUrl.indexOf("?");
+          const queryPart = qIdx >= 0 ? req.originalUrl.slice(qIdx) : "";
+          let finalLocation = currentTarget;
+          if (queryPart) {
+            finalLocation += currentTarget.includes("?") ? `&${queryPart.slice(1)}` : queryPart;
+          }
+          if (!isPreviewOrLocal && finalLocation.startsWith("/") && primaryNorm) {
+            finalLocation = `https://${primaryNorm}${finalLocation}`;
+          }
+          return res.redirect(statusCode, finalLocation);
+        }
+      }
     }
     return next();
   });
@@ -16647,6 +17790,7 @@ async function startServer() {
       details: `SKU: ${updated.sku} \xB7 Final Price: \u09F3${updated.pricing.finalSellingPriceBDT}`
     });
     recomputeConnectionCounters(db);
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({ importedProduct: updated, bootstrap: buildBootstrapPayload(db, role) });
   });
@@ -16669,6 +17813,7 @@ async function startServer() {
       details: found.title
     });
     recomputeConnectionCounters(db);
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({ bootstrap: buildBootstrapPayload(db, role) });
   });
@@ -17199,7 +18344,123 @@ async function startServer() {
     }
   });
   const normalizeCollectionTitleKey = (value) => value.trim().replace(/\s+/g, " ").toLowerCase();
-  const slugifySegment = (value) => value.toLowerCase().trim().replace(/&/g, " and ").replace(/[^a-z0-9\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
+  const slugifySegment = (value) => slugifyUnicodeSegment(value);
+  const getCanonicalOriginForDb = (db) => {
+    const rawHost = normalizeDomainName(
+      db.seo_marketing?.technicalSeo?.primarySiteUrl || db.seo_marketing?.primarySiteUrl || db.domain_config?.primaryDomain || "banglaxpress.store"
+    ).replace(/^www\./, "");
+    return `https://${rawHost || "banglaxpress.store"}`;
+  };
+  const applyProductUrlChangeAndRedirect = (db, existingProduct, nextProduct, actor, role, reasonPrefix = "Product URL handle updated") => {
+    const origin = getCanonicalOriginForDb(db);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const newCatSlug = slugifyUnicodeSegment(nextProduct.category || "products") || "products";
+    const rawCandidateSlug = nextProduct.seo?.handle || nextProduct.slug || nextProduct.name || nextProduct.id;
+    const newProdSlug = slugifyUnicodeSegment(rawCandidateSlug) || slugifyUnicodeSegment(nextProduct.id);
+    const newPath = `/${newCatSlug}/${newProdSlug}`;
+    const newFullUrl = `${origin}${newPath}`;
+    const prevSlugs = new Set(
+      Array.isArray(nextProduct.previousSlugs) ? nextProduct.previousSlugs : []
+    );
+    const prevPaths = new Set(
+      Array.isArray(nextProduct.previousPaths) ? nextProduct.previousPaths : []
+    );
+    let oldPath = null;
+    let oldSlug = null;
+    let redirectCreated = false;
+    if (existingProduct) {
+      const oldCatSlug = slugifyUnicodeSegment(existingProduct.category || "products") || "products";
+      oldSlug = slugifyUnicodeSegment(
+        existingProduct.seo?.handle || existingProduct.slug || existingProduct.name || existingProduct.id
+      ) || null;
+      if (oldSlug) {
+        oldPath = `/${oldCatSlug}/${oldSlug}`;
+      }
+    }
+    const updatedProduct = {
+      ...nextProduct,
+      slug: newProdSlug,
+      url: newFullUrl,
+      seo: {
+        ...nextProduct.seo || {},
+        handle: newProdSlug,
+        url: newFullUrl
+      }
+    };
+    if (oldPath && oldPath.toLowerCase() !== newPath.toLowerCase()) {
+      if (oldSlug && oldSlug.toLowerCase() !== newProdSlug.toLowerCase()) {
+        prevSlugs.add(oldSlug);
+      }
+      prevPaths.add(oldPath);
+      prevSlugs.delete(newProdSlug);
+      prevPaths.delete(newPath);
+      const seoState = db.seo_marketing;
+      if (seoState?.technicalSeo) {
+        if (!Array.isArray(seoState.technicalSeo.redirects)) {
+          seoState.technicalSeo.redirects = [];
+        }
+        seoState.technicalSeo.redirects = seoState.technicalSeo.redirects.filter(
+          (r) => !(r.fromPath.toLowerCase() === newPath.toLowerCase() && (r.toPath.toLowerCase() === oldPath.toLowerCase() || r.toPath.toLowerCase() === newPath.toLowerCase()))
+        );
+        if (existingProduct?.status === "active") {
+          seoState.technicalSeo.redirects = seoState.technicalSeo.redirects.map(
+            (r) => r.toPath.toLowerCase() === oldPath.toLowerCase() && r.fromPath.toLowerCase() !== newPath.toLowerCase() ? { ...r, toPath: newPath } : r
+          );
+          const existingRule = seoState.technicalSeo.redirects.find(
+            (r) => r.fromPath.toLowerCase() === oldPath.toLowerCase()
+          );
+          if (existingRule) {
+            existingRule.toPath = newPath;
+            existingRule.statusCode = 301;
+            existingRule.enabled = true;
+          } else {
+            seoState.technicalSeo.redirects.unshift({
+              id: `redir-prod-${Date.now()}-${Math.floor(Math.random() * 1e3)}`,
+              fromPath: oldPath,
+              toPath: newPath,
+              statusCode: 301,
+              enabled: true,
+              hits: 0,
+              createdAt: now,
+              createdBy: actor
+            });
+          }
+          redirectCreated = true;
+          appendSeoSyncLog(seoState, {
+            provider: "technical_seo",
+            action: `${reasonPrefix}: created 301 redirect ${oldPath} \u2192 ${newPath}`,
+            status: "success",
+            details: `Product "${updatedProduct.name}" (${updatedProduct.id})`,
+            actor
+          });
+        }
+        if (Array.isArray(seoState.pagesMetadata)) {
+          const pageKey = `product:${updatedProduct.id}`;
+          seoState.pagesMetadata = seoState.pagesMetadata.map(
+            (pm) => pm.pageKey === pageKey || pm.path.toLowerCase() === oldPath.toLowerCase() ? {
+              ...pm,
+              slug: newProdSlug,
+              path: newPath,
+              canonicalUrl: newFullUrl,
+              updatedAt: now,
+              updatedBy: actor
+            } : pm
+          );
+        }
+      }
+      appendAuditLog(db, {
+        actor,
+        actorRole: role,
+        action: `${reasonPrefix}: ${oldPath} \u2192 ${newPath}`,
+        category: "publish",
+        status: "success",
+        details: `Product ID: ${updatedProduct.id}${redirectCreated ? " \xB7 301 redirect active" : ""}`
+      });
+    }
+    if (prevSlugs.size > 0) updatedProduct.previousSlugs = Array.from(prevSlugs);
+    if (prevPaths.size > 0) updatedProduct.previousPaths = Array.from(prevPaths);
+    return { product: updatedProduct, redirectCreated, oldPath, newPath };
+  };
   const isCollectionActiveForAssignment = (col) => col.published !== false && col.status !== "archived";
   const syncProductCollectionAssignments = (db, product) => {
     const collections = Array.isArray(db.collections) ? db.collections : [];
@@ -17305,10 +18566,18 @@ async function startServer() {
   };
   app.get("/api/collections", (req, res) => {
     const db = readDb();
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    const version = getDbVersion();
     const activeOnly = String(req.query?.activeOnly || "").toLowerCase() === "true";
+    const etag = `W/"bx-cols-v${version}-${activeOnly ? "active" : "all"}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("X-BX-Version", String(version));
+    res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    res.setHeader("Vary", "Accept-Encoding");
+    if (req.headers["if-none-match"] === etag) {
+      return res.status(304).end();
+    }
     const list = activeOnly ? db.collections.filter(isCollectionActiveForAssignment).sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base", numeric: true })) : db.collections;
-    return res.json({ ok: true, success: true, collections: list });
+    return res.json({ ok: true, success: true, version, collections: list });
   });
   app.post("/api/collections", (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
@@ -17357,7 +18626,7 @@ async function startServer() {
       conditionValue: typeof body.conditionValue === "string" ? body.conditionValue : void 0,
       productIds,
       excludedProductIds,
-      image: typeof body.image === "string" && body.image.trim() ? body.image.trim() : "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80",
+      image: typeof body.image === "string" && body.image.trim() ? extractDataUriImageToMedia(body.image.trim(), id) : "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80",
       badgeLogoText: typeof body.badgeLogoText === "string" && body.badgeLogoText.trim() ? body.badgeLogoText.trim() : `BANGLA XPRESS ${title.toUpperCase()}`,
       categoryMatch: typeof body.categoryMatch === "string" ? body.categoryMatch : title,
       themeTemplate: typeof body.themeTemplate === "string" ? body.themeTemplate : "Default collection",
@@ -17394,6 +18663,7 @@ async function startServer() {
       status: "success",
       details: `Collection ID: ${newCollection.id}`
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.status(201).json({
       ok: true,
@@ -17460,7 +18730,10 @@ async function startServer() {
       conditionValue: body.conditionValue === null || body.conditionValue === "" ? void 0 : body.conditionValue !== void 0 ? String(body.conditionValue) : existing.conditionValue,
       productIds,
       excludedProductIds,
-      image: typeof body.image === "string" && body.image.trim() ? body.image.trim() : existing.image,
+      image: extractDataUriImageToMedia(
+        typeof body.image === "string" && body.image.trim() ? body.image.trim() : existing.image,
+        colId
+      ),
       badgeLogoText: typeof body.badgeLogoText === "string" && body.badgeLogoText.trim() ? body.badgeLogoText.trim() : `BANGLA XPRESS ${nextTitle.toUpperCase()}`,
       categoryMatch: typeof body.categoryMatch === "string" && normalizeCollectionTitleKey(body.categoryMatch) !== normalizeCollectionTitleKey(existing.title) ? body.categoryMatch : nextTitle,
       themeTemplate: typeof body.themeTemplate === "string" ? body.themeTemplate : existing.themeTemplate,
@@ -17503,7 +18776,10 @@ async function startServer() {
             const prodSlug = slugifySegment(prod.slug || prod.name || prod.id);
             const catSlug = nextSlug || slugifySegment(nextTitle);
             if (prodSlug && catSlug) {
-              nextUrl = `https://www.banglaxpress.store/${catSlug}/${prodSlug}`;
+              const canonicalHost = normalizeDomainName(
+                db.domain_config?.primaryDomain || "banglaxpress.store"
+              ).replace(/^www\./, "");
+              nextUrl = `https://${canonicalHost}/${catSlug}/${prodSlug}`;
             }
             changed = true;
           }
@@ -17552,7 +18828,7 @@ async function startServer() {
           changed = true;
         }
         if (!changed) return prod;
-        const result = {
+        let result = {
           ...prod,
           category: nextCategory,
           collectionId: nextCollectionId,
@@ -17565,6 +18841,17 @@ async function startServer() {
         } else {
           delete result.needsCollectionReview;
         }
+        if (renamed && isPrimaryLinked) {
+          const urlOutcome = applyProductUrlChangeAndRedirect(
+            db,
+            prod,
+            result,
+            actor,
+            role,
+            `Collection "${updated.title}" renamed`
+          );
+          result = urlOutcome.product;
+        }
         return result;
       });
     }
@@ -17576,6 +18863,7 @@ async function startServer() {
       status: "success",
       details: `Collection ID: ${updated.id}`
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
@@ -17638,6 +18926,7 @@ async function startServer() {
       status: "warning",
       details: `Deleted collection ID: ${colId}`
     });
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
@@ -17959,6 +19248,145 @@ async function startServer() {
       productStockLedger: db.product_stock_ledger
     });
   });
+  const sanitizeProductMedia = (prod) => {
+    const prefix = `prod-${prod.id || "item"}`;
+    const nextImages = Array.isArray(prod.images) ? prod.images.map((u) => extractDataUriImageToMedia(u, prefix)).filter(Boolean) : prod.images;
+    const nextMediaItems = Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => ({
+      ...m,
+      url: extractDataUriImageToMedia(m.url, prefix)
+    })) : prod.mediaItems;
+    return {
+      ...prod,
+      images: nextImages,
+      mediaItems: nextMediaItems
+    };
+  };
+  const buildHomepageProductSummary = (prod) => ({
+    id: prod.id,
+    name: prod.name,
+    banglaName: prod.banglaName,
+    slug: prod.slug,
+    url: prod.url,
+    category: prod.category,
+    subcategory: prod.subcategory,
+    price: prod.price,
+    originalPrice: prod.originalPrice,
+    discountPercent: prod.discountPercent,
+    rating: prod.rating,
+    reviewCount: prod.reviewCount,
+    images: Array.isArray(prod.images) && prod.images.length > 0 ? [upgradeStorefrontImageUrl(prod.images[0])] : [],
+    inStock: prod.inStock,
+    stockCount: prod.stockCount,
+    soldCount: prod.soldCount,
+    isFlashDeal: prod.isFlashDeal,
+    flashDealEnd: prod.flashDealEnd,
+    isFeatured: prod.isFeatured,
+    isTrending: prod.isTrending,
+    badge: prod.badge,
+    brand: prod.brand,
+    sku: prod.sku,
+    shortDescription: prod.shortDescription || "",
+    description: "",
+    features: [],
+    specifications: {},
+    warranty: prod.warranty || "",
+    colors: prod.colors,
+    sizes: prod.sizes,
+    options: prod.options,
+    bulkPricingTiers: prod.bulkPricingTiers,
+    tags: Array.isArray(prod.tags) ? prod.tags.slice(0, 8) : [],
+    status: prod.status,
+    productType: prod.productType,
+    vendor: prod.vendor,
+    allowedPaymentMethods: prod.allowedPaymentMethods,
+    requireAdvancePayment: prod.requireAdvancePayment,
+    advanceAmount: prod.advanceAmount,
+    dropshipApprovalStatus: prod.dropshipApprovalStatus,
+    collections: prod.collections,
+    collectionId: prod.collectionId,
+    collectionIds: prod.collectionIds,
+    seo: prod.seo?.handle ? { handle: prod.seo.handle } : void 0,
+    createdAt: prod.createdAt,
+    updatedAt: prod.updatedAt,
+    _isSummary: true
+  });
+  const cachedBootstrapByScope = {
+    homepage: null,
+    full: null
+  };
+  const getStorefrontBootstrapData = (db, scope = "full") => {
+    const version = getDbVersion();
+    const now = Date.now();
+    const existing = cachedBootstrapByScope[scope];
+    if (existing && existing.version === version && now - existing.builtAt < 3e4) {
+      return existing.data;
+    }
+    const primaryDomain = normalizeDomainName(
+      db.domain_config?.primaryDomain || "banglaxpress.store"
+    ).replace(/^www\./, "");
+    const allProds = Array.isArray(db.custom_products) ? db.custom_products : [];
+    const publicProds = allProds.filter(isPublicProduct);
+    const isLean = scope === "homepage";
+    const data = {
+      ok: true,
+      version,
+      scope,
+      primaryDomain,
+      totalProducts: publicProds.length,
+      products: isLean ? publicProds.map(buildHomepageProductSummary) : publicProds,
+      collections: Array.isArray(db.collections) ? db.collections : [],
+      cmsPublic: buildCmsPublicPayload(db.cms, db.seo_marketing, { leanHomepage: isLean }),
+      seoPublic: buildPublicSeoPixelConfig(db, { leanHomepage: isLean }),
+      coupons: Array.isArray(db.custom_coupons) ? db.custom_coupons : VALID_COUPONS
+    };
+    cachedBootstrapByScope[scope] = { version, builtAt: now, data };
+    return data;
+  };
+  app.get("/api/storefront/version", (_req, res) => {
+    readDb();
+    const version = getDbVersion();
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    return res.json({ ok: true, version });
+  });
+  const handleStorefrontBootstrapRequest = (req, res, defaultScope) => {
+    const db = readDb();
+    const scope = String(req.query?.scope || defaultScope).toLowerCase() === "homepage" ? "homepage" : "full";
+    const rawLimit = Number(req.query?.limit);
+    const rawOffset = Number(req.query?.offset);
+    const hasPagination = Number.isFinite(rawLimit) && rawLimit > 0;
+    const limit = hasPagination ? Math.min(Math.max(1, Math.floor(rawLimit)), 200) : 0;
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+    const payload = getStorefrontBootstrapData(db, scope);
+    const etag = `W/"bx-v${payload.version}-${scope}-${limit}-${offset}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("X-BX-Version", String(payload.version));
+    res.setHeader(
+      "Cache-Control",
+      "public, max-age=0, s-maxage=15, must-revalidate, stale-while-revalidate=30"
+    );
+    res.setHeader("Vary", "Accept-Encoding");
+    if (req.headers["if-none-match"] === etag) {
+      return res.status(304).end();
+    }
+    if (hasPagination) {
+      const sliced = payload.products.slice(offset, offset + limit);
+      return res.json({
+        ...payload,
+        products: sliced,
+        productsPartial: offset + sliced.length < payload.totalProducts,
+        hasMore: offset + sliced.length < payload.totalProducts
+      });
+    }
+    return res.json(payload);
+  };
+  app.get(
+    "/api/storefront/bootstrap",
+    (req, res) => handleStorefrontBootstrapRequest(req, res, "full")
+  );
+  app.get(
+    "/api/homepage-data",
+    (req, res) => handleStorefrontBootstrapRequest(req, res, "homepage")
+  );
   app.get("/api/products", (_req, res) => {
     const db = readDb();
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
@@ -17967,8 +19395,162 @@ async function startServer() {
       products: Array.isArray(db.custom_products) ? db.custom_products : null
     });
   });
+  app.get("/api/products/check-slug", (req, res) => {
+    const rawSlug = String(req.query.slug || "");
+    const category = String(req.query.category || "products");
+    const excludeId = req.query.excludeId ? String(req.query.excludeId) : void 0;
+    const formatCheck = validateProductSlugFormat(rawSlug);
+    if (!formatCheck.valid) {
+      return res.json({
+        ok: true,
+        valid: false,
+        normalizedSlug: formatCheck.normalizedSlug,
+        formattedSuggestion: formatCheck.formattedSuggestion,
+        error: formatCheck.error
+      });
+    }
+    const db = readDb();
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category,
+      excludeProductId: excludeId,
+      products: db.custom_products || [],
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+    if (!collisionCheck.unique) {
+      return res.json({
+        ok: true,
+        valid: false,
+        normalizedSlug: formatCheck.normalizedSlug,
+        error: collisionCheck.error
+      });
+    }
+    const origin = getCanonicalOriginForDb(db);
+    const catSlug = slugifyUnicodeSegment(category || "products") || "products";
+    const canonicalUrl = `${origin}/${catSlug}/${formatCheck.normalizedSlug}`;
+    return res.json({
+      ok: true,
+      valid: true,
+      normalizedSlug: formatCheck.normalizedSlug,
+      canonicalUrl
+    });
+  });
+  app.patch("/api/products/:id/slug", (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update product handles.`
+      });
+    }
+    const rawSlug = String(req.body?.slug || "");
+    const formatCheck = validateProductSlugFormat(rawSlug);
+    if (!formatCheck.valid) {
+      return res.status(400).json({
+        ok: false,
+        error: formatCheck.error || "Invalid product URL handle."
+      });
+    }
+    const db = readDb();
+    const list = Array.isArray(db.custom_products) ? [...db.custom_products] : [];
+    const idx = list.findIndex((p) => p.id === req.params.id);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: "Product not found." });
+    }
+    const existingProd = list[idx];
+    const effectiveCategory = typeof req.body?.category === "string" && req.body.category.trim() ? req.body.category.trim() : existingProd.category;
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category: effectiveCategory,
+      excludeProductId: existingProd.id,
+      products: list,
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+    if (!collisionCheck.unique) {
+      return res.status(409).json({
+        ok: false,
+        error: collisionCheck.error
+      });
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const candidateProduct = {
+      ...existingProd,
+      slug: formatCheck.normalizedSlug,
+      seo: {
+        ...existingProd.seo || {},
+        handle: formatCheck.normalizedSlug
+      },
+      updatedAt: now
+    };
+    const outcome = applyProductUrlChangeAndRedirect(
+      db,
+      existingProd,
+      candidateProduct,
+      actor,
+      role,
+      "Edited product handle / slug"
+    );
+    list[idx] = outcome.product;
+    db.custom_products = list;
+    invalidateSitemapCache();
+    writeDb(db);
+    return res.json({
+      ok: true,
+      product: outcome.product,
+      redirectCreated: outcome.redirectCreated,
+      oldPath: outcome.oldPath,
+      newPath: outcome.newPath
+    });
+  });
+  app.get("/api/products/resolve", (req, res) => {
+    try {
+      const rawSlug = String(req.query.slug || "").trim().toLowerCase();
+      const rawCategory = String(req.query.category || "").trim().toLowerCase();
+      let rawPath = String(req.query.path || "").trim().toLowerCase().replace(/\/+$/, "");
+      try {
+        rawPath = decodeURIComponent(rawPath);
+      } catch {
+      }
+      if (!rawSlug && !rawPath) return res.status(400).json({ ok: false, error: "slug or path required" });
+      const db = readDb();
+      const list = Array.isArray(db.custom_products) ? db.custom_products : [];
+      const colById = new Map((db.collections || []).map((c) => [c.id, c]));
+      const slugify2 = (v) => String(v || "").toLowerCase().trim().replace(/&/g, "-and-").replace(/['"“”‘’`]/g, "").replace(/[^a-z0-9\u0980-\u09FF-]+/g, "-").replace(/--+/g, "-").replace(/^-+|-+$/g, "");
+      const found = list.find((prod) => {
+        if (!prod || typeof prod !== "object" || !isPublicProduct(prod)) return false;
+        const pSlug = slugify2(prod.seo && prod.seo.handle || prod.slug || prod.name);
+        const pCat = slugify2(prod.category);
+        const linkedColSlug = prod.collectionId ? slugify2(colById.get(prod.collectionId)?.slug || colById.get(prod.collectionId)?.title || "") : "";
+        if (rawPath) {
+          const prodPath = "/" + pCat + "/" + pSlug;
+          if (prodPath === rawPath) return true;
+          if (linkedColSlug && "/" + linkedColSlug + "/" + pSlug === rawPath) return true;
+          if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp) => String(pp).toLowerCase().replace(/\/+$/, "") === rawPath)) {
+            return true;
+          }
+        }
+        if (rawSlug) {
+          const catMatch = !rawCategory || rawCategory === "products" || rawCategory === "product" || rawCategory === "all" || pCat === rawCategory || linkedColSlug === rawCategory;
+          if (catMatch && pSlug === rawSlug || pSlug === rawSlug || String(prod.id).toLowerCase() === rawSlug) {
+            return true;
+          }
+          if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps) => slugify2(ps) === rawSlug)) {
+            return true;
+          }
+        }
+        return false;
+      });
+      if (!found) return res.status(404).json({ ok: false, error: "Product not found" });
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+      return res.json({ ok: true, product: found });
+    } catch {
+      return res.status(500).json({ ok: false, error: "Failed to resolve product" });
+    }
+  });
   app.post("/api/products/sync", (req, res) => {
-    const { permissions } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
         ok: false,
@@ -17980,19 +19562,57 @@ async function startServer() {
       return res.status(400).json({ ok: false, error: "products array is required." });
     }
     const db = readDb();
-    db.custom_products = incoming.map(
-      (p) => syncProductCollectionAssignments(db, p)
-    );
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const existingById = new Map((db.custom_products || []).map((p) => [p.id, p]));
+    const nextProducts = [];
+    for (const rawProd of incoming) {
+      const prev = existingById.get(rawProd.id);
+      const synced = syncProductCollectionAssignments(db, sanitizeProductMedia(rawProd));
+      const candidateSlugRaw = synced.seo?.handle || synced.slug || suggestProductSlugFromTitle(synced.name) || synced.id;
+      const slugVal = validateProductSlugFormat(candidateSlugRaw);
+      const cleanSlug = slugVal.valid ? slugVal.normalizedSlug : suggestProductSlugFromTitle(synced.name) || slugifyUnicodeSegment(synced.id);
+      const collision = checkProductSlugCollision({
+        slug: cleanSlug,
+        category: synced.category,
+        excludeProductId: synced.id,
+        products: nextProducts,
+        redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+        cmsPages: db.cms?.pages || []
+      });
+      const resolvedSlug = collision.unique ? cleanSlug : `${cleanSlug}-${slugifyUnicodeSegment(synced.id).slice(-6)}`;
+      const stamped = {
+        ...synced,
+        slug: resolvedSlug,
+        seo: {
+          ...synced.seo || {},
+          handle: resolvedSlug
+        },
+        createdAt: synced.createdAt || prev?.createdAt || now,
+        updatedAt: now
+      };
+      const urlOutcome = applyProductUrlChangeAndRedirect(
+        db,
+        prev,
+        stamped,
+        actor,
+        role,
+        "Synced product handle"
+      );
+      nextProducts.push(urlOutcome.product);
+    }
+    db.custom_products = nextProducts;
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({
       ok: true,
+      version: getDbVersion(),
       count: db.custom_products.length,
       products: db.custom_products,
       collections: db.collections
     });
   });
   app.put("/api/products/:id", (req, res) => {
-    const { permissions } = getRequestActor(req);
+    const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
         ok: false,
@@ -18004,26 +19624,78 @@ async function startServer() {
       return res.status(400).json({ ok: false, error: "Valid product payload is required." });
     }
     const db = readDb();
+    const now = (/* @__PURE__ */ new Date()).toISOString();
     const list = Array.isArray(db.custom_products) ? [...db.custom_products] : [];
     const idx = list.findIndex((p) => p.id === req.params.id || p.id === incomingProduct.id);
-    const productToSave = { ...incomingProduct };
+    const existingProd = idx >= 0 ? list[idx] : void 0;
+    const syncedCollectionProd = syncProductCollectionAssignments(db, incomingProduct);
+    const rawSlugInput = String(
+      syncedCollectionProd.seo?.handle || syncedCollectionProd.slug || suggestProductSlugFromTitle(syncedCollectionProd.name || "") || ""
+    );
+    const formatCheck = validateProductSlugFormat(rawSlugInput);
+    if (!formatCheck.valid) {
+      return res.status(400).json({
+        ok: false,
+        error: formatCheck.error || "Invalid product URL handle."
+      });
+    }
+    const collisionCheck = checkProductSlugCollision({
+      slug: formatCheck.normalizedSlug,
+      category: syncedCollectionProd.category,
+      excludeProductId: syncedCollectionProd.id,
+      products: list,
+      redirects: db.seo_marketing?.technicalSeo?.redirects || [],
+      cmsPages: db.cms?.pages || []
+    });
+    if (!collisionCheck.unique) {
+      return res.status(409).json({
+        ok: false,
+        error: collisionCheck.error
+      });
+    }
+    let productToSave = sanitizeProductMedia({
+      ...syncedCollectionProd,
+      slug: formatCheck.normalizedSlug,
+      seo: {
+        ...syncedCollectionProd.seo || {},
+        handle: formatCheck.normalizedSlug
+      },
+      createdAt: incomingProduct.createdAt || existingProd?.createdAt || now,
+      updatedAt: now
+    });
     if (Array.isArray(productToSave.mediaItems) && productToSave.mediaItems.length > 0) {
       const sortedMedia = [...productToSave.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m, pos) => ({ ...m, position: pos, isCover: pos === 0 }));
       productToSave.mediaItems = sortedMedia;
       productToSave.images = sortedMedia.map((m) => m.url);
     }
-    const syncedProduct = syncProductCollectionAssignments(db, productToSave);
+    const urlOutcome = applyProductUrlChangeAndRedirect(
+      db,
+      existingProd,
+      productToSave,
+      actor,
+      role,
+      "Saved product details"
+    );
+    productToSave = urlOutcome.product;
+    delete productToSave._isSummary;
     if (idx >= 0) {
-      list[idx] = syncedProduct;
+      list[idx] = productToSave;
     } else {
-      list.unshift(syncedProduct);
+      list.unshift(productToSave);
     }
     db.custom_products = list;
-    if (typeof syncedProduct.stockCount === "number" && Number.isFinite(syncedProduct.stockCount)) {
-      db.product_stock_ledger[syncedProduct.id] = Math.max(0, Math.floor(syncedProduct.stockCount));
+    if (typeof productToSave.stockCount === "number" && Number.isFinite(productToSave.stockCount)) {
+      db.product_stock_ledger[productToSave.id] = Math.max(0, Math.floor(productToSave.stockCount));
     }
+    invalidateSitemapCache();
     writeDb(db);
-    return res.json({ ok: true, product: syncedProduct, collections: db.collections });
+    return res.json({
+      ok: true,
+      version: getDbVersion(),
+      product: productToSave,
+      collections: db.collections,
+      redirectCreated: urlOutcome.redirectCreated
+    });
   });
   app.get("/api/coupons", (_req, res) => {
     const db = readDb();
@@ -18050,6 +19722,7 @@ async function startServer() {
   app.delete("/api/products/reset", (_req, res) => {
     const db = readDb();
     delete db.custom_products;
+    invalidateSitemapCache();
     writeDb(db);
     return res.json({ ok: true });
   });
@@ -18057,6 +19730,7 @@ async function startServer() {
     const db = readDb();
     if (Array.isArray(db.custom_products)) {
       db.custom_products = db.custom_products.filter((p) => p.id !== req.params.id);
+      invalidateSitemapCache();
       writeDb(db);
     }
     return res.json({ ok: true });
@@ -18410,6 +20084,10 @@ async function startServer() {
     cfg.primaryDomain = target.domain;
     cfg.updatedAt = now;
     cfg.updatedBy = actor;
+    const normalizedPrimarySiteUrl = normalizeCanonicalSiteUrl(`https://${target.domain}`);
+    db.seo_marketing.primarySiteUrl = normalizedPrimarySiteUrl;
+    db.seo_marketing.technicalSeo.primarySiteUrl = normalizedPrimarySiteUrl;
+    invalidateSitemapCache();
     appendAuditLog(db, {
       actor,
       actorRole: role,
@@ -18619,14 +20297,329 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path5.resolve(process.cwd(), "dist");
-    app.use(express2.static(distDir));
-    app.get("*", (_req, res) => {
-      const indexHtml = path5.join(distDir, "index.html");
-      if (fs5.existsSync(indexHtml)) {
-        res.sendFile(indexHtml);
-      } else {
-        res.status(404).send("Production build not found. Run npm run build first.");
+    const publicAistudioDir = path5.resolve(process.cwd(), "public", "assets", "aistudio");
+    const distAistudioDir = path5.join(distDir, "assets", "aistudio");
+    const distAssetsDir = path5.join(distDir, "assets");
+    if (fs5.existsSync(distAistudioDir)) {
+      app.use("/assets/aistudio", express2.static(distAistudioDir, { maxAge: "7d", dotfiles: "deny" }));
+    } else if (fs5.existsSync(publicAistudioDir)) {
+      app.use("/assets/aistudio", express2.static(publicAistudioDir, { maxAge: "7d", dotfiles: "deny" }));
+    }
+    if (fs5.existsSync(distAssetsDir)) {
+      app.use("/assets", express2.static(distAssetsDir, { maxAge: "1y", immutable: true, dotfiles: "deny" }));
+    }
+    app.use(express2.static(distDir, { index: false, maxAge: "1d", dotfiles: "deny" }));
+    let cachedIndexHtml = null;
+    const getDistIndexHtml = () => {
+      const indexHtmlPath = path5.join(distDir, "index.html");
+      if (!fs5.existsSync(indexHtmlPath)) return null;
+      const stat = fs5.statSync(indexHtmlPath);
+      if (!cachedIndexHtml || cachedIndexHtml.mtimeMs !== stat.mtimeMs) {
+        cachedIndexHtml = {
+          mtimeMs: stat.mtimeMs,
+          html: fs5.readFileSync(indexHtmlPath, "utf8")
+        };
       }
+      return cachedIndexHtml.html;
+    };
+    const escapeHtml2 = (val) => String(val || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const safeSerializeJsonForHtml = (obj) => JSON.stringify(obj).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+    app.get("*", (req, res) => {
+      if (req.path.startsWith("/api/") || /\.(js|mjs|css|map|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|json|xml|txt)$/i.test(req.path)) {
+        return res.status(404).end();
+      }
+      const template = getDistIndexHtml();
+      if (!template) {
+        return res.status(404).send("Production build not found. Run npm run build first.");
+      }
+      let rawPathname = req.path || "/";
+      try {
+        rawPathname = decodeURIComponent(rawPathname);
+      } catch {
+      }
+      const pathname = normalizePathname(rawPathname);
+      const lowerPath = pathname.toLowerCase();
+      const db = readDb();
+      const routeInfo = classifyInitialRoute(pathname);
+      const bootstrapScope = routeInfo.kind === "home" ? "homepage" : "full";
+      const bootstrap = getStorefrontBootstrapData(db, bootstrapScope);
+      const primaryDomain = bootstrap.primaryDomain || "banglaxpress.store";
+      const siteOrigin = `https://${primaryDomain}`;
+      const storeName = bootstrap.seoPublic?.aeoEntity?.organizationName || "BanglaXpress";
+      const toAbsUrl = (raw) => {
+        if (!raw) return `${siteOrigin}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`;
+        if (/^https?:\/\//i.test(raw)) return raw;
+        return `${siteOrigin}${raw.startsWith("/") ? raw : `/${raw}`}`;
+      };
+      const activeCategories = bootstrap.collections.filter(
+        (col) => col && col.title && col.published !== false && col.status !== "archived" && (col.channels ? col.channels.onlineStore !== false : true)
+      ).map((col) => ({
+        id: col.id.startsWith("cat-") ? col.id : `cat-${col.id}`,
+        collectionId: col.id,
+        name: col.title,
+        banglaName: col.title,
+        slug: col.slug || getCategorySlug(col.title),
+        description: col.description || "",
+        iconName: "Sparkles",
+        image: col.image || "/favicon.svg",
+        itemCount: 0,
+        published: col.published !== false,
+        status: col.status || "active",
+        conditionField: col.conditionField,
+        conditionOperator: col.conditionOperator,
+        conditionValue: col.conditionValue,
+        productIds: Array.isArray(col.productIds) ? col.productIds : [],
+        excludedProductIds: Array.isArray(col.excludedProductIds) ? col.excludedProductIds : []
+      }));
+      let httpStatus = 200;
+      let pageTitle = `${storeName} - Smart Gadgets & E-Commerce Bangladesh`;
+      let pageDesc = bootstrap.seoPublic?.aeoEntity?.businessDescription || "Shop authentic smartwatches, earbuds, computer accessories & home appliances at BanglaXpress with fast Cash on Delivery across Bangladesh.";
+      let canonicalUrl = `${siteOrigin}${pathname === "/" ? "/" : pathname}`;
+      let robotsContent = "index, follow";
+      let ogType = "website";
+      let ogImage = `${siteOrigin}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`;
+      let preloadImageHref = "";
+      let extraJsonLd = "";
+      let resolvedProduct = null;
+      let resolvedCollectionName = null;
+      let resolvedCmsSlug = null;
+      let resolvedStaticSeoPath = null;
+      let notFoundPath = null;
+      const findCmsMatch = () => bootstrap.cmsPublic?.pages?.find(
+        (pg) => pg.slug.toLowerCase() === lowerPath || pg.slugBn && pg.slugBn.toLowerCase() === lowerPath
+      );
+      const findStaticSeoMatch = () => bootstrap.seoPublic?.pagesMetadata?.find(
+        (pm) => pm.path.toLowerCase() === lowerPath && (pm.pageType === "blog" || pm.pageType === "landing" || pm.pageType === "static") && pm.path !== "/"
+      );
+      if (routeInfo.kind === "private") {
+        robotsContent = "noindex, nofollow";
+        const privateLabels = {
+          "/admin": `Shop Admin Panel | ${storeName}`,
+          "/login": `Customer Login | ${storeName}`,
+          "/register": `Create Account | ${storeName}`,
+          "/signin": `Customer Login | ${storeName}`,
+          "/signup": `Create Account | ${storeName}`,
+          "/account": `My Account | ${storeName}`,
+          "/orders": `My Orders | ${storeName}`,
+          "/cart": `Shopping Cart | ${storeName}`,
+          "/checkout": `Express Checkout | ${storeName}`,
+          "/wishlist": `My Wishlist | ${storeName}`,
+          "/compare": `Compare Products | ${storeName}`,
+          "/search": `Search Products | ${storeName}`
+        };
+        pageTitle = privateLabels[routeInfo.pathname] || `${storeName}`;
+      } else if (routeInfo.kind === "all-products") {
+        resolvedCollectionName = "all";
+        pageTitle = `All Products | ${storeName}`;
+        pageDesc = `Explore all verified gadgets, electronics, fashion & lifestyle products at ${storeName} with Cash on Delivery across Bangladesh.`;
+        canonicalUrl = `${siteOrigin}/all-products`;
+      } else if (routeInfo.kind === "flash-deals") {
+        resolvedCollectionName = "Flash Deals";
+        pageTitle = `Flash Deals | ${storeName}`;
+        pageDesc = `Limited-time Flash Deals on authentic smart gadgets & electronics at ${storeName} Bangladesh.`;
+        canonicalUrl = `${siteOrigin}/flash-deals`;
+      } else if (routeInfo.kind === "cms") {
+        const cmsPg = findCmsMatch();
+        resolvedCmsSlug = cmsPg ? cmsPg.slug : pathname;
+        pageTitle = cmsPg?.seo?.seoTitleEn || (cmsPg ? `${cmsPg.titleEn} | ${storeName}` : pageTitle);
+        pageDesc = cmsPg?.seo?.metaDescriptionEn || cmsPg?.descriptionEn || pageDesc;
+        if (cmsPg?.featuredImage) ogImage = toAbsUrl(cmsPg.featuredImage);
+      } else if (routeInfo.kind === "static-seo") {
+        const staticSeo = findStaticSeoMatch();
+        if (staticSeo) {
+          resolvedStaticSeoPath = staticSeo.path;
+          pageTitle = staticSeo.seoTitle || `${staticSeo.entityName} | ${storeName}`;
+          pageDesc = staticSeo.metaDescription || pageDesc;
+          robotsContent = `${staticSeo.robotsIndex || "index"}, ${staticSeo.robotsFollow || "follow"}`;
+          ogType = staticSeo.pageType === "blog" ? "article" : "website";
+          if (staticSeo.ogImage) ogImage = toAbsUrl(staticSeo.ogImage);
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = "noindex, nofollow";
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else if (routeInfo.kind === "collection-explicit") {
+        const resolvedCol = resolveCategoryBySlug(routeInfo.slug, activeCategories, bootstrap.products);
+        if (resolvedCol) {
+          resolvedCollectionName = resolvedCol.name;
+          const displayCol = resolvedCol.name === "all" ? "All Products" : resolvedCol.name;
+          pageTitle = `${displayCol} | ${storeName}`;
+          pageDesc = `Shop authentic ${displayCol} products at best price in Bangladesh with Cash on Delivery from ${storeName}.`;
+          canonicalUrl = resolvedCol.name === "all" ? `${siteOrigin}/all-products` : `${siteOrigin}/${getCategorySlug(resolvedCol.name)}`;
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = "noindex, nofollow";
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else if (routeInfo.kind === "product") {
+        const matchedProd = matchProductForRoute(
+          bootstrap.products,
+          routeInfo.categorySlug,
+          routeInfo.productSlug,
+          routeInfo.pathname
+        );
+        if (matchedProd) {
+          resolvedProduct = matchedProd;
+          const prodHandle = matchedProd.seo?.handle || matchedProd.slug || matchedProd.name;
+          const canonicalProdPath = getProductPath(matchedProd.category, prodHandle);
+          canonicalUrl = `${siteOrigin}${canonicalProdPath}`;
+          pageTitle = matchedProd.seo?.title || `${matchedProd.name} | ${storeName}`;
+          pageDesc = matchedProd.seo?.description || matchedProd.shortDescription || `${matchedProd.name} \u2014 Price \u09F3${matchedProd.price} at ${storeName}. Cash on Delivery across Bangladesh.`;
+          ogType = "product";
+          const coverImg = upgradeStorefrontImageUrl(matchedProd.images?.[0] || "");
+          if (coverImg) {
+            ogImage = toAbsUrl(coverImg);
+            preloadImageHref = coverImg;
+          }
+          const breadcrumbData = {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${siteOrigin}/` },
+              {
+                "@type": "ListItem",
+                position: 2,
+                name: matchedProd.category,
+                item: `${siteOrigin}/${getCategorySlug(matchedProd.category)}`
+              },
+              { "@type": "ListItem", position: 3, name: matchedProd.name, item: canonicalUrl }
+            ]
+          };
+          const productSchema = {
+            "@context": "https://schema.org",
+            "@type": "Product",
+            name: matchedProd.name,
+            image: (matchedProd.images || []).map(toAbsUrl),
+            description: pageDesc,
+            sku: matchedProd.sku || matchedProd.id,
+            brand: { "@type": "Brand", name: matchedProd.brand || storeName },
+            offers: {
+              "@type": "Offer",
+              url: canonicalUrl,
+              priceCurrency: "BDT",
+              price: String(matchedProd.price),
+              availability: matchedProd.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
+            }
+          };
+          extraJsonLd = `<script type="application/ld+json">${safeSerializeJsonForHtml(productSchema)}</script><script type="application/ld+json">${safeSerializeJsonForHtml(breadcrumbData)}</script>`;
+        } else {
+          const cmsFallback = findCmsMatch();
+          const staticSeoFallback = findStaticSeoMatch();
+          if (cmsFallback) {
+            resolvedCmsSlug = cmsFallback.slug;
+            pageTitle = cmsFallback.seo?.seoTitleEn || `${cmsFallback.titleEn} | ${storeName}`;
+            pageDesc = cmsFallback.seo?.metaDescriptionEn || cmsFallback.descriptionEn || pageDesc;
+          } else if (staticSeoFallback) {
+            resolvedStaticSeoPath = staticSeoFallback.path;
+            pageTitle = staticSeoFallback.seoTitle || `${staticSeoFallback.entityName} | ${storeName}`;
+            pageDesc = staticSeoFallback.metaDescription || pageDesc;
+          } else {
+            httpStatus = 404;
+            notFoundPath = pathname;
+            robotsContent = "noindex, nofollow";
+            pageTitle = `404 Product Not Found | ${storeName}`;
+          }
+        }
+      } else if (routeInfo.kind === "collection-or-page") {
+        const cmsPg = findCmsMatch();
+        const staticSeo = !cmsPg ? findStaticSeoMatch() : void 0;
+        const resolvedCol = !cmsPg && !staticSeo ? resolveCategoryBySlug(routeInfo.slug, activeCategories, bootstrap.products) : null;
+        if (cmsPg) {
+          resolvedCmsSlug = cmsPg.slug;
+          pageTitle = cmsPg.seo?.seoTitleEn || `${cmsPg.titleEn} | ${storeName}`;
+          pageDesc = cmsPg.seo?.metaDescriptionEn || cmsPg.descriptionEn || pageDesc;
+          if (cmsPg.featuredImage) ogImage = toAbsUrl(cmsPg.featuredImage);
+        } else if (staticSeo) {
+          resolvedStaticSeoPath = staticSeo.path;
+          pageTitle = staticSeo.seoTitle || `${staticSeo.entityName} | ${storeName}`;
+          pageDesc = staticSeo.metaDescription || pageDesc;
+          robotsContent = `${staticSeo.robotsIndex || "index"}, ${staticSeo.robotsFollow || "follow"}`;
+          ogType = staticSeo.pageType === "blog" ? "article" : "website";
+        } else if (resolvedCol) {
+          resolvedCollectionName = resolvedCol.name;
+          const displayCol = resolvedCol.name === "all" ? "All Products" : resolvedCol.name;
+          pageTitle = `${displayCol} | ${storeName}`;
+          pageDesc = `Shop authentic ${displayCol} products at best price in Bangladesh with Cash on Delivery from ${storeName}.`;
+          canonicalUrl = resolvedCol.name === "all" ? `${siteOrigin}/all-products` : `${siteOrigin}/${getCategorySlug(resolvedCol.name)}`;
+        } else if (KNOWN_CMS_PATHS.has(lowerPath)) {
+          resolvedCmsSlug = pathname;
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = "noindex, nofollow";
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else {
+        const firstBannerUrl = bootstrap.cmsPublic?.heroBanners?.[0]?.desktopImageUrl || "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp";
+        preloadImageHref = upgradeStorefrontImageUrl(firstBannerUrl);
+        if (preloadImageHref) {
+          ogImage = toAbsUrl(preloadImageHref);
+        }
+      }
+      const inlineProducts = bootstrap.products.length <= 200 ? bootstrap.products : Array.from(
+        new Map(
+          [
+            ...resolvedProduct ? [resolvedProduct] : [],
+            ...bootstrap.products.slice(0, 60)
+          ].map((p) => [p.id, p])
+        ).values()
+      );
+      const clientBootstrap = {
+        version: bootstrap.version,
+        scope: bootstrapScope,
+        primaryDomain,
+        products: inlineProducts,
+        productsPartial: bootstrap.products.length > 200,
+        collections: bootstrap.collections,
+        cmsPublic: bootstrap.cmsPublic,
+        seoPublic: bootstrap.seoPublic,
+        coupons: bootstrap.coupons,
+        resolvedProduct,
+        resolvedCollectionName,
+        resolvedCmsSlug,
+        resolvedStaticSeoPath,
+        notFoundPath
+      };
+      let html = template;
+      html = html.replace(/<link[^>]+data-bx-home-preload[^>]*>\s*/gi, "");
+      html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml2(pageTitle)}</title>`);
+      html = html.replace(
+        /<meta\s+name=["']description["'][^>]*>/i,
+        `<meta name="description" content="${escapeHtml2(pageDesc)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:title["'][^>]*>/i,
+        `<meta property="og:title" content="${escapeHtml2(pageTitle)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:description["'][^>]*>/i,
+        `<meta property="og:description" content="${escapeHtml2(pageDesc)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:type["'][^>]*>/i,
+        `<meta property="og:type" content="${escapeHtml2(ogType)}" />`
+      );
+      const headInjections = [
+        `<meta name="robots" content="${escapeHtml2(robotsContent)}" />`,
+        `<link rel="canonical" href="${escapeHtml2(canonicalUrl)}" />`,
+        `<meta property="og:url" content="${escapeHtml2(canonicalUrl)}" />`,
+        `<meta property="og:image" content="${escapeHtml2(ogImage)}" />`,
+        `<meta name="twitter:title" content="${escapeHtml2(pageTitle)}" />`,
+        `<meta name="twitter:description" content="${escapeHtml2(pageDesc)}" />`,
+        `<meta name="twitter:image" content="${escapeHtml2(ogImage)}" />`,
+        preloadImageHref ? `<link rel="preload" as="image" href="${escapeHtml2(preloadImageHref)}" fetchpriority="high" />` : "",
+        extraJsonLd,
+        `<script>window.__BX_BOOTSTRAP__=${safeSerializeJsonForHtml(clientBootstrap)};</script>`
+      ].filter(Boolean).join("\n    ");
+      html = html.replace(/<\/head>/i, `    ${headInjections}
+  </head>`);
+      res.status(httpStatus);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("Vary", "Accept-Encoding");
+      return res.send(html);
     });
   }
   app.listen(PORT, "0.0.0.0", () => {

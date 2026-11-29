@@ -17,7 +17,7 @@ interface ProductCardProps {
   lang?: 'en' | 'bn';
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({
+const ProductCardComponent: React.FC<ProductCardProps> = ({
   product,
   onSelectProduct,
   onAddToCart,
@@ -111,6 +111,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <img
           src={product.images[0]}
           alt={getProductTitle(product, lang)}
+          width={400}
+          height={400}
+          decoding="async"
           className="w-full h-full object-cover transform scale-100 group-hover:scale-110 transition-transform duration-700 ease-out will-change-transform"
           loading="lazy"
         />
@@ -266,3 +269,5 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     </div>
   );
 };
+
+export const ProductCard = React.memo(ProductCardComponent);

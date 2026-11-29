@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Trash2, ShoppingBag, ArrowRight, Tag, ShieldCheck, Truck, Layers } from 'lucide-react';
 import { CartItem, Coupon } from '../types';
-import { STORE_SETTINGS, VALID_COUPONS } from '../data/mockData';
+import { STORE_SETTINGS, VALID_COUPONS } from '../data/storeConfig';
 import { TRANSLATIONS, getProductTitle } from '../utils/translations';
 import { calculateCartBulkPricing } from '../utils/bulkPricing';
 

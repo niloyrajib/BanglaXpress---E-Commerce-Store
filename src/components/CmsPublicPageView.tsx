@@ -323,7 +323,7 @@ export const CmsPublicPageView: React.FC<CmsPublicPageViewProps> = ({
   const pageHeroBannerUrl =
     page.featuredImage?.trim() ||
     cmsPublic?.heroBanners?.find((b) => b.active && b.placement === 'homepage')?.desktopImageUrl ||
-    '/assets/aistudio/BanglaXpress_H1_d3ff8166.png';
+    '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp';
   const isH1HeroBanner =
     pageHeroBannerUrl.includes('BanglaXpress_H1') ||
     pageHeroBannerUrl.includes('banglaxpress.store__FB_Cover');

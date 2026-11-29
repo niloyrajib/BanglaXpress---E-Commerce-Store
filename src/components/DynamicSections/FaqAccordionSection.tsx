@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronDown, HelpCircle, MessageCircle } from 'lucide-react';
-import { STORE_SETTINGS } from '../../data/mockData';
+import { STORE_SETTINGS } from '../../data/storeConfig';
 
 interface FaqAccordionProps {
   customData?: {

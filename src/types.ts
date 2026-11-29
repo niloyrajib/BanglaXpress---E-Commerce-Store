@@ -98,6 +98,7 @@ export interface Product {
   weight?: number;
   weightUnit?: 'kg' | 'g' | 'lb' | 'oz';
   countryOfOrigin?: string;
+  _isSummary?: boolean;
   hsCode?: string;
   categoryMetafields?: {
     color?: string[];

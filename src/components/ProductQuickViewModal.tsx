@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Star, ShoppingCart, Zap, ShieldCheck, Truck, RotateCcw, Check, Heart, Share2, Sliders, FileText, Sparkles, Palette, Layers } from 'lucide-react';
 import { Product } from '../types';
-import { STORE_SETTINGS } from '../data/mockData';
+import { STORE_SETTINGS } from '../data/storeConfig';
 import { TRANSLATIONS, getProductTitle, getProductDescription } from '../utils/translations';
 import { getColorHex, isLightColor } from '../utils/colorUtils';
 import { generateProductUrl } from '../utils/productUrl';
@@ -21,7 +21,7 @@ interface ProductQuickViewModalProps {
 }
 
 export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
-  product,
+  product: incomingProduct,
   onClose,
   onAddToCart,
   onFastBuyNow,
@@ -30,7 +30,33 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   onSelectCategory,
   lang = 'bn'
 }) => {
-  if (!product) return null;
+  const [hydratedProduct, setHydratedProduct] = useState<Product | null>(null);
+  useEffect(() => {
+    setHydratedProduct(null);
+    if (!incomingProduct || !incomingProduct._isSummary) return;
+    let cancelled = false;
+    const qs = new URLSearchParams({
+      slug: incomingProduct.seo?.handle || incomingProduct.slug || incomingProduct.id,
+      category: incomingProduct.category || ''
+    });
+    fetch('/api/products/resolve?' + qs.toString(), { cache: 'no-cache' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.ok && data.product && data.product.id === incomingProduct.id) {
+          setHydratedProduct(data.product);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [incomingProduct]);
+
+  if (!incomingProduct) return null;
+  const product =
+    hydratedProduct && hydratedProduct.id === incomingProduct.id
+      ? hydratedProduct
+      : incomingProduct;
   const t = TRANSLATIONS[lang];
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -136,7 +162,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
         : undefined
     );
     setQuantity(1);
-  }, [product]);
+  }, [incomingProduct?.id]);
 
   const mergedSpecs = React.useMemo(() => {
     const rawSpecs: Record<string, string> = { ...(product.specifications || {}) };

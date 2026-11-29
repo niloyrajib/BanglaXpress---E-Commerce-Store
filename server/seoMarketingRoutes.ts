@@ -12,7 +12,7 @@ import type {
   SpeedOptimizationConfig
 } from '../src/types/seoMarketing.ts';
 import { decryptSecret, encryptSecret } from './crypto.ts';
-import { appendAuditLog, readDb, writeDb } from './db.ts';
+import { appendAuditLog, readDb, writeDb, type DropshipDatabaseState } from './db.ts';
 import {
   appendSeoSyncLog,
   buildSeoMarketingBootstrap,
@@ -75,6 +75,40 @@ function parseDateRangeQuery(req: Request): DateRangeSelection {
     startDate: fmt(start),
     endDate: fmt(end),
     comparePrevious: req.query.compare === 'true'
+  };
+}
+
+export function buildPublicSeoPixelConfig(
+  db: DropshipDatabaseState,
+  options?: { leanHomepage?: boolean }
+) {
+  const s = db.seo_marketing;
+  const lean = Boolean(options?.leanHomepage);
+  return {
+    ok: true,
+    primarySiteUrl: s.technicalSeo.primarySiteUrl || s.primarySiteUrl,
+    aeoEntity: s.aeoEntity,
+    aeoPages: lean ? (s.aeoPages || []).filter((ap) => ap.path === '/') : s.aeoPages,
+    pagesMetadata: lean
+      ? (s.pagesMetadata || []).filter((pm) => pm.path === '/')
+      : s.pagesMetadata,
+    speedPublicHints: {
+      enableLazyLoadingImages: s.speedConfig.enableLazyLoadingImages,
+      enableResponsiveSrcset: s.speedConfig.enableResponsiveSrcset,
+      preferWebpAvifHints: s.speedConfig.preferWebpAvifHints,
+      cdnEnabled: s.speedConfig.cdnEnabled,
+      cdnBaseUrl: s.speedConfig.cdnBaseUrl
+    },
+    metaPixel: {
+      pixelId: s.metaPixel.pixelId,
+      enabled: s.metaPixel.enabled,
+      capiEnabled: s.metaPixel.capiEnabled,
+      requireUserConsent: s.metaPixel.requireUserConsent,
+      consentBannerText: s.metaPixel.consentBannerText,
+      enabledEvents: s.metaPixel.enabledEvents,
+      deduplicationEnabled: s.metaPixel.deduplicationEnabled,
+      orderPurchaseDedupEnabled: s.metaPixel.orderPurchaseDedupEnabled
+    }
   };
 }
 
@@ -224,31 +258,7 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
   // 4. Public Safe Storefront SEO, AEO & Meta Pixel Config (ZERO secrets exposed)
   app.get('/api/seo/public-config', (_req, res) => {
     const db = readDb();
-    const s = db.seo_marketing;
-    return res.json({
-      ok: true,
-      primarySiteUrl: s.technicalSeo.primarySiteUrl || s.primarySiteUrl,
-      aeoEntity: s.aeoEntity,
-      aeoPages: s.aeoPages,
-      pagesMetadata: s.pagesMetadata,
-      speedPublicHints: {
-        enableLazyLoadingImages: s.speedConfig.enableLazyLoadingImages,
-        enableResponsiveSrcset: s.speedConfig.enableResponsiveSrcset,
-        preferWebpAvifHints: s.speedConfig.preferWebpAvifHints,
-        cdnEnabled: s.speedConfig.cdnEnabled,
-        cdnBaseUrl: s.speedConfig.cdnBaseUrl
-      },
-      metaPixel: {
-        pixelId: s.metaPixel.pixelId,
-        enabled: s.metaPixel.enabled,
-        capiEnabled: s.metaPixel.capiEnabled,
-        requireUserConsent: s.metaPixel.requireUserConsent,
-        consentBannerText: s.metaPixel.consentBannerText,
-        enabledEvents: s.metaPixel.enabledEvents,
-        deduplicationEnabled: s.metaPixel.deduplicationEnabled,
-        orderPurchaseDedupEnabled: s.metaPixel.orderPurchaseDedupEnabled
-      }
-    });
+    return res.json(buildPublicSeoPixelConfig(db));
   });
 
   // 5. Public 404 Error Logger

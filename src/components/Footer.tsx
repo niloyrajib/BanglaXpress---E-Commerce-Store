@@ -14,7 +14,7 @@ import {
   ChevronRight,
   User
 } from 'lucide-react';
-import { STORE_SETTINGS } from '../data/mockData';
+import { STORE_SETTINGS } from '../data/storeConfig';
 import { Category, ThemeConfig } from '../types';
 import type { CmsPublicStorefrontPayload } from '../types/cms';
 import { BanglaXpressLogo } from './BanglaXpressLogo';

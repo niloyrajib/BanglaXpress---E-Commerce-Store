@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import type { Coupon, DomainManagementConfig, DropshipPlatform, Order, Product } from '../src/types.ts';
 import type {
   CustomerAccountStatus,
@@ -44,6 +45,62 @@ import { PRODUCTS, VALID_COUPONS } from '../src/data/mockData.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'banglaxpress-dropship-db.json');
+const CMS_UPLOADS_DIR = path.resolve(process.cwd(), '.data', 'cms-uploads');
+
+let dbWriteVersion = 1;
+
+export function getDbVersion(): number {
+  return dbWriteVersion;
+}
+
+const OPTIMIZED_AISTUDIO_WEBP_MAP: Record<string, string> = {
+  '/assets/aistudio/BanglaXpress_H1_d3ff8166.png': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+  '/assets/aistudio/BanglaXpress_H2_a22bb796.png': '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
+  '/assets/aistudio/BanglaXpre_H3_07ff195f.png': '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
+  '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png': '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp',
+  '/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.png': '/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.webp'
+};
+
+export function upgradeStorefrontImageUrl(rawUrl: string): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
+  let next = rawUrl;
+  for (const [pngPath, webpPath] of Object.entries(OPTIMIZED_AISTUDIO_WEBP_MAP)) {
+    if (next.endsWith(pngPath)) {
+      next = next.slice(0, next.length - pngPath.length) + webpPath;
+      break;
+    }
+  }
+  return next;
+}
+
+export function extractDataUriImageToMedia(rawUrl: string, prefix = 'asset'): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return upgradeStorefrontImageUrl(rawUrl);
+
+  const rawExt = match[1].toLowerCase();
+  const ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
+  const b64 = match[2].replace(/\s+/g, '');
+  const buf = Buffer.from(b64, 'base64');
+  if (!buf.length || buf.length > 10 * 1024 * 1024) return rawUrl;
+
+  const safePrefix = String(prefix || 'asset').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 48) || 'asset';
+  const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12);
+  const fileName = `${safePrefix}-${hash}.${ext}`;
+
+  if (!fs.existsSync(CMS_UPLOADS_DIR)) {
+    fs.mkdirSync(CMS_UPLOADS_DIR, { recursive: true });
+  }
+  const destPath = path.resolve(CMS_UPLOADS_DIR, fileName);
+  if (!destPath.startsWith(CMS_UPLOADS_DIR + path.sep)) {
+    return rawUrl;
+  }
+  if (!fs.existsSync(destPath)) {
+    fs.writeFileSync(destPath, buf);
+  }
+  return `/cms-media/${fileName}`;
+}
 
 export interface StoredCredentialRow {
   supplierId: DropshipPlatform;
@@ -261,7 +318,7 @@ export const DEFAULT_STORE_COLLECTIONS: StoreCollectionRecord[] = [
     conditionValue: 'Gadgets',
     productIds: [],
     excludedProductIds: [],
-    image: '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png',
+    image: '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp',
     badgeLogoText: 'BANGLA XPRESS GADGETS',
     themeTemplate: 'Default collection',
     published: true,
@@ -1322,6 +1379,7 @@ export function readDb(): DropshipDatabaseState {
     }
     const raw = fs.readFileSync(DB_FILE, 'utf8');
     lastFileMtimeMs = stats.mtimeMs;
+    dbWriteVersion++;
     const parsed = JSON.parse(raw) as Partial<DropshipDatabaseState>;
     const base = createDefaultState();
     const merged: DropshipDatabaseState = {
@@ -1615,28 +1673,33 @@ export function readDb(): DropshipDatabaseState {
     }
 
     const defaultHeroBannerByPageKey: Record<string, string> = {
-      'page-1': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
-      '/about-us': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
-      'page-2': '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
-      '/return-policy': '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
-      'page-3': '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
-      '/terms': '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
-      'page-4': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
-      '/privacy-policy': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
-      'page-5': '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
-      '/delivery-guide': '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
-      'page-contact': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
-      '/contact-us': '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
-      'page-faq': '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
-      '/faq': '/assets/aistudio/BanglaXpre_H3_07ff195f.png'
+      'page-1': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+      '/about-us': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+      'page-2': '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
+      '/return-policy': '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
+      'page-3': '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
+      '/terms': '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
+      'page-4': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+      '/privacy-policy': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+      'page-5': '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
+      '/delivery-guide': '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
+      'page-contact': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+      '/contact-us': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+      'page-faq': '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
+      '/faq': '/assets/aistudio/BanglaXpre_H3_07ff195f.webp'
     };
     let cmsPageHeroMigrated = false;
     merged.cms.pages = merged.cms.pages.map((p) => {
+      const upgradedExisting = upgradeStorefrontImageUrl(p.featuredImage || '');
+      if (upgradedExisting && upgradedExisting !== p.featuredImage) {
+        cmsPageHeroMigrated = true;
+        return { ...p, featuredImage: upgradedExisting };
+      }
       if (p.featuredImage && p.featuredImage.trim()) return p;
       const mappedBanner =
         defaultHeroBannerByPageKey[p.id] ||
         defaultHeroBannerByPageKey[p.slug] ||
-        '/assets/aistudio/BanglaXpress_H1_d3ff8166.png';
+        '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp';
       cmsPageHeroMigrated = true;
       return {
         ...p,
@@ -1644,6 +1707,73 @@ export function readDb(): DropshipDatabaseState {
         featuredImageAlt: p.featuredImageAlt || p.titleEn || 'BanglaXpress Hero Banner'
       };
     });
+
+    // Upgrade legacy PNG URLs on CMS media, hero banners, and SEO metadata to optimized WebP
+    let webpMediaMigrated = false;
+    merged.cms.mediaAssets = merged.cms.mediaAssets.map((m) => {
+      const nextUrl = upgradeStorefrontImageUrl(m.url);
+      if (nextUrl !== m.url) {
+        webpMediaMigrated = true;
+        return { ...m, url: nextUrl };
+      }
+      return m;
+    });
+    merged.cms.heroBanners = merged.cms.heroBanners.map((b) => {
+      const d = upgradeStorefrontImageUrl(b.desktopImageUrl);
+      const m = upgradeStorefrontImageUrl(b.mobileImageUrl);
+      if (d !== b.desktopImageUrl || m !== b.mobileImageUrl) {
+        webpMediaMigrated = true;
+        return { ...b, desktopImageUrl: d, mobileImageUrl: m };
+      }
+      return b;
+    });
+    if (Array.isArray(merged.seo_marketing?.pagesMetadata)) {
+      merged.seo_marketing.pagesMetadata = merged.seo_marketing.pagesMetadata.map((pm) => {
+        const nextOg = pm.ogImage ? upgradeStorefrontImageUrl(pm.ogImage) : pm.ogImage;
+        if (nextOg !== pm.ogImage) {
+          webpMediaMigrated = true;
+          return { ...pm, ogImage: nextOg };
+        }
+        return pm;
+      });
+    }
+
+    // Extract heavy inline base64 images from collections & custom_products to /cms-media files & upgrade legacy PNGs
+    let mediaExtracted = false;
+    merged.collections = merged.collections.map((col) => {
+      if (!col.image) return col;
+      const nextImg = extractDataUriImageToMedia(col.image, col.id || 'col');
+      if (nextImg !== col.image) {
+        mediaExtracted = true;
+        return { ...col, image: nextImg };
+      }
+      return col;
+    });
+    if (Array.isArray(merged.custom_products)) {
+      merged.custom_products = merged.custom_products.map((prod) => {
+        let changed = false;
+        const nextImages = Array.isArray(prod.images)
+          ? prod.images.map((img, idx) => {
+              const out = extractDataUriImageToMedia(img, `${prod.id || 'prod'}-${idx}`);
+              if (out !== img) changed = true;
+              return out;
+            })
+          : prod.images;
+        const nextMedia = Array.isArray(prod.mediaItems)
+          ? prod.mediaItems.map((m, idx) => {
+              const out = extractDataUriImageToMedia(m.url, `${prod.id || 'prod'}-m-${idx}`);
+              if (out !== m.url) {
+                changed = true;
+                return { ...m, url: out };
+              }
+              return m;
+            })
+          : prod.mediaItems;
+        if (!changed) return prod;
+        mediaExtracted = true;
+        return { ...prod, images: nextImages, mediaItems: nextMedia };
+      });
+    }
 
     const defaultCmsMedia = createDefaultCmsState().mediaAssets;
     for (const extraBannerId of ['med-h2', 'med-h3']) {
@@ -1672,6 +1802,8 @@ export function readDb(): DropshipDatabaseState {
       cmsNavCleaned ||
       cmsAddressMigrated ||
       cmsPageHeroMigrated ||
+      webpMediaMigrated ||
+      mediaExtracted ||
       !parsed.cms
     ) {
       writeDb(merged);
@@ -1689,6 +1821,7 @@ export function readDb(): DropshipDatabaseState {
 
 export function writeDb(state: DropshipDatabaseState): void {
   inMemoryDbFallback = state;
+  dbWriteVersion++;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { X, Flame, Truck, Phone, MessageCircle, UserCheck, LayoutGrid, ChevronRight, Scale, Globe, User } from 'lucide-react';
 import { Category } from '../types';
-import { STORE_SETTINGS } from '../data/mockData';
+import { STORE_SETTINGS } from '../data/storeConfig';
 import { TRANSLATIONS, getCategoryDisplayName } from '../utils/translations';
 import { BanglaXpressLogo } from './BanglaXpressLogo';
 

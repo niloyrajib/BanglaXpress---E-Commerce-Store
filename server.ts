@@ -20,12 +20,16 @@ import { encryptSecret } from './server/crypto.ts';
 import {
   appendAuditLog,
   buildBootstrapPayload,
+  extractDataUriImageToMedia,
   generateCollectionSlug,
+  getDbVersion,
   OFFICIAL_SUPPLIERS,
   readDb,
   recomputeConnectionCounters,
   ROLE_PERMISSIONS_LIST,
+  upgradeStorefrontImageUrl,
   writeDb,
+  type DropshipDatabaseState,
   type StoreCollectionRecord,
   type PurchaseOrderDbRecord,
   type StockTransferDbRecord,
@@ -50,8 +54,9 @@ import {
   performLiveDnsCheck,
   performLiveSslCheck
 } from './server/domainService.ts';
-import { registerSeoMarketingRoutes } from './server/seoMarketingRoutes.ts';
+import { buildPublicSeoPixelConfig, registerSeoMarketingRoutes } from './server/seoMarketingRoutes.ts';
 import { registerCmsRoutes } from './server/cmsRoutes.ts';
+import { buildCmsPublicPayload } from './server/cmsService.ts';
 import { registerCustomerRoutes } from './server/customerRoutes.ts';
 import { startContactEmailQueueLoop } from './server/contactEmailService.ts';
 import {
@@ -65,6 +70,16 @@ import {
   suggestProductSlugFromTitle,
   validateProductSlugFormat
 } from './src/utils/slugValidation.ts';
+import { VALID_COUPONS } from './src/data/mockData.ts';
+import {
+  classifyInitialRoute,
+  isPublicProduct,
+  KNOWN_CMS_PATHS,
+  matchProductForRoute,
+  normalizePathname
+} from './src/utils/routeClassifier.ts';
+import { getCategorySlug, getProductPath, getProductSlug } from './src/utils/productUrl.ts';
+import { resolveCategoryBySlug } from './src/utils/categoryMatcher.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 
@@ -2196,14 +2211,22 @@ async function startServer() {
 
   app.get('/api/collections', (req, res) => {
     const db = readDb();
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    const version = getDbVersion();
     const activeOnly = String(req.query?.activeOnly || '').toLowerCase() === 'true';
+    const etag = `W/"bx-cols-v${version}-${activeOnly ? 'active' : 'all'}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('X-BX-Version', String(version));
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.setHeader('Vary', 'Accept-Encoding');
+    if (req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
     const list = activeOnly
       ? db.collections
           .filter(isCollectionActiveForAssignment)
           .sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base', numeric: true }))
       : db.collections;
-    return res.json({ ok: true, success: true, collections: list });
+    return res.json({ ok: true, success: true, version, collections: list });
   });
 
   app.post('/api/collections', (req, res) => {
@@ -2285,7 +2308,7 @@ async function startServer() {
       excludedProductIds,
       image:
         typeof body.image === 'string' && body.image.trim()
-          ? body.image.trim()
+          ? extractDataUriImageToMedia(body.image.trim(), id)
           : 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80',
       badgeLogoText:
         typeof body.badgeLogoText === 'string' && body.badgeLogoText.trim()
@@ -2457,10 +2480,12 @@ async function startServer() {
           : existing.conditionValue,
       productIds,
       excludedProductIds,
-      image:
+      image: extractDataUriImageToMedia(
         typeof body.image === 'string' && body.image.trim()
           ? body.image.trim()
           : existing.image,
+        colId
+      ),
       badgeLogoText:
         typeof body.badgeLogoText === 'string' && body.badgeLogoText.trim()
           ? body.badgeLogoText.trim()
@@ -3067,6 +3092,192 @@ async function startServer() {
     });
   });
 
+  const sanitizeProductMedia = (prod: Product): Product => {
+    const prefix = `prod-${prod.id || 'item'}`;
+    const nextImages = Array.isArray(prod.images)
+      ? prod.images.map((u) => extractDataUriImageToMedia(u, prefix)).filter(Boolean)
+      : prod.images;
+    const nextMediaItems = Array.isArray(prod.mediaItems)
+      ? prod.mediaItems.map((m) => ({
+          ...m,
+          url: extractDataUriImageToMedia(m.url, prefix)
+        }))
+      : prod.mediaItems;
+    return {
+      ...prod,
+      images: nextImages,
+      mediaItems: nextMediaItems
+    };
+  };
+
+  const buildHomepageProductSummary = (prod: Product): Product => ({
+    id: prod.id,
+    name: prod.name,
+    banglaName: prod.banglaName,
+    slug: prod.slug,
+    url: prod.url,
+    category: prod.category,
+    subcategory: prod.subcategory,
+    price: prod.price,
+    originalPrice: prod.originalPrice,
+    discountPercent: prod.discountPercent,
+    rating: prod.rating,
+    reviewCount: prod.reviewCount,
+    images:
+      Array.isArray(prod.images) && prod.images.length > 0
+        ? [upgradeStorefrontImageUrl(prod.images[0])]
+        : [],
+    inStock: prod.inStock,
+    stockCount: prod.stockCount,
+    soldCount: prod.soldCount,
+    isFlashDeal: prod.isFlashDeal,
+    flashDealEnd: prod.flashDealEnd,
+    isFeatured: prod.isFeatured,
+    isTrending: prod.isTrending,
+    badge: prod.badge,
+    brand: prod.brand,
+    sku: prod.sku,
+    shortDescription: prod.shortDescription || '',
+    description: '',
+    features: [],
+    specifications: {},
+    warranty: prod.warranty || '',
+    colors: prod.colors,
+    sizes: prod.sizes,
+    options: prod.options,
+    bulkPricingTiers: prod.bulkPricingTiers,
+    tags: Array.isArray(prod.tags) ? prod.tags.slice(0, 8) : [],
+    status: prod.status,
+    productType: prod.productType,
+    vendor: prod.vendor,
+    allowedPaymentMethods: prod.allowedPaymentMethods,
+    requireAdvancePayment: prod.requireAdvancePayment,
+    advanceAmount: prod.advanceAmount,
+    dropshipApprovalStatus: prod.dropshipApprovalStatus,
+    collections: prod.collections,
+    collectionId: prod.collectionId,
+    collectionIds: prod.collectionIds,
+    seo: prod.seo?.handle ? { handle: prod.seo.handle } : undefined,
+    createdAt: prod.createdAt,
+    updatedAt: prod.updatedAt,
+    _isSummary: true
+  });
+
+  type StorefrontBootstrapCacheEntry = {
+    version: number;
+    builtAt: number;
+    data: {
+      ok: true;
+      version: number;
+      scope: 'homepage' | 'full';
+      primaryDomain: string;
+      totalProducts: number;
+      products: Product[];
+      collections: StoreCollectionRecord[];
+      cmsPublic: ReturnType<typeof buildCmsPublicPayload>;
+      seoPublic: ReturnType<typeof buildPublicSeoPixelConfig>;
+      coupons: Coupon[];
+    };
+  };
+
+  const cachedBootstrapByScope: {
+    homepage: StorefrontBootstrapCacheEntry | null;
+    full: StorefrontBootstrapCacheEntry | null;
+  } = {
+    homepage: null,
+    full: null
+  };
+
+  const getStorefrontBootstrapData = (
+    db: DropshipDatabaseState,
+    scope: 'homepage' | 'full' = 'full'
+  ) => {
+    const version = getDbVersion();
+    const now = Date.now();
+    const existing = cachedBootstrapByScope[scope];
+    if (existing && existing.version === version && now - existing.builtAt < 30_000) {
+      return existing.data;
+    }
+    const primaryDomain = normalizeDomainName(
+      db.domain_config?.primaryDomain || 'banglaxpress.store'
+    ).replace(/^www\./, '');
+    const allProds = Array.isArray(db.custom_products) ? db.custom_products : [];
+    const publicProds = allProds.filter(isPublicProduct);
+    const isLean = scope === 'homepage';
+    const data = {
+      ok: true as const,
+      version,
+      scope,
+      primaryDomain,
+      totalProducts: publicProds.length,
+      products: isLean ? publicProds.map(buildHomepageProductSummary) : publicProds,
+      collections: Array.isArray(db.collections) ? db.collections : [],
+      cmsPublic: buildCmsPublicPayload(db.cms, db.seo_marketing, { leanHomepage: isLean }),
+      seoPublic: buildPublicSeoPixelConfig(db, { leanHomepage: isLean }),
+      coupons: Array.isArray(db.custom_coupons) ? db.custom_coupons : VALID_COUPONS
+    };
+    cachedBootstrapByScope[scope] = { version, builtAt: now, data };
+    return data;
+  };
+
+  // Lightweight cache-version probe for multi-tab/admin sync checks
+  app.get('/api/storefront/version', (_req, res) => {
+    readDb();
+    const version = getDbVersion();
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return res.json({ ok: true, version });
+  });
+
+  // Shared handler for consolidated storefront & homepage bootstrap with ETag + pagination support
+  const handleStorefrontBootstrapRequest = (
+    req: express.Request,
+    res: express.Response,
+    defaultScope: 'homepage' | 'full'
+  ) => {
+    const db = readDb();
+    const scope =
+      String(req.query?.scope || defaultScope).toLowerCase() === 'homepage' ? 'homepage' : 'full';
+    const rawLimit = Number(req.query?.limit);
+    const rawOffset = Number(req.query?.offset);
+    const hasPagination = Number.isFinite(rawLimit) && rawLimit > 0;
+    const limit = hasPagination ? Math.min(Math.max(1, Math.floor(rawLimit)), 200) : 0;
+    const offset =
+      Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+
+    const payload = getStorefrontBootstrapData(db, scope);
+    const etag = `W/"bx-v${payload.version}-${scope}-${limit}-${offset}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('X-BX-Version', String(payload.version));
+    res.setHeader(
+      'Cache-Control',
+      'public, max-age=0, s-maxage=15, must-revalidate, stale-while-revalidate=30'
+    );
+    res.setHeader('Vary', 'Accept-Encoding');
+
+    if (req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
+
+    if (hasPagination) {
+      const sliced = payload.products.slice(offset, offset + limit);
+      return res.json({
+        ...payload,
+        products: sliced,
+        productsPartial: offset + sliced.length < payload.totalProducts,
+        hasMore: offset + sliced.length < payload.totalProducts
+      });
+    }
+    return res.json(payload);
+  };
+
+  // Single unified storefront bootstrap endpoint & dedicated homepage-data endpoint
+  app.get('/api/storefront/bootstrap', (req, res) =>
+    handleStorefrontBootstrapRequest(req, res, 'full')
+  );
+  app.get('/api/homepage-data', (req, res) =>
+    handleStorefrontBootstrapRequest(req, res, 'homepage')
+  );
+
   // Storefront & Admin Product Catalog Persistence (preserves rearranged image order & cover image)
   app.get('/api/products', (_req, res) => {
     const db = readDb();
@@ -3212,33 +3423,62 @@ async function startServer() {
     try {
       const rawSlug = String(req.query.slug || '').trim().toLowerCase();
       const rawCategory = String(req.query.category || '').trim().toLowerCase();
-      const rawPath = String(req.query.path || '').trim().toLowerCase().replace(/\/+$/, '');
+      let rawPath = String(req.query.path || '').trim().toLowerCase().replace(/\/+$/, '');
+      try {
+        rawPath = decodeURIComponent(rawPath);
+      } catch {
+        // keep rawPath
+      }
       if (!rawSlug && !rawPath) return res.status(400).json({ ok: false, error: 'slug or path required' });
       const db = readDb();
       const list = Array.isArray(db.custom_products) ? db.custom_products : [];
-      const slugify = (v) => String(v||'').toLowerCase().trim().replace(/&/g,'-and-').replace(/['"“”‘’`]/g,'').replace(/[^a-z0-9\u0980-\u09FF-]+/g,'-').replace(/--+/g,'-').replace(/^-+|-+$/g,'');
+      const colById = new Map((db.collections || []).map((c) => [c.id, c]));
+      const slugify = (v: string) =>
+        String(v || '')
+          .toLowerCase()
+          .trim()
+          .replace(/&/g, '-and-')
+          .replace(/['"“”‘’`]/g, '')
+          .replace(/[^a-z0-9\u0980-\u09FF-]+/g, '-')
+          .replace(/--+/g, '-')
+          .replace(/^-+|-+$/g, '');
       const found = list.find((prod) => {
-        if (!prod || typeof prod !== 'object') return false;
+        if (!prod || typeof prod !== 'object' || !isPublicProduct(prod)) return false;
         const pSlug = slugify((prod.seo && prod.seo.handle) || prod.slug || prod.name);
         const pCat = slugify(prod.category);
+        const linkedColSlug = prod.collectionId ? slugify(colById.get(prod.collectionId)?.slug || colById.get(prod.collectionId)?.title || '') : '';
         if (rawPath) {
           const prodPath = '/' + pCat + '/' + pSlug;
           if (prodPath === rawPath) return true;
-          if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp) => String(pp).toLowerCase().replace(/\/+$/,'') === rawPath)) return true;
+          if (linkedColSlug && '/' + linkedColSlug + '/' + pSlug === rawPath) return true;
+          if (
+            Array.isArray(prod.previousPaths) &&
+            prod.previousPaths.some((pp) => String(pp).toLowerCase().replace(/\/+$/, '') === rawPath)
+          ) {
+            return true;
+          }
         }
         if (rawSlug) {
-          const catMatch = !rawCategory || rawCategory === 'products' || rawCategory === 'product' || rawCategory === 'all' || pCat === rawCategory;
-          if ((catMatch && pSlug === rawSlug) || pSlug === rawSlug || String(prod.id).toLowerCase() === rawSlug) return true;
-          if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps) => slugify(ps) === rawSlug)) return true;
+          const catMatch =
+            !rawCategory ||
+            rawCategory === 'products' ||
+            rawCategory === 'product' ||
+            rawCategory === 'all' ||
+            pCat === rawCategory ||
+            linkedColSlug === rawCategory;
+          if ((catMatch && pSlug === rawSlug) || pSlug === rawSlug || String(prod.id).toLowerCase() === rawSlug) {
+            return true;
+          }
+          if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps) => slugify(ps) === rawSlug)) {
+            return true;
+          }
         }
         return false;
       });
       if (!found) return res.status(404).json({ ok: false, error: 'Product not found' });
-      const isPublic = found.status !== 'draft' && found.status !== 'archived' && found.dropshipApprovalStatus !== 'draft' && found.dropshipApprovalStatus !== 'pending_approval';
-      if (!isPublic) return res.status(404).json({ ok: false, error: 'Product not found' });
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       return res.json({ ok: true, product: found });
-    } catch (err) {
+    } catch {
       return res.status(500).json({ ok: false, error: 'Failed to resolve product' });
     }
   });
@@ -3261,7 +3501,7 @@ async function startServer() {
 
     for (const rawProd of incoming as Product[]) {
       const prev = existingById.get(rawProd.id);
-      const synced = syncProductCollectionAssignments(db, rawProd);
+      const synced = syncProductCollectionAssignments(db, sanitizeProductMedia(rawProd));
 
       const candidateSlugRaw =
         synced.seo?.handle || synced.slug || suggestProductSlugFromTitle(synced.name) || synced.id;
@@ -3310,6 +3550,7 @@ async function startServer() {
     writeDb(db);
     return res.json({
       ok: true,
+      version: getDbVersion(),
       count: db.custom_products.length,
       products: db.custom_products,
       collections: db.collections
@@ -3364,7 +3605,7 @@ async function startServer() {
       });
     }
 
-    let productToSave: Product = {
+    let productToSave: Product = sanitizeProductMedia({
       ...syncedCollectionProd,
       slug: formatCheck.normalizedSlug,
       seo: {
@@ -3373,7 +3614,7 @@ async function startServer() {
       },
       createdAt: incomingProduct.createdAt || existingProd?.createdAt || now,
       updatedAt: now
-    };
+    });
 
     // Ensure images and mediaItems stay synchronized in exact position order
     if (Array.isArray(productToSave.mediaItems) && productToSave.mediaItems.length > 0) {
@@ -3394,6 +3635,8 @@ async function startServer() {
     );
     productToSave = urlOutcome.product;
 
+    delete (productToSave as Partial<Product>)._isSummary;
+
     if (idx >= 0) {
       list[idx] = productToSave;
     } else {
@@ -3407,6 +3650,7 @@ async function startServer() {
     writeDb(db);
     return res.json({
       ok: true,
+      version: getDbVersion(),
       product: productToSave,
       collections: db.collections,
       redirectCreated: urlOutcome.redirectCreated
@@ -4109,7 +4353,7 @@ async function startServer() {
   // 16d. Customer Authentication, Portal & Admin Customer Management Routes
   registerCustomerRoutes(app, getRequestActor);
 
-  // 17. Vite dev middleware or static dist fallback
+  // 17. Vite dev middleware or optimized static dist + SSR SEO/Bootstrap injection
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -4119,14 +4363,405 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      const indexHtml = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexHtml)) {
-        res.sendFile(indexHtml);
-      } else {
-        res.status(404).send('Production build not found. Run npm run build first.');
+    const publicAistudioDir = path.resolve(process.cwd(), 'public', 'assets', 'aistudio');
+    const distAistudioDir = path.join(distDir, 'assets', 'aistudio');
+    const distAssetsDir = path.join(distDir, 'assets');
+
+    // Immutable 1-year cache on Vite hashed bundles (/assets/*) and 7-day cache on storefront images
+    if (fs.existsSync(distAistudioDir)) {
+      app.use('/assets/aistudio', express.static(distAistudioDir, { maxAge: '7d', dotfiles: 'deny' }));
+    } else if (fs.existsSync(publicAistudioDir)) {
+      app.use('/assets/aistudio', express.static(publicAistudioDir, { maxAge: '7d', dotfiles: 'deny' }));
+    }
+    if (fs.existsSync(distAssetsDir)) {
+      app.use('/assets', express.static(distAssetsDir, { maxAge: '1y', immutable: true, dotfiles: 'deny' }));
+    }
+    app.use(express.static(distDir, { index: false, maxAge: '1d', dotfiles: 'deny' }));
+
+    let cachedIndexHtml: { mtimeMs: number; html: string } | null = null;
+    const getDistIndexHtml = (): string | null => {
+      const indexHtmlPath = path.join(distDir, 'index.html');
+      if (!fs.existsSync(indexHtmlPath)) return null;
+      const stat = fs.statSync(indexHtmlPath);
+      if (!cachedIndexHtml || cachedIndexHtml.mtimeMs !== stat.mtimeMs) {
+        cachedIndexHtml = {
+          mtimeMs: stat.mtimeMs,
+          html: fs.readFileSync(indexHtmlPath, 'utf8')
+        };
       }
+      return cachedIndexHtml.html;
+    };
+
+    const escapeHtml = (val: string): string =>
+      String(val || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const safeSerializeJsonForHtml = (obj: unknown): string =>
+      JSON.stringify(obj)
+        .replace(/</g, '\\u003c')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+
+    app.get('*', (req, res) => {
+      if (
+        req.path.startsWith('/api/') ||
+        /\.(js|mjs|css|map|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|json|xml|txt)$/i.test(req.path)
+      ) {
+        return res.status(404).end();
+      }
+
+      const template = getDistIndexHtml();
+      if (!template) {
+        return res.status(404).send('Production build not found. Run npm run build first.');
+      }
+
+      let rawPathname = req.path || '/';
+      try {
+        rawPathname = decodeURIComponent(rawPathname);
+      } catch {
+        // retain raw pathname
+      }
+      const pathname = normalizePathname(rawPathname);
+      const lowerPath = pathname.toLowerCase();
+
+      const db = readDb();
+      const routeInfo = classifyInitialRoute(pathname);
+      const bootstrapScope: 'homepage' | 'full' = routeInfo.kind === 'home' ? 'homepage' : 'full';
+      const bootstrap = getStorefrontBootstrapData(db, bootstrapScope);
+      const primaryDomain = bootstrap.primaryDomain || 'banglaxpress.store';
+      const siteOrigin = `https://${primaryDomain}`;
+      const storeName = bootstrap.seoPublic?.aeoEntity?.organizationName || 'BanglaXpress';
+
+      const toAbsUrl = (raw?: string): string => {
+        if (!raw) return `${siteOrigin}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`;
+        if (/^https?:\/\//i.test(raw)) return raw;
+        return `${siteOrigin}${raw.startsWith('/') ? raw : `/${raw}`}`;
+      };
+
+      const activeCategories = bootstrap.collections
+        .filter(
+          (col) =>
+            col &&
+            col.title &&
+            col.published !== false &&
+            col.status !== 'archived' &&
+            (col.channels ? col.channels.onlineStore !== false : true)
+        )
+        .map((col) => ({
+          id: col.id.startsWith('cat-') ? col.id : `cat-${col.id}`,
+          collectionId: col.id,
+          name: col.title,
+          banglaName: col.title,
+          slug: col.slug || getCategorySlug(col.title),
+          description: col.description || '',
+          iconName: 'Sparkles',
+          image: col.image || '/favicon.svg',
+          itemCount: 0,
+          published: col.published !== false,
+          status: col.status || 'active',
+          conditionField: col.conditionField,
+          conditionOperator: col.conditionOperator,
+          conditionValue: col.conditionValue,
+          productIds: Array.isArray(col.productIds) ? col.productIds : [],
+          excludedProductIds: Array.isArray(col.excludedProductIds) ? col.excludedProductIds : []
+        }));
+
+      let httpStatus = 200;
+      let pageTitle = `${storeName} - Smart Gadgets & E-Commerce Bangladesh`;
+      let pageDesc =
+        bootstrap.seoPublic?.aeoEntity?.businessDescription ||
+        'Shop authentic smartwatches, earbuds, computer accessories & home appliances at BanglaXpress with fast Cash on Delivery across Bangladesh.';
+      let canonicalUrl = `${siteOrigin}${pathname === '/' ? '/' : pathname}`;
+      let robotsContent = 'index, follow';
+      let ogType = 'website';
+      let ogImage = `${siteOrigin}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`;
+      let preloadImageHref = '';
+      let extraJsonLd = '';
+
+      let resolvedProduct: Product | null = null;
+      let resolvedCollectionName: string | null = null;
+      let resolvedCmsSlug: string | null = null;
+      let resolvedStaticSeoPath: string | null = null;
+      let notFoundPath: string | null = null;
+
+      const findCmsMatch = () =>
+        bootstrap.cmsPublic?.pages?.find(
+          (pg) =>
+            pg.slug.toLowerCase() === lowerPath ||
+            (pg.slugBn && pg.slugBn.toLowerCase() === lowerPath)
+        );
+
+      const findStaticSeoMatch = () =>
+        bootstrap.seoPublic?.pagesMetadata?.find(
+          (pm) =>
+            pm.path.toLowerCase() === lowerPath &&
+            (pm.pageType === 'blog' || pm.pageType === 'landing' || pm.pageType === 'static') &&
+            pm.path !== '/'
+        );
+
+      if (routeInfo.kind === 'private') {
+        robotsContent = 'noindex, nofollow';
+        const privateLabels: Record<string, string> = {
+          '/admin': `Shop Admin Panel | ${storeName}`,
+          '/login': `Customer Login | ${storeName}`,
+          '/register': `Create Account | ${storeName}`,
+          '/signin': `Customer Login | ${storeName}`,
+          '/signup': `Create Account | ${storeName}`,
+          '/account': `My Account | ${storeName}`,
+          '/orders': `My Orders | ${storeName}`,
+          '/cart': `Shopping Cart | ${storeName}`,
+          '/checkout': `Express Checkout | ${storeName}`,
+          '/wishlist': `My Wishlist | ${storeName}`,
+          '/compare': `Compare Products | ${storeName}`,
+          '/search': `Search Products | ${storeName}`
+        };
+        pageTitle = privateLabels[routeInfo.pathname] || `${storeName}`;
+      } else if (routeInfo.kind === 'all-products') {
+        resolvedCollectionName = 'all';
+        pageTitle = `All Products | ${storeName}`;
+        pageDesc = `Explore all verified gadgets, electronics, fashion & lifestyle products at ${storeName} with Cash on Delivery across Bangladesh.`;
+        canonicalUrl = `${siteOrigin}/all-products`;
+      } else if (routeInfo.kind === 'flash-deals') {
+        resolvedCollectionName = 'Flash Deals';
+        pageTitle = `Flash Deals | ${storeName}`;
+        pageDesc = `Limited-time Flash Deals on authentic smart gadgets & electronics at ${storeName} Bangladesh.`;
+        canonicalUrl = `${siteOrigin}/flash-deals`;
+      } else if (routeInfo.kind === 'cms') {
+        const cmsPg = findCmsMatch();
+        resolvedCmsSlug = cmsPg ? cmsPg.slug : pathname;
+        pageTitle = cmsPg?.seo?.seoTitleEn || (cmsPg ? `${cmsPg.titleEn} | ${storeName}` : pageTitle);
+        pageDesc = cmsPg?.seo?.metaDescriptionEn || cmsPg?.descriptionEn || pageDesc;
+        if (cmsPg?.featuredImage) ogImage = toAbsUrl(cmsPg.featuredImage);
+      } else if (routeInfo.kind === 'static-seo') {
+        const staticSeo = findStaticSeoMatch();
+        if (staticSeo) {
+          resolvedStaticSeoPath = staticSeo.path;
+          pageTitle = staticSeo.seoTitle || `${staticSeo.entityName} | ${storeName}`;
+          pageDesc = staticSeo.metaDescription || pageDesc;
+          robotsContent = `${staticSeo.robotsIndex || 'index'}, ${staticSeo.robotsFollow || 'follow'}`;
+          ogType = staticSeo.pageType === 'blog' ? 'article' : 'website';
+          if (staticSeo.ogImage) ogImage = toAbsUrl(staticSeo.ogImage);
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = 'noindex, nofollow';
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else if (routeInfo.kind === 'collection-explicit') {
+        const resolvedCol = resolveCategoryBySlug(routeInfo.slug, activeCategories as any, bootstrap.products);
+        if (resolvedCol) {
+          resolvedCollectionName = resolvedCol.name;
+          const displayCol = resolvedCol.name === 'all' ? 'All Products' : resolvedCol.name;
+          pageTitle = `${displayCol} | ${storeName}`;
+          pageDesc = `Shop authentic ${displayCol} products at best price in Bangladesh with Cash on Delivery from ${storeName}.`;
+          canonicalUrl =
+            resolvedCol.name === 'all'
+              ? `${siteOrigin}/all-products`
+              : `${siteOrigin}/${getCategorySlug(resolvedCol.name)}`;
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = 'noindex, nofollow';
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else if (routeInfo.kind === 'product') {
+        const matchedProd = matchProductForRoute(
+          bootstrap.products,
+          routeInfo.categorySlug,
+          routeInfo.productSlug,
+          routeInfo.pathname
+        );
+        if (matchedProd) {
+          resolvedProduct = matchedProd;
+          const prodHandle = matchedProd.seo?.handle || matchedProd.slug || matchedProd.name;
+          const canonicalProdPath = getProductPath(matchedProd.category, prodHandle);
+          canonicalUrl = `${siteOrigin}${canonicalProdPath}`;
+          pageTitle = matchedProd.seo?.title || `${matchedProd.name} | ${storeName}`;
+          pageDesc =
+            matchedProd.seo?.description ||
+            matchedProd.shortDescription ||
+            `${matchedProd.name} — Price ৳${matchedProd.price} at ${storeName}. Cash on Delivery across Bangladesh.`;
+          ogType = 'product';
+          const coverImg = upgradeStorefrontImageUrl(matchedProd.images?.[0] || '');
+          if (coverImg) {
+            ogImage = toAbsUrl(coverImg);
+            preloadImageHref = coverImg;
+          }
+          const breadcrumbData = {
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${siteOrigin}/` },
+              {
+                '@type': 'ListItem',
+                position: 2,
+                name: matchedProd.category,
+                item: `${siteOrigin}/${getCategorySlug(matchedProd.category)}`
+              },
+              { '@type': 'ListItem', position: 3, name: matchedProd.name, item: canonicalUrl }
+            ]
+          };
+          const productSchema = {
+            '@context': 'https://schema.org',
+            '@type': 'Product',
+            name: matchedProd.name,
+            image: (matchedProd.images || []).map(toAbsUrl),
+            description: pageDesc,
+            sku: matchedProd.sku || matchedProd.id,
+            brand: { '@type': 'Brand', name: matchedProd.brand || storeName },
+            offers: {
+              '@type': 'Offer',
+              url: canonicalUrl,
+              priceCurrency: 'BDT',
+              price: String(matchedProd.price),
+              availability: matchedProd.inStock
+                ? 'https://schema.org/InStock'
+                : 'https://schema.org/OutOfStock'
+            }
+          };
+          extraJsonLd = `<script type="application/ld+json">${safeSerializeJsonForHtml(productSchema)}</script><script type="application/ld+json">${safeSerializeJsonForHtml(breadcrumbData)}</script>`;
+        } else {
+          const cmsFallback = findCmsMatch();
+          const staticSeoFallback = findStaticSeoMatch();
+          if (cmsFallback) {
+            resolvedCmsSlug = cmsFallback.slug;
+            pageTitle = cmsFallback.seo?.seoTitleEn || `${cmsFallback.titleEn} | ${storeName}`;
+            pageDesc = cmsFallback.seo?.metaDescriptionEn || cmsFallback.descriptionEn || pageDesc;
+          } else if (staticSeoFallback) {
+            resolvedStaticSeoPath = staticSeoFallback.path;
+            pageTitle = staticSeoFallback.seoTitle || `${staticSeoFallback.entityName} | ${storeName}`;
+            pageDesc = staticSeoFallback.metaDescription || pageDesc;
+          } else {
+            httpStatus = 404;
+            notFoundPath = pathname;
+            robotsContent = 'noindex, nofollow';
+            pageTitle = `404 Product Not Found | ${storeName}`;
+          }
+        }
+      } else if (routeInfo.kind === 'collection-or-page') {
+        const cmsPg = findCmsMatch();
+        const staticSeo = !cmsPg ? findStaticSeoMatch() : undefined;
+        const resolvedCol =
+          !cmsPg && !staticSeo
+            ? resolveCategoryBySlug(routeInfo.slug, activeCategories as any, bootstrap.products)
+            : null;
+        if (cmsPg) {
+          resolvedCmsSlug = cmsPg.slug;
+          pageTitle = cmsPg.seo?.seoTitleEn || `${cmsPg.titleEn} | ${storeName}`;
+          pageDesc = cmsPg.seo?.metaDescriptionEn || cmsPg.descriptionEn || pageDesc;
+          if (cmsPg.featuredImage) ogImage = toAbsUrl(cmsPg.featuredImage);
+        } else if (staticSeo) {
+          resolvedStaticSeoPath = staticSeo.path;
+          pageTitle = staticSeo.seoTitle || `${staticSeo.entityName} | ${storeName}`;
+          pageDesc = staticSeo.metaDescription || pageDesc;
+          robotsContent = `${staticSeo.robotsIndex || 'index'}, ${staticSeo.robotsFollow || 'follow'}`;
+          ogType = staticSeo.pageType === 'blog' ? 'article' : 'website';
+        } else if (resolvedCol) {
+          resolvedCollectionName = resolvedCol.name;
+          const displayCol = resolvedCol.name === 'all' ? 'All Products' : resolvedCol.name;
+          pageTitle = `${displayCol} | ${storeName}`;
+          pageDesc = `Shop authentic ${displayCol} products at best price in Bangladesh with Cash on Delivery from ${storeName}.`;
+          canonicalUrl =
+            resolvedCol.name === 'all'
+              ? `${siteOrigin}/all-products`
+              : `${siteOrigin}/${getCategorySlug(resolvedCol.name)}`;
+        } else if (KNOWN_CMS_PATHS.has(lowerPath)) {
+          resolvedCmsSlug = pathname;
+        } else {
+          httpStatus = 404;
+          notFoundPath = pathname;
+          robotsContent = 'noindex, nofollow';
+          pageTitle = `404 Page Not Found | ${storeName}`;
+        }
+      } else {
+        // Home route: preload the first visible hero banner
+        const firstBannerUrl =
+          bootstrap.cmsPublic?.heroBanners?.[0]?.desktopImageUrl ||
+          '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp';
+        preloadImageHref = upgradeStorefrontImageUrl(firstBannerUrl);
+        if (preloadImageHref) {
+          ogImage = toAbsUrl(preloadImageHref);
+        }
+      }
+
+      const inlineProducts =
+        bootstrap.products.length <= 200
+          ? bootstrap.products
+          : Array.from(
+              new Map(
+                [
+                  ...(resolvedProduct ? [resolvedProduct] : []),
+                  ...bootstrap.products.slice(0, 60)
+                ].map((p) => [p.id, p])
+              ).values()
+            );
+
+      const clientBootstrap = {
+        version: bootstrap.version,
+        scope: bootstrapScope,
+        primaryDomain,
+        products: inlineProducts,
+        productsPartial: bootstrap.products.length > 200,
+        collections: bootstrap.collections,
+        cmsPublic: bootstrap.cmsPublic,
+        seoPublic: bootstrap.seoPublic,
+        coupons: bootstrap.coupons,
+        resolvedProduct,
+        resolvedCollectionName,
+        resolvedCmsSlug,
+        resolvedStaticSeoPath,
+        notFoundPath
+      };
+
+      let html = template;
+      // Strip static fallback H1 preload during SSR (SSR injects the exact route/banner preload below)
+      html = html.replace(/<link[^>]+data-bx-home-preload[^>]*>\s*/gi, '');
+      html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`);
+      html = html.replace(
+        /<meta\s+name=["']description["'][^>]*>/i,
+        `<meta name="description" content="${escapeHtml(pageDesc)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:title["'][^>]*>/i,
+        `<meta property="og:title" content="${escapeHtml(pageTitle)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:description["'][^>]*>/i,
+        `<meta property="og:description" content="${escapeHtml(pageDesc)}" />`
+      );
+      html = html.replace(
+        /<meta\s+property=["']og:type["'][^>]*>/i,
+        `<meta property="og:type" content="${escapeHtml(ogType)}" />`
+      );
+
+      const headInjections = [
+        `<meta name="robots" content="${escapeHtml(robotsContent)}" />`,
+        `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
+        `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
+        `<meta property="og:image" content="${escapeHtml(ogImage)}" />`,
+        `<meta name="twitter:title" content="${escapeHtml(pageTitle)}" />`,
+        `<meta name="twitter:description" content="${escapeHtml(pageDesc)}" />`,
+        `<meta name="twitter:image" content="${escapeHtml(ogImage)}" />`,
+        preloadImageHref
+          ? `<link rel="preload" as="image" href="${escapeHtml(preloadImageHref)}" fetchpriority="high" />`
+          : '',
+        extraJsonLd,
+        `<script>window.__BX_BOOTSTRAP__=${safeSerializeJsonForHtml(clientBootstrap)};</script>`
+      ]
+        .filter(Boolean)
+        .join('\n    ');
+
+      html = html.replace(/<\/head>/i, `    ${headInjections}\n  </head>`);
+
+      res.status(httpStatus);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Vary', 'Accept-Encoding');
+      return res.send(html);
     });
   }
 

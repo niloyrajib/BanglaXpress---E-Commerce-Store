@@ -14,7 +14,7 @@ import type {
   CmsPromotionItem
 } from '../src/types/cms.ts';
 import type { AdminRole, RolePermissions } from '../src/types/dropship.ts';
-import { appendAuditLog, readDb, writeDb } from './db.ts';
+import { appendAuditLog, getDbVersion, readDb, writeDb } from './db.ts';
 import {
   appendCmsLog,
   buildCmsAdminBootstrap,
@@ -66,10 +66,19 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
   // =========================================================================
   // 1. PUBLIC STOREFRONT ENDPOINTS
   // =========================================================================
-  app.get('/api/cms/public', (_req, res) => {
+  app.get('/api/cms/public', (req, res) => {
     const db = readDb();
+    const version = getDbVersion();
+    const etag = `W/"bx-cms-v${version}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=15, must-revalidate');
+    res.setHeader('Vary', 'Accept-Encoding');
+    if (req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
     return res.json({
       ok: true,
+      version,
       data: buildCmsPublicPayload(db.cms, db.seo_marketing)
     });
   });

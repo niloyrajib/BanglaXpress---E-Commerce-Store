@@ -355,22 +355,22 @@ export const ShopifyThemeCustomizer: React.FC<ShopifyThemeCustomizerProps> = ({
   const HERO_IMAGE_PRESETS: Array<{ label: string; url: string; isFullBanner?: boolean }> = [
     {
       label: 'BanglaXpress Banner 1',
-      url: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      url: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       isFullBanner: true
     },
     {
       label: 'BanglaXpress FB Cover',
-      url: '/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.png',
+      url: '/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.webp',
       isFullBanner: true
     },
     {
       label: 'BanglaXpress Banner 2',
-      url: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      url: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
       isFullBanner: true
     },
     {
       label: 'BanglaXpress Banner 3',
-      url: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      url: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
       isFullBanner: true
     },
     {

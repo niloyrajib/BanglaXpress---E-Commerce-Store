@@ -202,25 +202,29 @@ export function injectAeoStructuredData(config: PublicSeoPixelConfig, currentPat
   }
 }
 
+export function hydratePublicSeoAndPixelConfigFromData(
+  json: PublicSeoPixelConfig | null | undefined
+): PublicSeoPixelConfig | null {
+  if (!json) return null;
+  cachedPublicConfig = json;
+  if (typeof window !== 'undefined') {
+    injectAeoStructuredData(cachedPublicConfig, window.location.pathname || '/');
+    const mp = cachedPublicConfig.metaPixel;
+    const consent = getTrackingConsentStatus();
+    if (mp?.enabled && mp.pixelId && (!mp.requireUserConsent || consent === 'granted')) {
+      ensureMetaPixelScriptLoaded(mp.pixelId);
+    }
+  }
+  return cachedPublicConfig;
+}
+
 export async function hydratePublicSeoAndPixelConfig(): Promise<PublicSeoPixelConfig | null> {
   try {
     const res = await fetch('/api/seo/public-config');
     if (!res.ok) return null;
     const json = await res.json();
     if (!json?.ok) return null;
-    cachedPublicConfig = json as PublicSeoPixelConfig;
-
-    injectAeoStructuredData(
-      cachedPublicConfig,
-      typeof window !== 'undefined' ? window.location.pathname : '/'
-    );
-
-    const mp = cachedPublicConfig.metaPixel;
-    const consent = getTrackingConsentStatus();
-    if (mp?.enabled && mp.pixelId && (!mp.requireUserConsent || consent === 'granted')) {
-      ensureMetaPixelScriptLoaded(mp.pixelId);
-    }
-    return cachedPublicConfig;
+    return hydratePublicSeoAndPixelConfigFromData(json as PublicSeoPixelConfig);
   } catch {
     return null;
   }

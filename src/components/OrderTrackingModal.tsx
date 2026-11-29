@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Search, Truck, CheckCircle2, Clock, Package, MapPin, AlertCircle, Phone, ArrowRight } from 'lucide-react';
 import { Order } from '../types';
-import { STORE_SETTINGS } from '../data/mockData';
+import { STORE_SETTINGS } from '../data/storeConfig';
 
 interface OrderTrackingModalProps {
   isOpen: boolean;

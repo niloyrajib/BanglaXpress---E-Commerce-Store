@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Search, ShoppingBag, Heart, Zap, PhoneCall, X, ArrowRight, Menu, Scale } from 'lucide-react';
 import { Product, Category } from '../../types';
-import { STORE_SETTINGS } from '../../data/mockData';
+import { STORE_SETTINGS } from '../../data/storeConfig';
 import { BanglaXpressLogo } from '../BanglaXpressLogo';
 import { TRANSLATIONS, getCategoryDisplayName, getProductTitle } from '../../utils/translations';
 import { matchesCategory } from '../../utils/categoryMatcher';

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Truck, ShieldCheck, Banknote, Headphones, RefreshCw, Zap, CheckCircle2 } from 'lucide-react';
-import { STORE_SETTINGS } from '../data/mockData';
+import { STORE_SETTINGS } from '../data/storeConfig';
 import { ThemeConfig } from '../types';
 import { TRANSLATIONS } from '../utils/translations';
 

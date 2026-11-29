@@ -322,7 +322,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
     robotsFollow: 'follow' as const,
     ogTitle: `${titleEn} — BanglaXpress`,
     ogDescription: descEn.slice(0, 158),
-    ogImage: `${SITE_ORIGIN}/assets/aistudio/BanglaXpress_H1_d3ff8166.png`,
+    ogImage: `${SITE_ORIGIN}/assets/aistudio/BanglaXpress_H1_d3ff8166.webp`,
     imageAltText: `${titleEn} — BanglaXpress Bangladesh`
   });
 
@@ -339,7 +339,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
         '<h1>About Us</h1><p>BanglaXpress is Bangladesh’s premier curated e-commerce destination for authentic electronics, smart gadgets, and lifestyle essentials with express home delivery.</p><h2>Our Commitment</h2><ul><li>100% Authentic &amp; Quality-Verified Gadgets</li><li>Cash on Delivery Across All 64 Districts</li><li>Instant bKash, Nagad &amp; Mobile Payment Support</li></ul>',
       contentBn:
         '<h1>আমাদের সম্পর্কে (BanglaXpress)</h1><p>BanglaXpress বাংলাদেশের অন্যতম নির্ভরযোগ্য গ্যাজেট ও লাইফস্টাইল অনলাইন স্টোর। আমরা শতভাগ অরিজিনাল পণ্য, দ্রুততম হোম ডেলিভারি এবং ক্যাশ অন ডেলিভারি সুবিধা নিশ্চিত করি।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       featuredImageAlt: 'BanglaXpress Online Store Bangladesh',
       category: 'Company',
       author: 'AdminBX',
@@ -373,7 +373,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
         '<h1>Return &amp; Refund Policy</h1><p>We offer a 7-day hassle-free return and replacement guarantee if any product arrives damaged, defective, or different from described.</p><h2>How Returns Work</h2><ol><li>Contact Customer Support within 7 days of receiving your order.</li><li>Share your Order ID and clear photos/video of the issue.</li><li>We arrange courier pickup or instant replacement dispatch.</li></ol>',
       contentBn:
         '<h1>রিটার্ন ও রিফান্ড পলিসি</h1><p>পণ্য ডেলিভারি পাওয়ার ৭ দিনের মধ্যে কোনো ত্রুটি বা অমিল দেখা দিলে ঝামেলাহীন রিপ্লেসমেন্ট অথবা রিফান্ড সুবিধা পাবেন।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
       featuredImageAlt: 'BanglaXpress 7 Days Return Policy',
       category: 'Policies',
       author: 'AdminBX',
@@ -407,7 +407,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
         '<h1>Terms &amp; Conditions</h1><p>All orders placed through BanglaXpress are governed by our standard terms of service. Prices include all applicable taxes in BDT.</p><h2>Order Verification &amp; Fulfillment</h2><p>Every order is verified prior to courier handover. Delivery timelines depend on Dhaka metro and inter-district courier coverage.</p>',
       contentBn:
         '<h1>শর্তাবলী (Terms &amp; Conditions)</h1><p>BanglaXpress এর মাধ্যমে করা প্রতিটি অর্ডার আমাদের স্ট্যান্ডার্ড শর্তাবলী অনুসারে পরিচালিত হয়। সকল মূল্য বাংলাদেশি টাকায় (BDT) প্রদর্শিত।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      featuredImage: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
       featuredImageAlt: 'BanglaXpress Terms & Conditions',
       category: 'Policies',
       author: 'AdminBX',
@@ -441,7 +441,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
         '<h1>Privacy Policy</h1><p>Your privacy is paramount. Customer phone numbers, addresses, and transaction histories are strictly encrypted and never shared.</p><h2>How We Protect Data</h2><p>All payment callbacks, customer phone numbers, and courier shipping details are encrypted and processed solely for order fulfillment and fraud prevention.</p>',
       contentBn:
         '<h1>গোপনীয়তা নীতি (Privacy Policy)</h1><p>আপনার ব্যক্তিগত তথ্য আমাদের কাছে সর্বোচ্চ গুরুত্বপূর্ণ। গ্রাহকের ফোন নম্বর, ঠিকানা ও অর্ডার তথ্য সম্পূর্ণ এনক্রিপ্টেড রাখা হয়।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       featuredImageAlt: 'BanglaXpress Privacy Policy',
       category: 'Policies',
       author: 'AdminBX',
@@ -475,7 +475,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
         '<h1>Delivery &amp; Shipping Guide</h1><p>Inside Dhaka metro: 24-48 hours (৳60). Outside Dhaka: 48-72 hours (৳120) via Steadfast &amp; Pathao courier partner network.</p><h2>Delivery Coverage</h2><ul><li>Inside Dhaka City: ৳60 (24–48 Hours)</li><li>Nationwide Outside Dhaka: ৳120 (48–72 Hours)</li><li>Trusted Couriers: Steadfast Courier, Pathao Courier, RedX Express, Carry Bee</li></ul>',
       contentBn:
         '<h1>ডেলিভারি ও শিপিং গাইড</h1><p>ঢাকা সিটির ভেতরে ২৪–৪৮ ঘণ্টায় ডেলিভারি (৳৬০) এবং ঢাকার বাইরে সারাদেশে ৪৮–৭২ ঘণ্টায় (৳১২০) স্টেডফাস্ট ও পাঠাও কুরিয়ারের মাধ্যমে পৌঁছে দেওয়া হয়।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
       featuredImageAlt: 'BanglaXpress Nationwide Delivery',
       category: 'Policies',
       author: 'AdminBX',
@@ -509,7 +509,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
         '<h1>Contact Us</h1><p>Our customer support team is available Saturday–Thursday (9:00 AM – 10:00 PM) and ready to assist with orders, delivery tracking, and product questions.</p>',
       contentBn:
         '<h1>যোগাযোগ করুন</h1><p>আমাদের কাস্টমার সাপোর্ট টিমের সাথে ফোন, হোয়াটসঅ্যাপ বা নিচের কন্টাক্ট ফর্মের মাধ্যমে যোগাযোগ করুন।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       featuredImageAlt: 'Contact BanglaXpress Support',
       category: 'Customer Support',
       author: 'AdminBX',
@@ -543,7 +543,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
         '<h1>Frequently Asked Questions</h1><p>Everything you need to know about shopping at BanglaXpress, Cash on Delivery across Bangladesh, and our 7-day replacement promise.</p>',
       contentBn:
         '<h1>সচরাচর জিজ্ঞাসিত প্রশ্নাবলী (FAQ)</h1><p>ক্যাশ অন ডেলিভারি, পেমেন্ট ও ওয়ারেন্টি সংক্রান্ত সাধারণ প্রশ্নগুলোর উত্তর জানুন।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      featuredImage: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
       featuredImageAlt: 'BanglaXpress FAQ',
       category: 'Customer Support',
       author: 'AdminBX',
@@ -675,7 +675,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
     {
       id: 'med-5',
       name: 'banglaxpress-h1-official-banner.png',
-      url: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      url: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       mimeType: 'image/png',
       sizeBytes: 117760,
       sizeFormatted: '115 KB',
@@ -691,7 +691,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
     {
       id: 'med-h2',
       name: 'banglaxpress-h2-commitment-banner.png',
-      url: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      url: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
       mimeType: 'image/png',
       sizeBytes: 245760,
       sizeFormatted: '240 KB',
@@ -707,7 +707,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
     {
       id: 'med-h3',
       name: 'banglaxpress-h3-smart-lifestyle-banner.png',
-      url: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      url: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
       mimeType: 'image/png',
       sizeBytes: 256000,
       sizeFormatted: '250 KB',
@@ -748,8 +748,8 @@ export function createDefaultCmsState(): CmsDatabaseState {
       titleBn: 'BanglaXpress — Shop More, Live Better',
       subtitleEn: 'Authentic Products • Fast Delivery Across Bangladesh • Best Quality Guaranteed',
       subtitleBn: 'নির্ভরযোগ্য প্রতিটি পণ্য • দ্রুত ডেলিভারি সারা বাংলাদেশে • সেরা মানের নিশ্চিত পণ্য',
-      desktopImageUrl: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
-      mobileImageUrl: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      desktopImageUrl: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+      mobileImageUrl: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       ctaTextEn: 'Shop Now',
       ctaTextBn: 'এখনই কিনুন',
       ctaUrl: '/',
@@ -769,8 +769,8 @@ export function createDefaultCmsState(): CmsDatabaseState {
       titleBn: 'আপনার পছন্দ, আমাদের প্রতিশ্রুতি',
       subtitleEn: 'Trusted Online Shopping • Easy Ordering • Fast Delivery',
       subtitleBn: 'বিশ্বস্ত অনলাইন শপিং • সহজ অর্ডার • দ্রুত ডেলিভারি',
-      desktopImageUrl: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
-      mobileImageUrl: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      desktopImageUrl: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
+      mobileImageUrl: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
       ctaTextEn: 'Explore Deals',
       ctaTextBn: 'অফার দেখুন',
       ctaUrl: '/#flash-sale-section',
@@ -790,8 +790,8 @@ export function createDefaultCmsState(): CmsDatabaseState {
       titleBn: 'জীবন হোক আরও স্মার্ট, প্রতিটি মুহূর্ত হোক সহজ!',
       subtitleEn: 'Gadgets, Electronics, Home Appliances & Lifestyle Essentials — All in One Place.',
       subtitleBn: 'Gadgets, Electronics, Home Appliances & Lifestyle Essentials — সবকিছু এক ঠিকানায়।',
-      desktopImageUrl: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
-      mobileImageUrl: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      desktopImageUrl: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
+      mobileImageUrl: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
       ctaTextEn: 'Browse Gadgets',
       ctaTextBn: 'সব পণ্য দেখুন',
       ctaUrl: '/smart-watches',
@@ -1652,9 +1652,11 @@ export function buildCmsAdminBootstrap(
 
 export function buildCmsPublicPayload(
   cms: CmsDatabaseState,
-  seoState?: SeoMarketingState
+  seoState?: SeoMarketingState,
+  options?: { leanHomepage?: boolean }
 ): CmsPublicStorefrontPayload {
   const nowMs = Date.now();
+  const lean = Boolean(options?.leanHomepage);
   return {
     pages: cms.pages
       .filter((p) => p.status === 'published')
@@ -1665,8 +1667,8 @@ export function buildCmsPublicPayload(
         slug: p.slug,
         slugBn: p.slugBn,
         descriptionEn: p.descriptionEn,
-        contentEn: p.contentEn,
-        contentBn: p.contentBn,
+        contentEn: lean ? '' : p.contentEn,
+        contentBn: lean ? '' : p.contentBn,
         featuredImage: p.featuredImage,
         featuredImageAlt: p.featuredImageAlt,
         category: p.category,

@@ -10,6 +10,7 @@ interface FlashDealsProps {
   onFastBuyNow: (product: Product) => void;
   flashConfig?: ThemeConfig['flashDeals'];
   lang?: 'en' | 'bn';
+  isLoading?: boolean;
 }
 
 export const FlashDeals: React.FC<FlashDealsProps> = ({
@@ -18,7 +19,8 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({
   onAddToCart,
   onFastBuyNow,
   flashConfig,
-  lang = 'bn'
+  lang = 'bn',
+  isLoading = false
 }) => {
   if (flashConfig && !flashConfig.enabled) {
     return null;
@@ -100,6 +102,19 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({
       </div>
 
       {/* Product Cards Grid */}
+      {isLoading && flashProducts.length === 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6" aria-busy="true">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="bg-white rounded-2xl border border-gray-200 overflow-hidden p-4 space-y-3">
+              <div className="w-full h-48 bg-gray-100 rounded-xl animate-pulse" />
+              <div className="h-3 bg-gray-100 rounded w-1/3 animate-pulse" />
+              <div className="h-4 bg-gray-200 rounded w-4/5 animate-pulse" />
+              <div className="h-2 bg-gray-100 rounded w-full animate-pulse" />
+              <div className="h-6 bg-gray-200 rounded w-1/2 animate-pulse" />
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         {flashProducts.map((product) => {
           const savings = product.originalPrice - product.price;
@@ -142,6 +157,10 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({
                 <img
                   src={product.images[0]}
                   alt={getProductTitle(product, lang)}
+                  width={400}
+                  height={400}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
               </div>
@@ -212,6 +231,7 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({
           );
         })}
       </div>
+      )}
 
     </section>
   );

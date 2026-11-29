@@ -33,7 +33,7 @@ import {
   Tag
 } from 'lucide-react';
 import { Product, ThemeConfig } from '../types';
-import { STORE_SETTINGS } from '../data/mockData';
+import { STORE_SETTINGS } from '../data/storeConfig';
 import { TRANSLATIONS, getProductTitle, getProductDescription } from '../utils/translations';
 import { getColorHex, isLightColor } from '../utils/colorUtils';
 import { normalizeDescriptionToHtml } from '../utils/richText';
@@ -62,7 +62,7 @@ interface ProductDetailPageProps {
 }
 
 export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
-  product,
+  product: incomingProduct,
   onBackToStore,
   onAddToCart,
   onFastBuyNow,
@@ -76,8 +76,36 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   onOpenCart,
   lang = 'bn'
 }) => {
+  const [hydratedProduct, setHydratedProduct] = useState<Product | null>(null);
+  const product =
+    hydratedProduct && hydratedProduct.id === incomingProduct.id
+      ? hydratedProduct
+      : incomingProduct;
   const t = TRANSLATIONS[lang];
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  // Hydrate full description/gallery/specifications when opened from lean homepage summary
+  useEffect(() => {
+    setHydratedProduct(null);
+    setActiveImageIndex(0);
+    if (!incomingProduct._isSummary) return;
+    let cancelled = false;
+    const qs = new URLSearchParams({
+      slug: incomingProduct.seo?.handle || incomingProduct.slug || incomingProduct.id,
+      category: incomingProduct.category || ''
+    });
+    fetch('/api/products/resolve?' + qs.toString(), { cache: 'no-cache' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.ok && data.product && data.product.id === incomingProduct.id) {
+          setHydratedProduct(data.product);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [incomingProduct.id, incomingProduct._isSummary, incomingProduct.slug, incomingProduct.seo?.handle, incomingProduct.category]);
 
   // Dynamically inject product-specific SEO title, meta description, OpenGraph, Twitter & Product JSON-LD
   useEffect(() => {

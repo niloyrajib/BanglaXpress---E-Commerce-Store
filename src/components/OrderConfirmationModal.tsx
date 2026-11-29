@@ -15,7 +15,7 @@ import {
   X
 } from 'lucide-react';
 import { Order } from '../types';
-import { STORE_SETTINGS } from '../data/mockData';
+import { STORE_SETTINGS } from '../data/storeConfig';
 import { BanglaXpressLogo } from './BanglaXpressLogo';
 
 interface OrderConfirmationModalProps {

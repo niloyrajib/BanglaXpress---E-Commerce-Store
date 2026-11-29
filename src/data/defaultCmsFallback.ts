@@ -57,7 +57,7 @@ export const DEFAULT_CMS_PUBLIC_FALLBACK: CmsPublicStorefrontPayload = {
         '<h1>Contact Us</h1><p>Our customer support team is available Saturday–Thursday (9:00 AM – 10:00 PM) and ready to assist with orders, delivery tracking, and product questions.</p>',
       contentBn:
         '<h1>যোগাযোগ করুন</h1><p>অর্ডার, ডেলিভারি ট্র্যাকিং বা পণ্য সংক্রান্ত যেকোনো প্রশ্নে শনিবার থেকে বৃহস্পতিবার সকাল ৯টা থেকে রাত ১০টা পর্যন্ত আমাদের সাপোর্ট টিমের সাথে যোগাযোগ করুন।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       featuredImageAlt: 'Contact BanglaXpress Support',
       category: 'Support',
       templateId: 'contact_us',
@@ -78,7 +78,7 @@ export const DEFAULT_CMS_PUBLIC_FALLBACK: CmsPublicStorefrontPayload = {
         '<h1>About BanglaXpress</h1><p>BanglaXpress is one of Bangladesh’s trusted online destinations for 100% authentic smart watches, TWS earbuds, GaN chargers, men’s caps, and lifestyle gadgets with fast nationwide Cash on Delivery.</p>',
       contentBn:
         '<h1>BanglaXpress সম্পর্কে</h1><p>BanglaXpress বাংলাদেশের অন্যতম বিশ্বস্ত অনলাইন গ্যাজেট ও লাইফস্টাইল শপ। আমরা ১০০% অরিজিনাল পণ্য ও দ্রুততম ক্যাশ অন ডেলিভারি নিশ্চিত করি।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       featuredImageAlt: 'About BanglaXpress',
       category: 'Company',
       templateId: 'about_us',
@@ -95,7 +95,7 @@ export const DEFAULT_CMS_PUBLIC_FALLBACK: CmsPublicStorefrontPayload = {
         '<h1>Frequently Asked Questions</h1><p>Find quick answers about Cash on Delivery, bKash/Nagad payments, courier tracking, and 7-day replacement support below.</p>',
       contentBn:
         '<h1>সচরাচর জিজ্ঞাসা (FAQ)</h1><p>ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট, কুরিয়ার ট্র্যাকিং ও ৭ দিনের রিপ্লেসমেন্ট সুবিধা সম্পর্কে সাধারণ প্রশ্নোত্তর দেখুন।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      featuredImage: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
       featuredImageAlt: 'BanglaXpress FAQ',
       category: 'Support',
       templateId: 'faq',
@@ -112,7 +112,7 @@ export const DEFAULT_CMS_PUBLIC_FALLBACK: CmsPublicStorefrontPayload = {
         '<h1>Return &amp; Refund Policy</h1><p>We offer a 7-day hassle-free return and replacement guarantee if any product arrives damaged, defective, or different from described.</p><ul><li>Keep the product unused with original box and accessories.</li><li>Notify support within 7 days of delivery with your Order ID.</li><li>Refunds via bKash/Nagad/Bank are processed within 3–5 business days after QC.</li></ul>',
       contentBn:
         '<h1>রিটার্ন ও রিফান্ড পলিসি</h1><p>পণ্য ক্ষতিগ্রস্ত, ত্রুটিপূর্ণ বা বিবরণের সাথে অমিল হলে ডেলিভারির ৭ দিনের মধ্যে সহজ রিটার্ন ও রিপ্লেসমেন্ট সুবিধা পাবেন।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
       featuredImageAlt: 'Return & Refund Policy',
       category: 'Policies',
       templateId: 'return_policy',
@@ -129,7 +129,7 @@ export const DEFAULT_CMS_PUBLIC_FALLBACK: CmsPublicStorefrontPayload = {
         '<h1>Privacy Policy</h1><p>BanglaXpress respects your privacy and uses your name, phone number, and delivery address strictly to fulfill orders, dispatch couriers, and provide customer support.</p>',
       contentBn:
         '<h1>প্রাইভেসি পলিসি</h1><p>BanglaXpress আপনার ব্যক্তিগত তথ্যের নিরাপত্তা নিশ্চিত করে এবং শুধুমাত্র অর্ডার ডেলিভারি ও কাস্টমার সাপোর্টের কাজে ব্যবহার করে।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       featuredImageAlt: 'Privacy Policy',
       category: 'Policies',
       templateId: 'privacy_policy',
@@ -146,7 +146,7 @@ export const DEFAULT_CMS_PUBLIC_FALLBACK: CmsPublicStorefrontPayload = {
         '<h1>Terms &amp; Conditions</h1><p>By placing an order on BanglaXpress (https://banglaxpress.store), you agree to provide accurate delivery details and review products upon delivery.</p>',
       contentBn:
         '<h1>শর্তাবলী (Terms &amp; Conditions)</h1><p>BanglaXpress থেকে অর্ডার করার মাধ্যমে আপনি সঠিক ডেলিভারি তথ্য প্রদান এবং আমাদের রিটার্ন ও ওয়ারেন্টি শর্তাবলীতে সম্মতি প্রদান করছেন।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpre_H3_07ff195f.png',
+      featuredImage: '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
       featuredImageAlt: 'Terms & Conditions',
       category: 'Policies',
       templateId: 'terms',
@@ -163,7 +163,7 @@ export const DEFAULT_CMS_PUBLIC_FALLBACK: CmsPublicStorefrontPayload = {
         '<h1>Delivery &amp; Shipping Guide</h1><p>Inside Dhaka City: ৳60 (24–48 hours). Outside Dhaka (all 64 districts): ৳120 (48–72 hours). Free delivery on orders above ৳3,000.</p>',
       contentBn:
         '<h1>ডেলিভারি ও শিপিং গাইড</h1><p>ঢাকা সিটির ভেতরে ৬০ টাকা (২৪–৪৮ ঘণ্টা) এবং ঢাকার বাইরে সারাদেশে ১২০ টাকা (৪৮–৭২ ঘণ্টা)। ৩,০০০ টাকার বেশি অর্ডারে ফ্রি ডেলিভারি।</p>',
-      featuredImage: '/assets/aistudio/BanglaXpress_H2_a22bb796.png',
+      featuredImage: '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
       featuredImageAlt: 'Delivery & Shipping Guide',
       category: 'Policies',
       templateId: 'delivery_policy',

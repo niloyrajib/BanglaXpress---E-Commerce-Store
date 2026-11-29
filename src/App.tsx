@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { Suspense, useState, useMemo } from 'react';
 import { TopBar } from './components/Header/TopBar';
 import { MainNavbar } from './components/Header/MainNavbar';
 import { CategoryBar } from './components/Header/CategoryBar';
@@ -7,26 +7,13 @@ import { TrustBadges } from './components/TrustBadges';
 import { FlashDeals } from './components/FlashDeals';
 import { CategoryNavGrid } from './components/CategoryNavGrid';
 import { ProductCard } from './components/ProductCard';
-import { ProductDetailPage } from './components/ProductDetailPage';
-import { CollectionPage } from './components/CollectionPage';
-import { ProductQuickViewModal } from './components/ProductQuickViewModal';
-import { ProductCompareModal } from './components/ProductCompareModal';
 import { CompareFloatingBar } from './components/CompareFloatingBar';
-import { CartDrawer } from './components/CartDrawer';
-import { WishlistDrawer } from './components/WishlistDrawer';
-import { FastCheckoutModal } from './components/FastCheckoutModal';
-import { OrderConfirmationModal } from './components/OrderConfirmationModal';
-import { OrderTrackingModal } from './components/OrderTrackingModal';
-import { CustomerAccountModal } from './components/CustomerAccountModal';
-import { AdminPanelModal } from './components/AdminPanelModal';
-import { CustomerReviews } from './components/CustomerReviews';
 import { Footer } from './components/Footer';
 import { FloatingHotline } from './components/FloatingHotline';
-import { MobileDrawer } from './components/MobileDrawer';
-import { CmsPublicPageView } from './components/CmsPublicPageView';
 import type { CmsPublicStorefrontPayload } from './types/cms';
-import { PRODUCTS, INITIAL_ORDERS, STORE_SETTINGS, VALID_COUPONS, type CollectionItem } from './data/mockData';
-import { Product, CartItem, Order, Coupon, OrderStatus, ThemeConfig, DynamicSectionItem, Category } from './types';
+import type { CollectionItem } from './data/mockData';
+import { VALID_COUPONS } from './data/storeConfig';
+import { Product, CartItem, Order, Coupon, OrderStatus, ThemeConfig, Category } from './types';
 import { DEFAULT_THEME_CONFIG, DEFAULT_DYNAMIC_SECTIONS } from './data/defaultThemeConfig';
 import { DEFAULT_CMS_PUBLIC_FALLBACK } from './data/defaultCmsFallback';
 import {
@@ -35,12 +22,7 @@ import {
   upsertRobotsMeta
 } from './utils/seoHelper';
 import type { SeoPageMetadataRecord } from './types/seoMarketing';
-import { FeatureGridSection } from './components/DynamicSections/FeatureGridSection';
-import { FaqAccordionSection } from './components/DynamicSections/FaqAccordionSection';
-import { VideoBannerSection } from './components/DynamicSections/VideoBannerSection';
-import { NewsletterSection } from './components/DynamicSections/NewsletterSection';
-import { CustomPromoSection } from './components/DynamicSections/CustomPromoSection';
-import { Sparkles, SlidersHorizontal, ArrowUpDown, Truck, ShieldCheck, Zap, Heart, X, Share2 } from 'lucide-react';
+import { ArrowUpDown, Heart, X } from 'lucide-react';
 import { TRANSLATIONS } from './utils/translations';
 import {
   parseProductPath,
@@ -49,9 +31,18 @@ import {
   getProductSlug,
   getProductPath,
   getCategoryPath,
-  hydrateDomainConfigFromServer
+  setConfiguredPrimaryDomain
 } from './utils/productUrl';
-import { matchesCategory, resolveCategoryBySlug, getCollectionProducts } from './utils/categoryMatcher';
+import { resolveCategoryBySlug, matchesCategory, getCollectionProducts } from './utils/categoryMatcher';
+import {
+  classifyInitialRoute,
+  isPublicProduct,
+  KNOWN_CMS_PATHS,
+  matchProductForRoute,
+  normalizePathname,
+  PRIVATE_UTILITY_ROUTES,
+  type StorefrontBootstrapPayload
+} from './utils/routeClassifier';
 import {
   ORDERS_STORAGE_KEY,
   initializeSeenOrderIds,
@@ -63,7 +54,7 @@ import {
 } from './utils/abandonedCartManager';
 import {
   getTrackingConsentStatus,
-  hydratePublicSeoAndPixelConfig,
+  hydratePublicSeoAndPixelConfigFromData,
   injectAeoStructuredData,
   setTrackingConsentStatus,
   trackMetaEcommerceEvent,
@@ -73,7 +64,6 @@ import type { CustomerPortalSnapshot } from './types/customer';
 import {
   fetchAdminStoreOrders,
   fetchCustomerPortalSnapshot,
-  fetchStoreCoupons,
   persistStoreOrder,
   restoreCustomerSession,
   setCustomerInMemoryToken,
@@ -81,6 +71,374 @@ import {
   syncStoreCoupons,
   toggleCustomerWishlist
 } from './utils/customerApi';
+
+const ProductDetailPage = React.lazy(() =>
+  import('./components/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
+);
+const CollectionPage = React.lazy(() =>
+  import('./components/CollectionPage').then((m) => ({ default: m.CollectionPage }))
+);
+const CmsPublicPageView = React.lazy(() =>
+  import('./components/CmsPublicPageView').then((m) => ({ default: m.CmsPublicPageView }))
+);
+const ProductQuickViewModal = React.lazy(() =>
+  import('./components/ProductQuickViewModal').then((m) => ({ default: m.ProductQuickViewModal }))
+);
+const ProductCompareModal = React.lazy(() =>
+  import('./components/ProductCompareModal').then((m) => ({ default: m.ProductCompareModal }))
+);
+const CartDrawer = React.lazy(() =>
+  import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
+);
+const WishlistDrawer = React.lazy(() =>
+  import('./components/WishlistDrawer').then((m) => ({ default: m.WishlistDrawer }))
+);
+const FastCheckoutModal = React.lazy(() =>
+  import('./components/FastCheckoutModal').then((m) => ({ default: m.FastCheckoutModal }))
+);
+const OrderConfirmationModal = React.lazy(() =>
+  import('./components/OrderConfirmationModal').then((m) => ({ default: m.OrderConfirmationModal }))
+);
+const OrderTrackingModal = React.lazy(() =>
+  import('./components/OrderTrackingModal').then((m) => ({ default: m.OrderTrackingModal }))
+);
+const CustomerAccountModal = React.lazy(() =>
+  import('./components/CustomerAccountModal').then((m) => ({ default: m.CustomerAccountModal }))
+);
+const AdminPanelModal = React.lazy(() =>
+  import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+);
+const MobileDrawer = React.lazy(() =>
+  import('./components/MobileDrawer').then((m) => ({ default: m.MobileDrawer }))
+);
+const FeatureGridSection = React.lazy(() =>
+  import('./components/DynamicSections/FeatureGridSection').then((m) => ({
+    default: m.FeatureGridSection
+  }))
+);
+const FaqAccordionSection = React.lazy(() =>
+  import('./components/DynamicSections/FaqAccordionSection').then((m) => ({
+    default: m.FaqAccordionSection
+  }))
+);
+const VideoBannerSection = React.lazy(() =>
+  import('./components/DynamicSections/VideoBannerSection').then((m) => ({
+    default: m.VideoBannerSection
+  }))
+);
+const NewsletterSection = React.lazy(() =>
+  import('./components/DynamicSections/NewsletterSection').then((m) => ({
+    default: m.NewsletterSection
+  }))
+);
+const CustomPromoSection = React.lazy(() =>
+  import('./components/DynamicSections/CustomPromoSection').then((m) => ({
+    default: m.CustomPromoSection
+  }))
+);
+const CustomerReviews = React.lazy(() =>
+  import('./components/CustomerReviews').then((m) => ({
+    default: m.CustomerReviews
+  }))
+);
+
+const LEGACY_PNG_TO_WEBP: Record<string, string> = {
+  '/assets/aistudio/BanglaXpress_H1_d3ff8166.png': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+  '/assets/aistudio/BanglaXpress_H2_a22bb796.png': '/assets/aistudio/BanglaXpress_H2_a22bb796.webp',
+  '/assets/aistudio/BanglaXpre_H3_07ff195f.png': '/assets/aistudio/BanglaXpre_H3_07ff195f.webp',
+  '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png':
+    '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp',
+  '/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.png':
+    '/assets/aistudio/banglaxpress.store__FB_Cover__07edc50e.webp'
+};
+
+function upgradeLegacyAssetUrl(url?: string): string {
+  if (!url || typeof url !== 'string') return url || '';
+  return LEGACY_PNG_TO_WEBP[url] || url;
+}
+
+const ProductPageSkeleton: React.FC = () => (
+  <main className="flex-1 bg-white" aria-busy="true" aria-label="Loading product details">
+    <div className="max-w-7xl mx-auto px-4 py-6 sm:py-10">
+      <div className="h-4 w-56 bg-gray-200 rounded animate-pulse mb-6" />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="space-y-3">
+          <div className="aspect-square bg-gray-100 rounded-2xl animate-pulse" />
+          <div className="grid grid-cols-4 gap-3">
+            <div className="aspect-square bg-gray-100 rounded-xl animate-pulse" />
+            <div className="aspect-square bg-gray-100 rounded-xl animate-pulse" />
+            <div className="aspect-square bg-gray-100 rounded-xl animate-pulse" />
+            <div className="aspect-square bg-gray-100 rounded-xl animate-pulse" />
+          </div>
+        </div>
+        <div className="space-y-4">
+          <div className="h-7 bg-gray-200 rounded w-4/5 animate-pulse" />
+          <div className="h-5 bg-gray-100 rounded w-2/5 animate-pulse" />
+          <div className="h-10 bg-gray-200 rounded w-1/3 animate-pulse" />
+          <div className="h-24 bg-gray-100 rounded-xl animate-pulse" />
+          <div className="flex gap-3 pt-2">
+            <div className="h-12 flex-1 bg-gray-200 rounded-xl animate-pulse" />
+            <div className="h-12 flex-1 bg-rose-100 rounded-xl animate-pulse" />
+          </div>
+          <div className="h-20 bg-gray-50 rounded-xl animate-pulse" />
+        </div>
+      </div>
+    </div>
+  </main>
+);
+
+const CollectionOrPageSkeleton: React.FC = () => (
+  <main className="flex-1 bg-gray-50/70" aria-busy="true" aria-label="Loading page content">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="h-7 w-64 bg-gray-200 rounded-lg animate-pulse mb-2" />
+      <div className="h-4 w-96 max-w-full bg-gray-100 rounded animate-pulse mb-8" />
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        {Array.from({ length: 8 }).map((_, idx) => (
+          <div key={idx} className="bg-white rounded-2xl border border-gray-100 p-3 space-y-3">
+            <div className="aspect-square bg-gray-100 rounded-xl animate-pulse" />
+            <div className="h-4 bg-gray-200 rounded w-4/5 animate-pulse" />
+            <div className="h-4 bg-gray-100 rounded w-1/2 animate-pulse" />
+          </div>
+        ))}
+      </div>
+    </div>
+  </main>
+);
+
+function mapCollectionsToCategories(cols: CollectionItem[], prods: Product[]): Category[] {
+  const visibleCollections = cols.filter((col) => {
+    if (!col || !col.title) return false;
+    const isPublished = col.published !== false && col.status !== 'archived';
+    const isOnlineStoreEnabled = col.channels ? col.channels.onlineStore !== false : true;
+    return isPublished && isOnlineStoreEnabled;
+  });
+
+  const mapped: Category[] = visibleCollections.map((col) => {
+    const slug = col.slug || getCategorySlug(col.title);
+    const matchedProducts = getCollectionProducts(prods, col);
+    const isOldGadgetsImg =
+      col.id === 'col-1' &&
+      typeof col.image === 'string' &&
+      col.image.includes('photo-1505740420928-5e560c06d30e');
+
+    return {
+      id: col.id.startsWith('cat-') ? col.id : `cat-${col.id}`,
+      collectionId: col.id,
+      name: col.title,
+      banglaName: col.title,
+      slug,
+      description: col.description || '',
+      iconName: 'Sparkles',
+      image: isOldGadgetsImg
+        ? '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp'
+        : upgradeLegacyAssetUrl(col.image) || '/favicon.svg',
+      itemCount: matchedProducts.length,
+      published: col.published !== false,
+      status: col.status || 'active',
+      conditionField: col.conditionField,
+      conditionOperator: col.conditionOperator,
+      conditionValue: col.conditionValue,
+      productIds: Array.isArray(col.productIds) ? col.productIds : [],
+      excludedProductIds: Array.isArray(col.excludedProductIds) ? col.excludedProductIds : []
+    };
+  });
+
+  return sortCategoriesAlphabetically(deduplicateCategories(mapped));
+}
+
+function computeInitialAppBoot() {
+  const ssr: StorefrontBootstrapPayload | undefined =
+    typeof window !== 'undefined' ? window.__BX_BOOTSTRAP__ : undefined;
+
+  let seedProducts: Product[] = [];
+  if (Array.isArray(ssr?.products) && ssr.products.length > 0) {
+    seedProducts = ssr.products;
+  } else {
+    try {
+      const saved = localStorage.getItem('bx_custom_products');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) seedProducts = parsed;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  let seedCollections: CollectionItem[] = [];
+  if (Array.isArray(ssr?.collections)) {
+    seedCollections = ssr.collections;
+  } else {
+    try {
+      const savedCols = localStorage.getItem('bx_collections');
+      if (savedCols) {
+        const parsed = JSON.parse(savedCols);
+        if (Array.isArray(parsed)) seedCollections = parsed;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  let seedCmsPublic = ssr?.cmsPublic || null;
+  if (!seedCmsPublic) {
+    try {
+      const savedCms = localStorage.getItem('bx_cms_public_v1');
+      if (savedCms) {
+        const parsedCms = JSON.parse(savedCms);
+        if (parsedCms && typeof parsedCms === 'object' && Array.isArray(parsedCms.pages)) {
+          seedCmsPublic = parsedCms;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    if (!seedCmsPublic) seedCmsPublic = DEFAULT_CMS_PUBLIC_FALLBACK;
+  }
+  const seedSeoPublic = ssr?.seoPublic || null;
+  const seedCategories = mapCollectionsToCategories(seedCollections, seedProducts.filter(isPublicProduct));
+
+  const rawPathname = typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
+  let decodedPathname = rawPathname;
+  try {
+    decodedPathname = decodeURIComponent(rawPathname);
+  } catch {
+    decodedPathname = rawPathname;
+  }
+  const rawHash = typeof window !== 'undefined' ? window.location.hash || '' : '';
+  const initialRoute = classifyInitialRoute(decodedPathname, rawHash);
+
+  let verifyToken: string | null = null;
+  let resetToken: string | null = null;
+  let searchQ = '';
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    verifyToken = sp.get('verify_token');
+    resetToken = sp.get('reset_token');
+    searchQ = sp.get('q') || sp.get('search') || '';
+  } catch {
+    // ignore
+  }
+
+  let resolvedProduct: Product | null = ssr?.resolvedProduct || null;
+  let pendingProductRoute = false;
+  let pendingGenericRoute = false;
+  let activeCollectionCategory: string | null = ssr?.resolvedCollectionName || null;
+  let selectedCategory = ssr?.resolvedCollectionName || 'all';
+  let activeCmsPageSlug: string | null = ssr?.resolvedCmsSlug || null;
+  let activeStaticSeoPage: SeoPageMetadataRecord | null = null;
+  const notFoundPath: string | null = ssr?.notFoundPath || null;
+
+  if (ssr?.resolvedStaticSeoPath && seedSeoPublic?.pagesMetadata) {
+    activeStaticSeoPage =
+      seedSeoPublic.pagesMetadata.find(
+        (pm) => pm.path.toLowerCase() === ssr.resolvedStaticSeoPath!.toLowerCase()
+      ) || null;
+  }
+
+  const privatePath = initialRoute.kind === 'private' ? initialRoute.pathname : null;
+
+  if (!ssr) {
+    if (initialRoute.kind === 'all-products') {
+      activeCollectionCategory = 'all';
+      selectedCategory = 'all';
+    } else if (initialRoute.kind === 'flash-deals') {
+      activeCollectionCategory = 'Flash Deals';
+      selectedCategory = 'Flash Deals';
+    } else if (initialRoute.kind === 'cms') {
+      const cmsMatch = seedCmsPublic.pages?.find(
+        (pg) =>
+          pg.slug.toLowerCase() === initialRoute.pathname.toLowerCase() ||
+          (pg.slugBn && pg.slugBn.toLowerCase() === initialRoute.pathname.toLowerCase())
+      );
+      activeCmsPageSlug = cmsMatch ? cmsMatch.slug : initialRoute.pathname;
+    } else if (initialRoute.kind === 'static-seo') {
+      const seoMatch = seedSeoPublic?.pagesMetadata?.find(
+        (pm) =>
+          pm.path.toLowerCase() === initialRoute.pathname.toLowerCase() &&
+          (pm.pageType === 'blog' || pm.pageType === 'landing' || pm.pageType === 'static')
+      );
+      if (seoMatch) {
+        activeStaticSeoPage = seoMatch;
+      } else {
+        pendingGenericRoute = true;
+      }
+    } else if (initialRoute.kind === 'collection-explicit') {
+      const resolvedCol = resolveCategoryBySlug(
+        initialRoute.slug,
+        seedCategories,
+        seedProducts.filter(isPublicProduct)
+      );
+      if (resolvedCol) {
+        activeCollectionCategory = resolvedCol.name;
+        selectedCategory = resolvedCol.name;
+      } else {
+        pendingGenericRoute = true;
+      }
+    } else if (initialRoute.kind === 'product') {
+      const matched = matchProductForRoute(
+        seedProducts,
+        initialRoute.categorySlug,
+        initialRoute.productSlug,
+        initialRoute.pathname
+      );
+      if (matched) {
+        resolvedProduct = matched;
+      } else {
+        pendingProductRoute = true;
+      }
+    } else if (initialRoute.kind === 'collection-or-page') {
+      const lower = initialRoute.pathname.toLowerCase();
+      const cmsMatch = seedCmsPublic.pages?.find(
+        (pg) =>
+          pg.slug.toLowerCase() === lower ||
+          (pg.slugBn && pg.slugBn.toLowerCase() === lower)
+      );
+      if (cmsMatch) {
+        activeCmsPageSlug = cmsMatch.slug;
+      } else {
+        const resolvedCol = resolveCategoryBySlug(
+          initialRoute.slug,
+          seedCategories,
+          seedProducts.filter(isPublicProduct)
+        );
+        if (resolvedCol) {
+          if (resolvedCol.name === 'all') {
+            selectedCategory = 'all';
+            activeCollectionCategory = null;
+          } else {
+            selectedCategory = resolvedCol.name;
+            activeCollectionCategory = resolvedCol.name;
+          }
+        } else {
+          pendingGenericRoute = true;
+        }
+      }
+    }
+  } else if (ssr.resolvedProduct) {
+    resolvedProduct = ssr.resolvedProduct;
+  }
+
+  return {
+    ssr,
+    seedProducts,
+    seedCollections,
+    seedCmsPublic,
+    seedSeoPublic,
+    resolvedProduct,
+    pendingProductRoute,
+    pendingGenericRoute,
+    activeCollectionCategory,
+    selectedCategory,
+    activeCmsPageSlug,
+    activeStaticSeoPage,
+    notFoundPath,
+    privatePath,
+    verifyToken,
+    resetToken,
+    searchQuery: privatePath === '/search' ? searchQ : ''
+  };
+}
 
 function deduplicateCategories(items: Category[]): Category[] {
   const seenIds = new Set<string>();
@@ -133,6 +491,12 @@ function sortCategoriesAlphabetically(items: Category[]): Category[] {
 }
 
 export default function App() {
+  const bootRef = React.useRef<ReturnType<typeof computeInitialAppBoot> | null>(null);
+  if (!bootRef.current) {
+    bootRef.current = computeInitialAppBoot();
+  }
+  const boot = bootRef.current;
+
   // Theme state (Visual Theme Editor)
   const [theme, setTheme] = useState<ThemeConfig>(() => {
     try {
@@ -140,10 +504,33 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
+          let themeChanged = false;
+          if (Array.isArray(parsed.hero?.slides)) {
+            parsed.hero = {
+              ...parsed.hero,
+              slides: parsed.hero.slides.map((sl: any) => {
+                const nextUrl = upgradeLegacyAssetUrl(sl?.imageUrl);
+                if (nextUrl !== sl?.imageUrl) {
+                  themeChanged = true;
+                  return { ...sl, imageUrl: nextUrl };
+                }
+                return sl;
+              })
+            };
+          }
           if (Array.isArray(parsed.categoriesSection?.items)) {
             parsed.categoriesSection = {
               ...parsed.categoriesSection,
-              items: deduplicateCategories(parsed.categoriesSection.items)
+              items: deduplicateCategories(
+                parsed.categoriesSection.items.map((it: Category) => {
+                  const nextImg = upgradeLegacyAssetUrl(it.image);
+                  if (nextImg !== it.image) {
+                    themeChanged = true;
+                    return { ...it, image: nextImg };
+                  }
+                  return it;
+                })
+              )
             };
           }
           const alreadyMigratedH1 = localStorage.getItem('bx_h1_banner_migrated_v1') === '1';
@@ -178,7 +565,7 @@ export default function App() {
               )
             };
             localStorage.setItem('bx_footer_terms_removed_v1', '1');
-            localStorage.setItem('bx_theme_config', JSON.stringify(parsed));
+            themeChanged = true;
           }
 
           if (
@@ -189,7 +576,15 @@ export default function App() {
               ...parsed.footer,
               address: DEFAULT_THEME_CONFIG.footer.address
             };
-            localStorage.setItem('bx_theme_config', JSON.stringify(parsed));
+            themeChanged = true;
+          }
+
+          if (themeChanged) {
+            try {
+              localStorage.setItem('bx_theme_config', JSON.stringify(parsed));
+            } catch {
+              // ignore storage quota errors
+            }
           }
 
           return parsed;
@@ -241,15 +636,19 @@ export default function App() {
     applySEOMetaTags(theme.seo, theme.footer?.brandName || 'BanglaXpress');
   }, [theme.seo, theme.footer?.brandName]);
 
-  // Hydrate active primary domain, public SEO/AEO/Meta Pixel config, and CMS Public Payload from backend
-  const [publicSeoConfig, setPublicSeoConfig] = useState<PublicSeoPixelConfig | null>(null);
-  const [seoConfigLoaded, setSeoConfigLoaded] = useState(false);
-  const [cmsLoaded, setCmsLoaded] = useState(false);
-  const [productsLoaded, setProductsLoaded] = useState(false);
-  const [collectionsLoaded, setCollectionsLoaded] = useState(false);
+  // Hydrate active primary domain, public SEO/AEO/Meta Pixel config, and CMS Public Payload from SSR bootstrap or single API call
+  const [publicSeoConfig, setPublicSeoConfig] = useState<PublicSeoPixelConfig | null>(
+    () => boot.seedSeoPublic
+  );
+  const [seoConfigLoaded, setSeoConfigLoaded] = useState(() => Boolean(boot.ssr?.seoPublic));
+  const [cmsLoaded, setCmsLoaded] = useState(() => Boolean(boot.ssr?.cmsPublic));
+  const [productsLoaded, setProductsLoaded] = useState(() =>
+    Boolean(boot.ssr && !boot.ssr.productsPartial)
+  );
+  const [collectionsLoaded, setCollectionsLoaded] = useState(() => Boolean(boot.ssr?.collections));
   const logged404PathsRef = React.useRef<Set<string>>(new Set());
   const [cmsPublic, setCmsPublic] = useState<CmsPublicStorefrontPayload | null>(
-    DEFAULT_CMS_PUBLIC_FALLBACK
+    () => boot.seedCmsPublic
   );
   const [trackingConsent, setTrackingConsent] = useState<'granted' | 'denied' | 'unset'>(() =>
     getTrackingConsentStatus()
@@ -270,39 +669,16 @@ export default function App() {
       .finally(() => setCmsLoaded(true));
   }, []);
 
-  React.useEffect(() => {
-    hydrateDomainConfigFromServer();
-    hydratePublicSeoAndPixelConfig()
-      .then((cfg) => {
-        if (cfg) {
-          setPublicSeoConfig(cfg);
-          trackMetaEcommerceEvent('PageView');
-        }
-      })
-      .finally(() => setSeoConfigLoaded(true));
-    fetchCmsPublic();
-    window.addEventListener('bx_cms_updated', fetchCmsPublic);
-    return () => {
-      window.removeEventListener('bx_cms_updated', fetchCmsPublic);
-    };
-  }, [fetchCmsPublic]);
+  // Master state initialized synchronously from SSR bootstrap / cache
+  const [products, setProducts] = useState<Product[]>(() => boot.seedProducts);
 
-  // Master state
-  const [products, setProducts] = useState<Product[]>(() => {
-    try {
-      const saved = localStorage.getItem('bx_custom_products');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.error(e);
+  // Save products to localStorage on changes (skip redundant write on SSR mount)
+  const initialProductsMountRef = React.useRef(true);
+  React.useEffect(() => {
+    if (initialProductsMountRef.current) {
+      initialProductsMountRef.current = false;
+      return;
     }
-    return PRODUCTS;
-  });
-
-  // Save products to localStorage on changes
-  React.useEffect(() => {
     try {
       localStorage.setItem('bx_custom_products', JSON.stringify(products));
     } catch (e) {
@@ -310,110 +686,207 @@ export default function App() {
     }
   }, [products]);
 
-  // Hydrate persisted products (including saved image order & cover image) from backend database
+  // Unified Storefront Hydration: uses window.__BX_BOOTSTRAP__ when injected by SSR, else consumes head prefetch promise
+  const bootstrapVersionRef = React.useRef<number>(Number(boot.ssr?.version || 0));
+  const lastVersionProbeAtRef = React.useRef<number>(Date.now());
+
   React.useEffect(() => {
     let isCancelled = false;
-    fetch('/api/products')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (isCancelled || !data) return;
-        if (Array.isArray(data.products) && data.products.length > 0) {
-          setProducts(data.products);
-          try {
-            localStorage.setItem('bx_custom_products', JSON.stringify(data.products));
-          } catch {
-            // ignore quota errors; backend DB holds full catalog
-          }
-        } else {
-          // Initialize backend catalog with current storefront catalog once
-          const seedList = (() => {
-            try {
-              const saved = localStorage.getItem('bx_custom_products');
-              if (saved) {
-                const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-              }
-            } catch {
-              // ignore
-            }
-            return PRODUCTS;
-          })();
-          fetch('/api/products/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ products: seedList })
-          }).catch(() => {});
+
+    const applyBootstrapData = (payload: {
+      version?: number;
+      primaryDomain?: string;
+      products?: Product[];
+      collections?: CollectionItem[];
+      cmsPublic?: CmsPublicStorefrontPayload;
+      seoPublic?: PublicSeoPixelConfig;
+      coupons?: Coupon[];
+    }) => {
+      if (typeof payload.version === 'number') {
+        bootstrapVersionRef.current = payload.version;
+        try {
+          localStorage.setItem('bx_bootstrap_version', String(payload.version));
+        } catch {
+          // ignore
         }
-      })
-      .catch(() => {})
-      .finally(() => setProductsLoaded(true));
+      }
+      if (payload.primaryDomain) {
+        setConfiguredPrimaryDomain(payload.primaryDomain);
+      }
+      if (payload.seoPublic) {
+        const hydrated = hydratePublicSeoAndPixelConfigFromData(payload.seoPublic);
+        if (hydrated) {
+          setPublicSeoConfig(hydrated);
+          trackMetaEcommerceEvent('PageView');
+        }
+      }
+      if (payload.cmsPublic) {
+        setCmsPublic(payload.cmsPublic);
+        try {
+          localStorage.setItem('bx_cms_public_v1', JSON.stringify(payload.cmsPublic));
+        } catch {
+          // ignore quota errors
+        }
+      }
+      if (Array.isArray(payload.products)) {
+        setProducts(payload.products);
+        try {
+          localStorage.setItem('bx_custom_products', JSON.stringify(payload.products));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      if (Array.isArray(payload.collections)) {
+        setBackendCollections(payload.collections);
+        try {
+          localStorage.setItem('bx_collections', JSON.stringify(payload.collections));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      if (Array.isArray(payload.coupons) && payload.coupons.length > 0) {
+        setCoupons(payload.coupons);
+        try {
+          localStorage.setItem('bx_active_coupons', JSON.stringify(payload.coupons));
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    if (boot.ssr) {
+      if (boot.ssr.primaryDomain) {
+        setConfiguredPrimaryDomain(boot.ssr.primaryDomain);
+      }
+      if (typeof boot.ssr.version === 'number') {
+        bootstrapVersionRef.current = boot.ssr.version;
+      }
+      if (boot.ssr.seoPublic) {
+        hydratePublicSeoAndPixelConfigFromData(boot.ssr.seoPublic);
+        trackMetaEcommerceEvent('PageView');
+      }
+    }
+
+    const fetchLatestBootstrap = (bypassCache = false) => {
+      const scope = window.location.pathname === '/' ? 'homepage' : 'full';
+      const headPromise = !bypassCache ? window.__BX_BOOTSTRAP_PROMISE__ : undefined;
+      if (headPromise) {
+        window.__BX_BOOTSTRAP_PROMISE__ = undefined;
+      }
+      const loader =
+        headPromise ||
+        fetch(`/api/storefront/bootstrap?scope=${scope}`, {
+          cache: bypassCache ? 'reload' : 'no-cache'
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .catch(() => null);
+
+      loader
+        .then((data) => {
+          if (isCancelled || !data?.ok) return;
+          applyBootstrapData(data);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!isCancelled) {
+            setSeoConfigLoaded(true);
+            setCmsLoaded(true);
+            setProductsLoaded(true);
+            setCollectionsLoaded(true);
+          }
+        });
+    };
+
+    if (!boot.ssr || boot.ssr.productsPartial) {
+      fetchLatestBootstrap(false);
+    }
+
+    const handleStorefrontInvalidated = () => {
+      fetchLatestBootstrap(true);
+    };
+
+    const handleVisibilityRevalidate = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastVersionProbeAtRef.current < 60_000) return;
+      lastVersionProbeAtRef.current = now;
+      fetch('/api/storefront/version', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((vData) => {
+          if (
+            !isCancelled &&
+            vData?.ok &&
+            typeof vData.version === 'number' &&
+            vData.version !== bootstrapVersionRef.current
+          ) {
+            fetchLatestBootstrap(true);
+          }
+        })
+        .catch(() => {});
+    };
+
+    window.addEventListener('bx_cms_updated', fetchCmsPublic);
+    window.addEventListener('bx_storefront_invalidated', handleStorefrontInvalidated);
+    document.addEventListener('visibilitychange', handleVisibilityRevalidate);
     return () => {
       isCancelled = true;
+      window.removeEventListener('bx_cms_updated', fetchCmsPublic);
+      window.removeEventListener('bx_storefront_invalidated', handleStorefrontInvalidated);
+      document.removeEventListener('visibilitychange', handleVisibilityRevalidate);
     };
-  }, []);
+  }, [boot.ssr, fetchCmsPublic]);
 
   const [orders, setOrders] = useState<Order[]>(() => {
-    initializeSeenOrderIds(INITIAL_ORDERS);
     try {
       const saved = localStorage.getItem(ORDERS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          initializeSeenOrderIds(parsed);
+          return parsed;
+        }
       }
     } catch (e) {
       console.error('Failed to load orders from storage:', e);
     }
-    return INITIAL_ORDERS;
+    initializeSeenOrderIds([]);
+    return [];
   });
 
   // Customer Portal session & URL email-verify/password-reset token state (HttpOnly cookie + in-memory token; never localStorage)
   const [customerSnapshot, setCustomerSnapshot] = useState<CustomerPortalSnapshot | null>(null);
-  const [urlVerifyToken, setUrlVerifyToken] = useState<string | null>(null);
-  const [urlResetToken, setUrlResetToken] = useState<string | null>(null);
+  const [urlVerifyToken, setUrlVerifyToken] = useState<string | null>(() => boot.verifyToken);
+  const [urlResetToken, setUrlResetToken] = useState<string | null>(() => boot.resetToken);
   const prevCustomerIdRef = React.useRef<string | null>(null);
 
-  // Restore customer session, detect ?verify_token / ?reset_token, and hydrate store orders from backend DB
+  // Defer customer session restoration slightly so public homepage rendering & hero banner load uncontested
   React.useEffect(() => {
     let cancelled = false;
-
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const vTok = params.get('verify_token');
-      const rTok = params.get('reset_token');
-      if (vTok) {
-        setUrlVerifyToken(vTok);
-        setIsCustomerAccountOpen(true);
-      } else if (rTok) {
-        setUrlResetToken(rTok);
-        setIsCustomerAccountOpen(true);
-      }
-    } catch {
-      // ignore URL parse error
-    }
-
-    restoreCustomerSession()
-      .then((res) => {
-        if (!cancelled && res.authenticated && res.snapshot) {
-          setCustomerSnapshot(res.snapshot);
-        }
-      })
-      .catch(() => {});
-
-    fetchStoreCoupons()
-      .then((res) => {
-        if (!cancelled && Array.isArray(res?.coupons) && res.coupons.length > 0) {
-          setCoupons(res.coupons);
-          try {
-            localStorage.setItem('bx_active_coupons', JSON.stringify(res.coupons));
-          } catch {
-            // ignore
+    const runAuthRestore = () => {
+      if (cancelled) return;
+      restoreCustomerSession()
+        .then((res) => {
+          if (!cancelled && res.authenticated && res.snapshot) {
+            setCustomerSnapshot(res.snapshot);
           }
-        }
-      })
-      .catch(() => {});
-
+        })
+        .catch(() => {});
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const idleId = w.requestIdleCallback(runAuthRestore, { timeout: 600 });
+      return () => {
+        cancelled = true;
+        if (typeof w.cancelIdleCallback === 'function') w.cancelIdleCallback(idleId);
+      };
+    }
+    const timer = setTimeout(runAuthRestore, 120);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, []);
 
@@ -457,8 +930,13 @@ export default function App() {
     return [];
   });
 
-  // Save cart changes to localStorage & sync with abandoned cart tracker without resetting existing idle age on page load
+  // Save cart changes to localStorage & sync with abandoned cart tracker without unnecessary startup writes
+  const initialCartMountRef = React.useRef(true);
   React.useEffect(() => {
+    if (initialCartMountRef.current) {
+      initialCartMountRef.current = false;
+      if (cart.length === 0) return;
+    }
     try {
       localStorage.setItem('bx_cart', JSON.stringify(cart));
       if (cart.length === 0) {
@@ -558,6 +1036,9 @@ export default function App() {
     }
   }, [products]);
   const [coupons, setCoupons] = useState<Coupon[]>(() => {
+    if (Array.isArray(boot.ssr?.coupons) && boot.ssr.coupons.length > 0) {
+      return boot.ssr.coupons;
+    }
     try {
       const saved = localStorage.getItem('bx_active_coupons');
       if (saved) {
@@ -615,8 +1096,8 @@ export default function App() {
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
 
   // Filter & Search states
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => boot.selectedCategory);
+  const [searchQuery, setSearchQuery] = useState<string>(() => boot.searchQuery);
   const [activeTab, setActiveTab] = useState<'all' | 'featured' | 'bestsellers' | 'trending'>('all');
   const [sortBy, setSortBy] = useState<'popular' | 'price-low' | 'price-high' | 'discount'>('popular');
   const [lang, setLang] = useState<'en' | 'bn'>(() => {
@@ -638,94 +1119,31 @@ export default function App() {
     }
   };
 
-  // Modals, Collection Page, CMS Public Page, Static/Blog SEO Page & Product Page state
-  const getInitialProductRouteMatch = (): { categorySlug: string; productSlug: string; pathname: string } | null => {
-    try {
-      const rawPath = window.location.pathname || '/';
-      const pathname = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
-      const lower = pathname.toLowerCase();
-      const reserved = new Set(['/','/all-products','/collections','/flash-deals','/about-us','/return-policy','/terms','/privacy-policy','/delivery-guide','/contact-us','/faq','/admin','/login','/register','/signin','/signup','/account','/orders','/cart','/checkout','/wishlist','/compare','/search']);
-      if (reserved.has(lower)) return null;
-      if (lower.startsWith('/collections/') || lower.startsWith('/cms-media/') || lower.startsWith('/assets/') || lower.startsWith('/api/')) return null;
-      const parsed = parseProductPath(pathname);
-      return parsed ? { ...parsed, pathname } : null;
-    } catch { return null; }
-  };
-  const initialProductRouteMatch = getInitialProductRouteMatch();
-  const [selectedProductForPage, setSelectedProductForPage] = useState<Product | null>(() => {
-    if (!initialProductRouteMatch) return null;
-    try {
-      const seed = (() => {
-        try { const saved = localStorage.getItem('bx_custom_products'); if (saved) { const parsed = JSON.parse(saved); if (Array.isArray(parsed) && parsed.length > 0) return parsed; } } catch {}
-        return PRODUCTS;
-      })();
-      const cleanCurrentPath = initialProductRouteMatch.pathname.toLowerCase();
-      const found = seed.find((prod: any) => {
-        const catMatch = getCategorySlug(prod.category) === initialProductRouteMatch.categorySlug || initialProductRouteMatch.categorySlug === 'products' || initialProductRouteMatch.categorySlug === 'product' || initialProductRouteMatch.categorySlug === 'all';
-        const prodSlug = getProductSlug(prod.seo?.handle || prod.slug || prod.name);
-        if ((catMatch && prodSlug === initialProductRouteMatch.productSlug) || prodSlug === initialProductRouteMatch.productSlug || prod.id === initialProductRouteMatch.productSlug) return true;
-        if (Array.isArray(prod.previousPaths) && prod.previousPaths.some((pp: string) => pp.replace(/\/+$/, '').toLowerCase() === cleanCurrentPath)) return true;
-        if (Array.isArray(prod.previousSlugs) && prod.previousSlugs.some((ps: string) => String(ps).toLowerCase() === initialProductRouteMatch.productSlug)) return true;
-        return false;
-      });
-      if (found) return found;
-      const fallbackTitle = initialProductRouteMatch.productSlug
-        .split('-')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ');
-      const fallbackCategory = initialProductRouteMatch.categorySlug
-        .split('-')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ');
-      return {
-        id: `direct-${initialProductRouteMatch.productSlug}`,
-        name: fallbackTitle || 'Verified Product',
-        category: fallbackCategory || 'Electronics',
-        price: 999,
-        originalPrice: 1499,
-        comparePrice: 1499,
-        discountPercent: 33,
-        rating: 4.8,
-        reviewCount: 12,
-        inStock: true,
-        stockCount: 50,
-        soldCount: 15,
-        brand: 'BanglaXpress',
-        sku: `BX-${initialProductRouteMatch.productSlug.slice(0, 8).toUpperCase()}`,
-        shortDescription: 'Authentic product with Cash on Delivery across Bangladesh.',
-        description: 'Authentic product with Cash on Delivery across Bangladesh.',
-        features: ['100% Original', 'Cash on Delivery', 'Fast Shipping'],
-        specifications: { Brand: 'BanglaXpress', Origin: 'Imported' },
-        warranty: '7 Days Replacement',
-        tags: [fallbackCategory],
-        status: 'active',
-        approvalStatus: 'approved',
-        images: ['/favicon.svg'],
-        slug: initialProductRouteMatch.productSlug
-      } as unknown as Product;
-    } catch { return null; }
-  });
-  const [pendingProductRoute, setPendingProductRoute] = useState<boolean>(false);
-  const [activeCollectionCategory, setActiveCollectionCategory] = useState<string | null>(null);
-  const [activeCmsPageSlug, setActiveCmsPageSlug] = useState<string | null>(null);
-  const [activeStaticSeoPage, setActiveStaticSeoPage] = useState<SeoPageMetadataRecord | null>(null);
-  const [notFoundPath, setNotFoundPath] = useState<string | null>(null);
-  const [backendCollections, setBackendCollections] = useState<CollectionItem[]>(() => {
-    try {
-      const savedCols = localStorage.getItem('bx_collections');
-      if (savedCols) {
-        const parsed = JSON.parse(savedCols);
-        if (Array.isArray(parsed)) {
-          return parsed;
-        }
-      }
-    } catch {
-      // ignore invalid storage
-    }
-    return [];
-  });
+  // Synchronous Initial Route States (zero homepage flash, zero fake product data)
+  const [selectedProductForPage, setSelectedProductForPage] = useState<Product | null>(
+    () => boot.resolvedProduct
+  );
+  const [pendingProductRoute, setPendingProductRoute] = useState<boolean>(
+    () => boot.pendingProductRoute
+  );
+  const [pendingGenericRoute, setPendingGenericRoute] = useState<boolean>(
+    () => boot.pendingGenericRoute
+  );
+  const [activeCollectionCategory, setActiveCollectionCategory] = useState<string | null>(
+    () => boot.activeCollectionCategory
+  );
+  const [activeCmsPageSlug, setActiveCmsPageSlug] = useState<string | null>(
+    () => boot.activeCmsPageSlug
+  );
+  const [activeStaticSeoPage, setActiveStaticSeoPage] = useState<SeoPageMetadataRecord | null>(
+    () => boot.activeStaticSeoPage
+  );
+  const [notFoundPath, setNotFoundPath] = useState<string | null>(() => boot.notFoundPath);
+  const [backendCollections, setBackendCollections] = useState<CollectionItem[]>(
+    () => boot.seedCollections
+  );
 
-  // Sync collections exclusively from backend API on load, focus, visibility, and admin updates
+  // Listen for live admin product/collection mutations without tab-focus refetch spam
   React.useEffect(() => {
     let active = true;
 
@@ -743,7 +1161,7 @@ export default function App() {
           }
         }
       } catch {
-        // offline fallback retains last cached backendCollections
+        // offline fallback retains cached backendCollections
       } finally {
         if (active) setCollectionsLoaded(true);
       }
@@ -782,81 +1200,28 @@ export default function App() {
       }
     };
 
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        refreshCollectionsFromBackend();
-      }
-    };
-
-    refreshCollectionsFromBackend();
     window.addEventListener('bx_collections_updated', handleCollectionsUpdated);
     window.addEventListener('bx_products_updated', handleProductsUpdated);
-    window.addEventListener('focus', refreshCollectionsFromBackend);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
       active = false;
       window.removeEventListener('bx_collections_updated', handleCollectionsUpdated);
       window.removeEventListener('bx_products_updated', handleProductsUpdated);
-      window.removeEventListener('focus', refreshCollectionsFromBackend);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, []);
 
   // Strictly hide draft, archived, or unapproved dropship products from public visitors
-  const publicProducts = useMemo(() => {
-    return products.filter(
-      (p) =>
-        p.status !== 'draft' &&
-        p.status !== 'archived' &&
-        p.dropshipApprovalStatus !== 'draft' &&
-        p.dropshipApprovalStatus !== 'pending_approval'
-    );
-  }, [products]);
+  const publicProducts = useMemo(() => products.filter(isPublicProduct), [products]);
 
-  const storeCategories = useMemo(() => {
-    const visibleCollections = backendCollections.filter((col) => {
-      if (!col || !col.title) return false;
-      const isPublished = col.published !== false && col.status !== 'archived';
-      const isOnlineStoreEnabled = col.channels ? col.channels.onlineStore !== false : true;
-      return isPublished && isOnlineStoreEnabled;
-    });
-
-    const mapped: Category[] = visibleCollections.map((col) => {
-      const slug = col.slug || getCategorySlug(col.title);
-      const matchedProducts = getCollectionProducts(publicProducts, col);
-      const isOldGadgetsImg =
-        col.id === 'col-1' &&
-        typeof col.image === 'string' &&
-        col.image.includes('photo-1505740420928-5e560c06d30e');
-
-      return {
-        id: col.id.startsWith('cat-') ? col.id : `cat-${col.id}`,
-        collectionId: col.id,
-        name: col.title,
-        banglaName: col.title,
-        slug,
-        description: col.description || '',
-        iconName: 'Sparkles',
-        image: isOldGadgetsImg
-          ? '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png'
-          : col.image || '/favicon.svg',
-        itemCount: matchedProducts.length,
-        published: col.published !== false,
-        status: col.status || 'active',
-        conditionField: col.conditionField,
-        conditionOperator: col.conditionOperator,
-        conditionValue: col.conditionValue,
-        productIds: Array.isArray(col.productIds) ? col.productIds : [],
-        excludedProductIds: Array.isArray(col.excludedProductIds) ? col.excludedProductIds : []
-      };
-    });
-
-    return sortCategoriesAlphabetically(deduplicateCategories(mapped));
-  }, [backendCollections, publicProducts]);
+  const storeCategories = useMemo(
+    () => mapCollectionsToCategories(backendCollections, publicProducts),
+    [backendCollections, publicProducts]
+  );
 
   const goHomePage = () => {
     setSelectedProductForPage(null);
+    setPendingProductRoute(false);
+    setPendingGenericRoute(false);
     setActiveCollectionCategory(null);
     setActiveCmsPageSlug(null);
     setActiveStaticSeoPage(null);
@@ -877,6 +1242,8 @@ export default function App() {
   // Canonical All-Products Page Navigation Helper (/all-products)
   const openAllProductsPage = () => {
     setSelectedProductForPage(null);
+    setPendingProductRoute(false);
+    setPendingGenericRoute(false);
     setActiveCmsPageSlug(null);
     setActiveStaticSeoPage(null);
     setNotFoundPath(null);
@@ -903,6 +1270,8 @@ export default function App() {
       return;
     }
     setSelectedProductForPage(null);
+    setPendingProductRoute(false);
+    setPendingGenericRoute(false);
     setActiveCmsPageSlug(null);
     setActiveStaticSeoPage(null);
     setNotFoundPath(null);
@@ -925,6 +1294,8 @@ export default function App() {
   // Canonical Deep-Link Navigation Helper (Clean Path URL: Domain/category/product-title without #)
   const openProductPage = (p: Product) => {
     setSelectedProductForPage(p);
+    setPendingProductRoute(false);
+    setPendingGenericRoute(false);
     setActiveCmsPageSlug(null);
     setActiveStaticSeoPage(null);
     setNotFoundPath(null);
@@ -983,6 +1354,9 @@ export default function App() {
         (pg.slugBn && pg.slugBn.toLowerCase() === lowerPath)
     );
     if (cmsMatch) {
+      if (!cmsMatch.contentEn && !cmsMatch.contentBn) {
+        fetchCmsPublic();
+      }
       setSelectedProductForPage(null);
       setActiveCollectionCategory(null);
       setActiveStaticSeoPage(null);
@@ -1045,6 +1419,8 @@ export default function App() {
 
     // Otherwise open CMS unavailable / 404 view cleanly
     setSelectedProductForPage(null);
+    setPendingProductRoute(false);
+    setPendingGenericRoute(false);
     setActiveCollectionCategory(null);
     setActiveStaticSeoPage(null);
     setNotFoundPath(null);
@@ -1080,9 +1456,9 @@ export default function App() {
   };
 
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
-  const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isWishlistOpen, setIsWishlistOpen] = useState(false);
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isCartOpen, setIsCartOpen] = useState(() => boot.privatePath === '/cart');
+  const [isWishlistOpen, setIsWishlistOpen] = useState(() => boot.privatePath === '/wishlist');
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(() => boot.privatePath === '/checkout');
   const [resumeCheckoutAfterLogin, setResumeCheckoutAfterLogin] = useState(false);
   const [directCheckoutProduct, setDirectCheckoutProduct] = useState<{
     product: Product;
@@ -1092,21 +1468,33 @@ export default function App() {
   } | null>(null);
   const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null);
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
-  const [isCustomerAccountOpen, setIsCustomerAccountOpen] = useState(false);
+  const [isCustomerAccountOpen, setIsCustomerAccountOpen] = useState(() =>
+    Boolean(
+      boot.verifyToken ||
+        boot.resetToken ||
+        (boot.privatePath &&
+          ['/login', '/register', '/signin', '/signup', '/account', '/orders'].includes(boot.privatePath))
+    )
+  );
   const [trackingOrderId, setTrackingOrderId] = useState<string>('');
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(() => boot.privatePath === '/admin');
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [compareProducts, setCompareProducts] = useState<Product[]>([]);
-  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [isCompareOpen, setIsCompareOpen] = useState(() => boot.privatePath === '/compare');
   const [compareToast, setCompareToast] = useState<string | null>(null);
 
-  // Deep-linking: Auto-open CMS page, SEO blog/static page, product page (/<category>/<product>) OR collection page (/<category>)
+  // Deep-linking & popstate synchronization using unified routeClassifier
   React.useEffect(() => {
     const checkDeepLink = () => {
       const hash = window.location.hash;
       const rawPathname = window.location.pathname || '/';
-      let pathname =
-        rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname;
+      let decodedPathname = rawPathname;
+      try {
+        decodedPathname = decodeURIComponent(rawPathname);
+      } catch {
+        decodedPathname = rawPathname;
+      }
+      let pathname = normalizePathname(decodedPathname);
 
       // Apply active CMS/Technical SEO 301 redirect if present
       if (pathname !== '/' && cmsPublic?.redirects?.length) {
@@ -1124,49 +1512,37 @@ export default function App() {
       }
 
       const lowerPath = pathname.toLowerCase();
+      const route = classifyInitialRoute(pathname, hash);
+      const allHydrated = cmsLoaded && seoConfigLoaded && productsLoaded && collectionsLoaded;
 
-      // Private / utility routes (noindex, never appear in XML sitemap)
-      const privateUtilityRoutes = new Set([
-        '/admin',
-        '/login',
-        '/register',
-        '/signin',
-        '/signup',
-        '/account',
-        '/orders',
-        '/cart',
-        '/checkout',
-        '/wishlist',
-        '/compare',
-        '/search'
-      ]);
-      if (privateUtilityRoutes.has(lowerPath)) {
+      if (route.kind === 'private') {
         setSelectedProductForPage(null);
         setPendingProductRoute(false);
+        setPendingGenericRoute(false);
         setActiveCollectionCategory(null);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
         setNotFoundPath(null);
-        if (lowerPath === '/admin') {
+        if (route.pathname === '/admin') {
           setIsAdminOpen(true);
         } else if (
-          lowerPath === '/login' ||
-          lowerPath === '/register' ||
-          lowerPath === '/signin' ||
-          lowerPath === '/signup' ||
-          lowerPath === '/account' ||
-          lowerPath === '/orders'
+          route.pathname === '/login' ||
+          route.pathname === '/register' ||
+          route.pathname === '/signin' ||
+          route.pathname === '/signup' ||
+          route.pathname === '/account' ||
+          route.pathname === '/orders'
         ) {
           setIsCustomerAccountOpen(true);
-        } else if (lowerPath === '/cart') {
+        } else if (route.pathname === '/cart') {
           setIsCartOpen(true);
-        } else if (lowerPath === '/checkout') {
+        } else if (route.pathname === '/checkout') {
           setIsCheckoutOpen(true);
-        } else if (lowerPath === '/wishlist') {
+        } else if (route.pathname === '/wishlist') {
           setIsWishlistOpen(true);
-        } else if (lowerPath === '/compare') {
+        } else if (route.pathname === '/compare') {
           setIsCompareOpen(true);
-        } else if (lowerPath === '/search') {
+        } else if (route.pathname === '/search') {
           const sp = new URLSearchParams(window.location.search);
           const q = sp.get('q') || sp.get('search') || '';
           if (q) setSearchQuery(q);
@@ -1174,9 +1550,10 @@ export default function App() {
         return;
       }
 
-      if (lowerPath === '/all-products' || lowerPath === '/collections') {
+      if (route.kind === 'all-products') {
         setSelectedProductForPage(null);
         setPendingProductRoute(false);
+        setPendingGenericRoute(false);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
         setNotFoundPath(null);
@@ -1185,9 +1562,10 @@ export default function App() {
         return;
       }
 
-      if (lowerPath === '/flash-deals') {
+      if (route.kind === 'flash-deals') {
         setSelectedProductForPage(null);
         setPendingProductRoute(false);
+        setPendingGenericRoute(false);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
         setNotFoundPath(null);
@@ -1196,24 +1574,15 @@ export default function App() {
         return;
       }
 
-      // Check published CMS pages first
-      const KNOWN_CMS_PATHS = new Set([
-        '/about-us',
-        '/return-policy',
-        '/terms',
-        '/privacy-policy',
-        '/delivery-guide',
-        '/contact-us',
-        '/faq'
-      ]);
       const matchedCmsPage = cmsPublic?.pages?.find(
         (pg) =>
           pg.slug.toLowerCase() === lowerPath ||
           (pg.slugBn && pg.slugBn.toLowerCase() === lowerPath)
       );
-      if (matchedCmsPage || KNOWN_CMS_PATHS.has(lowerPath)) {
+      if (matchedCmsPage || route.kind === 'cms' || KNOWN_CMS_PATHS.has(lowerPath)) {
         setSelectedProductForPage(null);
         setPendingProductRoute(false);
+        setPendingGenericRoute(false);
         setActiveCollectionCategory(null);
         setActiveStaticSeoPage(null);
         setNotFoundPath(null);
@@ -1221,13 +1590,12 @@ export default function App() {
         return;
       }
 
-      // Check /collections/:slug
-      if (lowerPath.startsWith('/collections/')) {
-        const colSlug = pathname.slice('/collections/'.length).replace(/\/+$/, '');
-        const resolvedCol = resolveCategoryBySlug(colSlug, storeCategories, publicProducts);
+      if (route.kind === 'collection-explicit') {
+        const resolvedCol = resolveCategoryBySlug(route.slug, storeCategories, publicProducts);
         if (resolvedCol) {
           setSelectedProductForPage(null);
           setPendingProductRoute(false);
+          setPendingGenericRoute(false);
           setActiveCmsPageSlug(null);
           setActiveStaticSeoPage(null);
           setNotFoundPath(null);
@@ -1237,7 +1605,6 @@ export default function App() {
         }
       }
 
-      // Check SEO Blog / Static / Landing routes (/blog/..., /delivery-and-returns, etc.)
       const matchedStaticSeo = publicSeoConfig?.pagesMetadata?.find(
         (pm) =>
           pm.path.toLowerCase() === lowerPath &&
@@ -1247,6 +1614,7 @@ export default function App() {
       if (matchedStaticSeo) {
         setSelectedProductForPage(null);
         setPendingProductRoute(false);
+        setPendingGenericRoute(false);
         setActiveCollectionCategory(null);
         setActiveCmsPageSlug(null);
         setNotFoundPath(null);
@@ -1254,58 +1622,27 @@ export default function App() {
         return;
       }
 
-      const parsedFromPath =
-        pathname !== '/' && pathname.split('/').filter(Boolean).length >= 2
-          ? parseProductPath(pathname)
-          : null;
-      const parsedFromHash = !parsedFromPath && hash ? parseProductPath(hash) : null;
-      const parsedProduct = parsedFromPath || parsedFromHash;
-
-      if (parsedProduct) {
-        setPendingProductRoute(true);
-        const cleanCurrentPath =
-          pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : pathname.toLowerCase();
-        const found = publicProducts.find((prod) => {
-          const catMatch =
-            getCategorySlug(prod.category) === parsedProduct.categorySlug ||
-            parsedProduct.categorySlug === 'products' ||
-            parsedProduct.categorySlug === 'product' ||
-            parsedProduct.categorySlug === 'all';
-          const prodSlug = getProductSlug(prod.seo?.handle || prod.slug || prod.name);
-          if (
-            (catMatch && prodSlug === parsedProduct.productSlug) ||
-            prodSlug === parsedProduct.productSlug ||
-            prod.id === parsedProduct.productSlug
-          ) {
-            return true;
-          }
-          if (
-            Array.isArray(prod.previousPaths) &&
-            prod.previousPaths.some((pp) => pp.replace(/\/+$/, '').toLowerCase() === cleanCurrentPath)
-          ) {
-            return true;
-          }
-          if (
-            Array.isArray(prod.previousSlugs) &&
-            prod.previousSlugs.some((ps) => ps.toLowerCase() === parsedProduct.productSlug)
-          ) {
-            return true;
-          }
-          return false;
-        });
+      if (route.kind === 'product') {
+        const cleanCurrentPath = route.pathname.toLowerCase();
+        const found = matchProductForRoute(
+          publicProducts,
+          route.categorySlug,
+          route.productSlug,
+          route.pathname
+        );
         if (found) {
           setActiveCmsPageSlug(null);
           setActiveStaticSeoPage(null);
           setNotFoundPath(null);
           setSelectedProductForPage(found);
           setPendingProductRoute(false);
-          // Normalize legacy #/category/product or old redirected paths to the current canonical URL
+          setPendingGenericRoute(false);
           try {
             const canonicalCleanPath = getProductPath(
               found.category,
               found.seo?.handle || found.slug || found.name
             );
-            if (parsedFromHash || cleanCurrentPath !== canonicalCleanPath.toLowerCase()) {
+            if (route.fromHash || cleanCurrentPath !== canonicalCleanPath.toLowerCase()) {
               window.history.replaceState(
                 { productId: found.id },
                 '',
@@ -1316,38 +1653,37 @@ export default function App() {
             // fallback
           }
           return;
+        } else if (!allHydrated) {
+          setPendingProductRoute(true);
+          return;
         }
       }
 
-      // Check single-segment category/collection URL: /<category-slug>
-      const catSlugFromPath =
-        pathname !== '/' && pathname.split('/').filter(Boolean).length === 1
-          ? parseCategoryPath(pathname)
-          : null;
-      const catSlugFromHash = !catSlugFromPath && hash ? parseCategoryPath(hash) : null;
-      const catSlug = catSlugFromPath || catSlugFromHash;
-
-      if (catSlug) {
-        const resolved = resolveCategoryBySlug(catSlug, storeCategories, publicProducts);
+      if (route.kind === 'collection-or-page') {
+        const resolved = resolveCategoryBySlug(route.slug, storeCategories, publicProducts);
         if (resolved) {
           setActiveCmsPageSlug(null);
           setActiveStaticSeoPage(null);
           setNotFoundPath(null);
+          setPendingProductRoute(false);
+          setPendingGenericRoute(false);
           if (resolved.name === 'all') {
             setSelectedProductForPage(null);
-            setPendingProductRoute(false);
             setActiveCollectionCategory(null);
             setSelectedCategory('all');
           } else {
             setSelectedProductForPage(null);
-            setPendingProductRoute(false);
             setSelectedCategory(resolved.name);
             setActiveCollectionCategory(resolved.name);
           }
-          if (catSlugFromHash) {
+          if (hash && parseCategoryPath(hash)) {
             try {
               const cleanCatPath = getCategoryPath(resolved.name);
-              window.history.replaceState({ category: resolved.name }, '', cleanCatPath + window.location.search);
+              window.history.replaceState(
+                { category: resolved.name },
+                '',
+                cleanCatPath + window.location.search
+              );
             } catch {
               // fallback
             }
@@ -1356,9 +1692,10 @@ export default function App() {
         }
       }
 
-      if (pathname === '/' && !hash) {
+      if (route.kind === 'home') {
         setSelectedProductForPage(null);
         setPendingProductRoute(false);
+        setPendingGenericRoute(false);
         setActiveCollectionCategory(null);
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
@@ -1370,10 +1707,7 @@ export default function App() {
       // Unmatched deep link once catalog/CMS/SEO hydration finishes -> 404 + log
       if (
         pathname !== '/' &&
-        cmsLoaded &&
-        seoConfigLoaded &&
-        productsLoaded &&
-        collectionsLoaded &&
+        allHydrated &&
         !lowerPath.startsWith('/cms-media/') &&
         !lowerPath.startsWith('/assets/') &&
         !lowerPath.startsWith('/api/')
@@ -1383,6 +1717,7 @@ export default function App() {
         setActiveCmsPageSlug(null);
         setActiveStaticSeoPage(null);
         setPendingProductRoute(false);
+        setPendingGenericRoute(false);
         setNotFoundPath(pathname);
         if (!logged404PathsRef.current.has(pathname)) {
           logged404PathsRef.current.add(pathname);
@@ -1413,28 +1748,43 @@ export default function App() {
     collectionsLoaded
   ]);
 
-  // Fast direct product resolve for deep links (resolve-pending-product)
+  // Fast direct product resolve for deep links when SSR bootstrap wasn't present
   React.useEffect(() => {
     if (!pendingProductRoute || selectedProductForPage) return;
     const rawPath = window.location.pathname || '/';
-    const pathname = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+    const pathname = normalizePathname(rawPath);
     const parsed = parseProductPath(pathname);
-    if (!parsed) { setPendingProductRoute(false); return; }
+    if (!parsed) {
+      setPendingProductRoute(false);
+      return;
+    }
     let cancelled = false;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     (async () => {
       try {
-        const qs = new URLSearchParams({ slug: parsed.productSlug, category: parsed.categorySlug, path: pathname });
-        const res = await fetch('/api/products/resolve?' + qs.toString(), { signal: ctrl.signal, cache: 'no-store' });
+        const qs = new URLSearchParams({
+          slug: parsed.productSlug,
+          category: parsed.categorySlug,
+          path: pathname
+        });
+        const res = await fetch('/api/products/resolve?' + qs.toString(), {
+          signal: ctrl.signal,
+          cache: 'no-store'
+        });
         if (cancelled) return;
         if (res.ok) {
           const data = await res.json().catch(() => null);
           const prod = data?.product;
           if (prod && prod.id) {
-            setProducts((prev) => prev.some((p) => p.id === prod.id) ? prev.map((p) => p.id === prod.id ? { ...p, ...prod } : p) : [...prev, prod]);
+            setProducts((prev) =>
+              prev.some((p) => p.id === prod.id)
+                ? prev.map((p) => (p.id === prod.id ? { ...p, ...prod } : p))
+                : [...prev, prod]
+            );
             setSelectedProductForPage(prod);
             setPendingProductRoute(false);
+            setPendingGenericRoute(false);
             setNotFoundPath(null);
             return;
           }
@@ -1444,12 +1794,16 @@ export default function App() {
           setNotFoundPath(pathname);
         }
       } catch {
-        // keep pending; full catalog load/deep-link effect will resolve or 404
+        // keep pending; full bootstrap hydration will resolve or 404
       } finally {
         clearTimeout(timer);
       }
     })();
-    return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      ctrl.abort();
+    };
   }, [pendingProductRoute, selectedProductForPage, productsLoaded, cmsLoaded, seoConfigLoaded, collectionsLoaded]);
 
   // Keep browser document title, canonicals, robots & AEO structured data synced with active view
@@ -1464,20 +1818,7 @@ export default function App() {
       isWishlistOpen ||
       isCheckoutOpen ||
       isCompareOpen ||
-      new Set([
-        '/admin',
-        '/login',
-        '/register',
-        '/signin',
-        '/signup',
-        '/account',
-        '/orders',
-        '/cart',
-        '/checkout',
-        '/wishlist',
-        '/compare',
-        '/search'
-      ]).has(lowerCurrent);
+      PRIVATE_UTILITY_ROUTES.has(lowerCurrent);
 
     if (notFoundPath) {
       applyCollectionOrPageSEOMetaTags({
@@ -1530,7 +1871,7 @@ export default function App() {
         ogImage: activeStaticSeoPage.ogImage || undefined,
         fallbackStoreName: storeTitle
       });
-    } else if (!activeCmsPageSlug) {
+    } else if (!activeCmsPageSlug && !pendingProductRoute && !pendingGenericRoute) {
       applySEOMetaTags(theme.seo, storeTitle);
     }
 
@@ -1547,6 +1888,8 @@ export default function App() {
     activeStaticSeoPage,
     activeCmsPageSlug,
     selectedProductForPage,
+    pendingProductRoute,
+    pendingGenericRoute,
     theme.seo,
     theme.footer?.brandName,
     publicSeoConfig,
@@ -1558,7 +1901,7 @@ export default function App() {
     isCompareOpen
   ]);
 
-  // Hydrate all backend store orders when Shop Admin Panel opens
+  // Hydrate all backend store orders & full product catalog (including drafts) when Shop Admin Panel opens
   React.useEffect(() => {
     if (!isAdminOpen) return;
     let cancelled = false;
@@ -1572,6 +1915,25 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/products', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.products) && data.products.length > 0) {
+          setProducts(data.products);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/collections', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.collections)) {
+          setBackendCollections(data.collections);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -1943,6 +2305,14 @@ export default function App() {
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
+          if (typeof data?.version === 'number') {
+            bootstrapVersionRef.current = data.version;
+            try {
+              localStorage.setItem('bx_bootstrap_version', String(data.version));
+            } catch {
+              // ignore
+            }
+          }
           if (Array.isArray(data?.products)) {
             setProducts(data.products);
             try {
@@ -1973,6 +2343,14 @@ export default function App() {
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
+          if (typeof data?.version === 'number') {
+            bootstrapVersionRef.current = data.version;
+            try {
+              localStorage.setItem('bx_bootstrap_version', String(data.version));
+            } catch {
+              // ignore
+            }
+          }
           if (data?.product) {
             const syncedProd = data.product as Product;
             setProducts((curr) => {
@@ -2083,16 +2461,25 @@ export default function App() {
   };
 
   const handleResetDefaultProducts = () => {
-    setProducts(PRODUCTS);
-    try {
-      localStorage.removeItem('bx_custom_products');
-    } catch (e) {
-      console.error(e);
-    }
+    import('./data/mockData')
+      .then(({ PRODUCTS }) => {
+        setProducts(PRODUCTS);
+        try {
+          localStorage.removeItem('bx_custom_products');
+        } catch (e) {
+          console.error(e);
+        }
+      })
+      .catch(() => {});
     fetch('/api/products/reset', {
       method: 'DELETE'
     }).catch(() => {});
   };
+
+  const [visibleCatalogLimit, setVisibleCatalogLimit] = useState(24);
+  React.useEffect(() => {
+    setVisibleCatalogLimit(24);
+  }, [selectedCategory, searchQuery, activeTab, sortBy]);
 
   // Filtered & Sorted Products
   const filteredProducts = useMemo(() => {
@@ -2215,7 +2602,22 @@ export default function App() {
         </div>
 
         {/* Product Grid */}
-        {filteredProducts.length === 0 ? (
+        {!productsLoaded && filteredProducts.length === 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5" aria-busy="true">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div key={idx} className="bg-white rounded-2xl border border-gray-200 overflow-hidden p-3.5 space-y-3">
+                <div className="w-full h-48 bg-gray-100 rounded-xl animate-pulse" />
+                <div className="h-3 bg-gray-100 rounded w-1/3 animate-pulse" />
+                <div className="h-4 bg-gray-200 rounded w-4/5 animate-pulse" />
+                <div className="h-5 bg-gray-200 rounded w-1/2 animate-pulse" />
+                <div className="grid grid-cols-2 gap-2 pt-2">
+                  <div className="h-8 bg-gray-100 rounded-xl animate-pulse" />
+                  <div className="h-8 bg-rose-100 rounded-xl animate-pulse" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="bg-white rounded-2xl p-12 text-center border border-gray-200">
             <p className="text-base font-bold text-gray-800">
               {lang === 'en' ? 'Sorry, no products found' : 'দুঃখিত, কোনো প্রোডাক্ট খুঁজে পাওয়া যায়নি'}
@@ -2235,23 +2637,38 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-            {filteredProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                lang={lang}
-                onSelectProduct={(p) => openProductPage(p)}
-                onAddToCart={(p) => handleAddToCart(p)}
-                onFastBuyNow={(p) => handleFastBuyNow(p)}
-                isWishlisted={wishlist.some((w) => w.id === product.id)}
-                onToggleWishlist={(p) => handleToggleWishlist(p)}
-                isCompared={compareProducts.some((c) => c.id === product.id)}
-                onToggleCompare={(p) => handleToggleCompare(p)}
-                onSelectCategory={(cat) => openCategoryPage(cat)}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+              {filteredProducts.slice(0, visibleCatalogLimit).map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  lang={lang}
+                  onSelectProduct={(p) => openProductPage(p)}
+                  onAddToCart={(p) => handleAddToCart(p)}
+                  onFastBuyNow={(p) => handleFastBuyNow(p)}
+                  isWishlisted={wishlist.some((w) => w.id === product.id)}
+                  onToggleWishlist={(p) => handleToggleWishlist(p)}
+                  isCompared={compareProducts.some((c) => c.id === product.id)}
+                  onToggleCompare={(p) => handleToggleCompare(p)}
+                  onSelectCategory={(cat) => openCategoryPage(cat)}
+                />
+              ))}
+            </div>
+            {filteredProducts.length > visibleCatalogLimit && (
+              <div className="mt-6 text-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCatalogLimit((prev) => prev + 24)}
+                  className="px-6 py-2.5 rounded-xl bg-white border border-gray-300 hover:border-rose-500 text-xs font-bold text-gray-800 hover:text-rose-600 shadow-xs transition-all cursor-pointer"
+                >
+                  {lang === 'en'
+                    ? `Load More Products (${filteredProducts.length - visibleCatalogLimit} remaining)`
+                    : `আরও পণ্য দেখুন (আরও ${filteredProducts.length - visibleCatalogLimit}টি)`}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
     );
@@ -2331,124 +2748,118 @@ export default function App() {
 
       {/* Main Content Area - 404 / CMS Page / SEO Blog & Static Page / Product Page / Collection Page / Home Shopfront */}
       {notFoundPath ? (
-        <CmsPublicPageView
-          page={null}
-          unavailableSlug={notFoundPath}
-          cmsPublic={cmsPublic}
-          lang={lang}
-          onBackToHome={goHomePage}
-          onNavigatePath={openCmsPath}
-        />
+        <Suspense fallback={<CollectionOrPageSkeleton />}>
+          <CmsPublicPageView
+            page={null}
+            unavailableSlug={notFoundPath}
+            cmsPublic={cmsPublic}
+            lang={lang}
+            onBackToHome={goHomePage}
+            onNavigatePath={openCmsPath}
+          />
+        </Suspense>
       ) : activeCmsPageSlug ? (
-        <CmsPublicPageView
-          page={
-            cmsPublic?.pages?.find(
-              (pg) =>
-                pg.slug.toLowerCase() === activeCmsPageSlug.toLowerCase() ||
-                (pg.slugBn && pg.slugBn.toLowerCase() === activeCmsPageSlug.toLowerCase())
-            ) || null
-          }
-          unavailableSlug={activeCmsPageSlug}
-          cmsPublic={cmsPublic}
-          lang={lang}
-          onBackToHome={goHomePage}
-          onNavigatePath={openCmsPath}
-        />
+        <Suspense fallback={<CollectionOrPageSkeleton />}>
+          <CmsPublicPageView
+            page={
+              cmsPublic?.pages?.find(
+                (pg) =>
+                  pg.slug.toLowerCase() === activeCmsPageSlug.toLowerCase() ||
+                  (pg.slugBn && pg.slugBn.toLowerCase() === activeCmsPageSlug.toLowerCase())
+              ) || null
+            }
+            unavailableSlug={activeCmsPageSlug}
+            cmsPublic={cmsPublic}
+            lang={lang}
+            onBackToHome={goHomePage}
+            onNavigatePath={openCmsPath}
+          />
+        </Suspense>
       ) : activeStaticSeoPage ? (
-        <CmsPublicPageView
-          page={{
-            id: activeStaticSeoPage.pageKey,
-            titleEn: activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName,
-            titleBn: activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName,
-            slug: activeStaticSeoPage.path,
-            descriptionEn: activeStaticSeoPage.metaDescription,
-            contentEn:
-              activeStaticSeoPage.bodyContent?.trim() ||
-              `<h2>${activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName}</h2><p>${
-                activeStaticSeoPage.metaDescription ||
-                `Explore ${activeStaticSeoPage.entityName} on BanglaXpress — fast nationwide delivery and authentic products.`
-              }</p><p><a href="/all-products">Browse All Products →</a></p>`,
-            contentBn: activeStaticSeoPage.bodyContent?.trim() || '',
-            featuredImage:
-              activeStaticSeoPage.ogImage || '/assets/aistudio/BanglaXpress_H1_d3ff8166.png',
-            featuredImageAlt: activeStaticSeoPage.entityName,
-            category: activeStaticSeoPage.pageType === 'blog' ? 'Blog & Buying Guide' : 'Information',
-            templateId: 'custom_landing',
-            seo: {
-              seoTitleEn: activeStaticSeoPage.seoTitle || activeStaticSeoPage.entityName,
-              seoTitleBn: activeStaticSeoPage.seoTitle || activeStaticSeoPage.entityName,
-              metaDescriptionEn: activeStaticSeoPage.metaDescription,
-              metaDescriptionBn: activeStaticSeoPage.metaDescription,
-              focusKeyword: activeStaticSeoPage.focusKeyword,
-              canonicalUrl: activeStaticSeoPage.canonicalUrl,
-              robotsIndex: activeStaticSeoPage.robotsIndex,
-              robotsFollow: activeStaticSeoPage.robotsFollow,
-              ogTitle: activeStaticSeoPage.ogTitle || activeStaticSeoPage.seoTitle,
-              ogDescription:
-                activeStaticSeoPage.ogDescription || activeStaticSeoPage.metaDescription,
-              ogImage: activeStaticSeoPage.ogImage,
-              imageAltText: activeStaticSeoPage.entityName
-            },
-            updatedAt: activeStaticSeoPage.updatedAt || new Date().toISOString()
-          }}
-          cmsPublic={cmsPublic}
-          lang={lang}
-          onBackToHome={goHomePage}
-          onNavigatePath={openCmsPath}
-        />
+        <Suspense fallback={<CollectionOrPageSkeleton />}>
+          <CmsPublicPageView
+            page={{
+              id: activeStaticSeoPage.pageKey,
+              titleEn: activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName,
+              titleBn: activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName,
+              slug: activeStaticSeoPage.path,
+              descriptionEn: activeStaticSeoPage.metaDescription,
+              contentEn:
+                activeStaticSeoPage.bodyContent?.trim() ||
+                `<h2>${activeStaticSeoPage.h1Heading || activeStaticSeoPage.entityName}</h2><p>${
+                  activeStaticSeoPage.metaDescription ||
+                  `Explore ${activeStaticSeoPage.entityName} on BanglaXpress — fast nationwide delivery and authentic products.`
+                }</p><p><a href="/all-products">Browse All Products →</a></p>`,
+              contentBn: activeStaticSeoPage.bodyContent?.trim() || '',
+              featuredImage:
+                activeStaticSeoPage.ogImage || '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
+              featuredImageAlt: activeStaticSeoPage.entityName,
+              category: activeStaticSeoPage.pageType === 'blog' ? 'Blog & Buying Guide' : 'Information',
+              templateId: 'custom_landing',
+              seo: {
+                seoTitleEn: activeStaticSeoPage.seoTitle || activeStaticSeoPage.entityName,
+                seoTitleBn: activeStaticSeoPage.seoTitle || activeStaticSeoPage.entityName,
+                metaDescriptionEn: activeStaticSeoPage.metaDescription,
+                metaDescriptionBn: activeStaticSeoPage.metaDescription,
+                focusKeyword: activeStaticSeoPage.focusKeyword,
+                canonicalUrl: activeStaticSeoPage.canonicalUrl,
+                robotsIndex: activeStaticSeoPage.robotsIndex,
+                robotsFollow: activeStaticSeoPage.robotsFollow,
+                ogTitle: activeStaticSeoPage.ogTitle || activeStaticSeoPage.seoTitle,
+                ogDescription:
+                  activeStaticSeoPage.ogDescription || activeStaticSeoPage.metaDescription,
+                ogImage: activeStaticSeoPage.ogImage,
+                imageAltText: activeStaticSeoPage.entityName
+              },
+              updatedAt: activeStaticSeoPage.updatedAt || new Date().toISOString()
+            }}
+            cmsPublic={cmsPublic}
+            lang={lang}
+            onBackToHome={goHomePage}
+            onNavigatePath={openCmsPath}
+          />
+        </Suspense>
       ) : pendingProductRoute && !selectedProductForPage ? (
-        <main className="flex-1 bg-white">
-          <div className="max-w-7xl mx-auto px-4 py-6 sm:py-10">
-            <div className="h-4 w-48 bg-gray-200 rounded animate-pulse mb-6" />
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <div className="aspect-square bg-gray-100 rounded-2xl animate-pulse" />
-              <div className="space-y-4">
-                <div className="h-7 bg-gray-200 rounded w-4/5 animate-pulse" />
-                <div className="h-5 bg-gray-100 rounded w-2/5 animate-pulse" />
-                <div className="h-10 bg-gray-200 rounded w-1/3 animate-pulse" />
-                <div className="h-24 bg-gray-100 rounded-xl animate-pulse" />
-                <div className="flex gap-3 pt-2">
-                  <div className="h-12 flex-1 bg-gray-200 rounded-xl animate-pulse" />
-                  <div className="h-12 flex-1 bg-rose-100 rounded-xl animate-pulse" />
-                </div>
-                <div className="h-20 bg-gray-50 rounded-xl animate-pulse" />
-              </div>
-            </div>
-          </div>
-        </main>
+        <ProductPageSkeleton />
       ) : selectedProductForPage ? (
-        <ProductDetailPage
-          product={products.find((p) => p.id === selectedProductForPage.id) || selectedProductForPage}
-          lang={lang}
-          onBackToStore={closeProductPage}
-          onAddToCart={(p, qty, color, size) => handleAddToCart(p, qty, color, size)}
-          onFastBuyNow={(p, qty, color, size) => handleFastBuyNow(p, qty, color, size)}
-          isWishlisted={wishlist.some((w) => w.id === selectedProductForPage.id)}
-          onToggleWishlist={(p) => handleToggleWishlist(p)}
-          onSelectCategory={(cat) => openCategoryPage(cat)}
-          allProducts={publicProducts}
-          onSelectRelatedProduct={(rel) => openProductPage(rel)}
-          isCompared={compareProducts.some((c) => c.id === selectedProductForPage.id)}
-          onToggleCompare={(p) => handleToggleCompare(p)}
-          onOpenCart={() => setIsCartOpen(true)}
-        />
+        <Suspense fallback={<ProductPageSkeleton />}>
+          <ProductDetailPage
+            product={products.find((p) => p.id === selectedProductForPage.id) || selectedProductForPage}
+            lang={lang}
+            onBackToStore={closeProductPage}
+            onAddToCart={(p, qty, color, size) => handleAddToCart(p, qty, color, size)}
+            onFastBuyNow={(p, qty, color, size) => handleFastBuyNow(p, qty, color, size)}
+            isWishlisted={wishlist.some((w) => w.id === selectedProductForPage.id)}
+            onToggleWishlist={(p) => handleToggleWishlist(p)}
+            onSelectCategory={(cat) => openCategoryPage(cat)}
+            allProducts={publicProducts}
+            onSelectRelatedProduct={(rel) => openProductPage(rel)}
+            isCompared={compareProducts.some((c) => c.id === selectedProductForPage.id)}
+            onToggleCompare={(p) => handleToggleCompare(p)}
+            onOpenCart={() => setIsCartOpen(true)}
+          />
+        </Suspense>
       ) : activeCollectionCategory ? (
-        <CollectionPage
-          categoryName={activeCollectionCategory}
-          categoryObj={activeCollectionObj}
-          allCategories={storeCategories}
-          products={publicProducts}
-          lang={lang}
-          wishlist={wishlist}
-          compareProducts={compareProducts}
-          onBackToHome={goHomePage}
-          onSelectCategory={(cat) => openCategoryPage(cat)}
-          onSelectProduct={(p) => openProductPage(p)}
-          onAddToCart={(p) => handleAddToCart(p)}
-          onFastBuyNow={(p) => handleFastBuyNow(p)}
-          onToggleWishlist={(p) => handleToggleWishlist(p)}
-          onToggleCompare={(p) => handleToggleCompare(p)}
-        />
+        <Suspense fallback={<CollectionOrPageSkeleton />}>
+          <CollectionPage
+            categoryName={activeCollectionCategory}
+            categoryObj={activeCollectionObj}
+            allCategories={storeCategories}
+            products={publicProducts}
+            lang={lang}
+            wishlist={wishlist}
+            compareProducts={compareProducts}
+            onBackToHome={goHomePage}
+            onSelectCategory={(cat) => openCategoryPage(cat)}
+            onSelectProduct={(p) => openProductPage(p)}
+            onAddToCart={(p) => handleAddToCart(p)}
+            onFastBuyNow={(p) => handleFastBuyNow(p)}
+            onToggleWishlist={(p) => handleToggleWishlist(p)}
+            onToggleCompare={(p) => handleToggleCompare(p)}
+          />
+        </Suspense>
+      ) : pendingGenericRoute ? (
+        <CollectionOrPageSkeleton />
       ) : (
         <main className="flex-1">
           {activeSections.map((sec) => {
@@ -2479,6 +2890,7 @@ export default function App() {
                     onAddToCart={(p) => handleAddToCart(p)}
                     onFastBuyNow={(p) => handleFastBuyNow(p)}
                     flashConfig={theme.flashDeals}
+                    isLoading={!productsLoaded}
                   />
                 );
               case 'categoriesSection':
@@ -2491,6 +2903,7 @@ export default function App() {
                     selectedCategory={selectedCategory}
                     lang={lang}
                     onSelectCategory={(cat) => openCategoryPage(cat)}
+                    isLoading={!collectionsLoaded}
                   />
                 );
               case 'catalogSection':
@@ -2500,60 +2913,78 @@ export default function App() {
                   (p) => p.active && p.sectionType !== 'announcement_bar'
                 );
                 return (
-                  <CustomPromoSection
-                    key={sec.id}
-                    customData={
-                      cmsPromo
-                        ? {
-                            badge: cmsPromo.badge,
-                            subtitle:
-                              lang === 'en'
-                                ? cmsPromo.titleEn
-                                : cmsPromo.titleBn || cmsPromo.titleEn,
-                            description:
-                              lang === 'en'
-                                ? cmsPromo.subtitleEn
-                                : cmsPromo.subtitleBn || cmsPromo.subtitleEn,
-                            buttonText:
-                              lang === 'en'
-                                ? cmsPromo.ctaTextEn
-                                : cmsPromo.ctaTextBn || cmsPromo.ctaTextEn,
-                            bgGradient: cmsPromo.bgGradient
-                          }
-                        : sec.customData || {
-                            badge: theme.promoBanner.badge,
-                            subtitle: theme.promoBanner.title,
-                            description: theme.promoBanner.subtitle,
-                            buttonText: theme.promoBanner.buttonText,
-                            bgGradient: theme.promoBanner.bgGradient
-                          }
-                    }
-                    onAction={() => {
-                      if (cmsPromo?.ctaUrl && cmsPromo.ctaUrl !== '/') {
-                        openCmsPath(cmsPromo.ctaUrl);
-                      } else {
-                        scrollToCatalog();
+                  <Suspense key={sec.id} fallback={null}>
+                    <CustomPromoSection
+                      customData={
+                        cmsPromo
+                          ? {
+                              badge: cmsPromo.badge,
+                              subtitle:
+                                lang === 'en'
+                                  ? cmsPromo.titleEn
+                                  : cmsPromo.titleBn || cmsPromo.titleEn,
+                              description:
+                                lang === 'en'
+                                  ? cmsPromo.subtitleEn
+                                  : cmsPromo.subtitleBn || cmsPromo.subtitleEn,
+                              buttonText:
+                                lang === 'en'
+                                  ? cmsPromo.ctaTextEn
+                                  : cmsPromo.ctaTextBn || cmsPromo.ctaTextEn,
+                              bgGradient: cmsPromo.bgGradient
+                            }
+                          : sec.customData || {
+                              badge: theme.promoBanner.badge,
+                              subtitle: theme.promoBanner.title,
+                              description: theme.promoBanner.subtitle,
+                              buttonText: theme.promoBanner.buttonText,
+                              bgGradient: theme.promoBanner.bgGradient
+                            }
                       }
-                    }}
-                  />
+                      onAction={() => {
+                        if (cmsPromo?.ctaUrl && cmsPromo.ctaUrl !== '/') {
+                          openCmsPath(cmsPromo.ctaUrl);
+                        } else {
+                          scrollToCatalog();
+                        }
+                      }}
+                    />
+                  </Suspense>
                 );
               }
               case 'reviewsSection':
-                return <CustomerReviews key={sec.id} />;
+                return (
+                  <Suspense key={sec.id} fallback={null}>
+                    <CustomerReviews />
+                  </Suspense>
+                );
               case 'featureGrid':
-                return <FeatureGridSection key={sec.id} customData={sec.customData} />;
+                return (
+                  <Suspense key={sec.id} fallback={null}>
+                    <FeatureGridSection customData={sec.customData} />
+                  </Suspense>
+                );
               case 'faqAccordion':
-                return <FaqAccordionSection key={sec.id} customData={sec.customData} />;
+                return (
+                  <Suspense key={sec.id} fallback={null}>
+                    <FaqAccordionSection customData={sec.customData} />
+                  </Suspense>
+                );
               case 'videoBanner':
                 return (
-                  <VideoBannerSection
-                    key={sec.id}
-                    customData={sec.customData}
-                    onShopNow={scrollToCatalog}
-                  />
+                  <Suspense key={sec.id} fallback={null}>
+                    <VideoBannerSection
+                      customData={sec.customData}
+                      onShopNow={scrollToCatalog}
+                    />
+                  </Suspense>
                 );
               case 'newsletter':
-                return <NewsletterSection key={sec.id} customData={sec.customData} />;
+                return (
+                  <Suspense key={sec.id} fallback={null}>
+                    <NewsletterSection customData={sec.customData} />
+                  </Suspense>
+                );
               default:
                 return null;
             }
@@ -2581,210 +3012,250 @@ export default function App() {
       />
 
       {/* Quick View Modal */}
-      <ProductQuickViewModal
-        product={quickViewProduct}
-        onClose={() => setQuickViewProduct(null)}
-        onAddToCart={(p, qty, color, size) => handleAddToCart(p, qty, color, size)}
-        onFastBuyNow={(p, qty, color, size) => handleFastBuyNow(p, qty, color, size)}
-        isWishlisted={quickViewProduct ? wishlist.some((w) => w.id === quickViewProduct.id) : false}
-        onToggleWishlist={(p) => handleToggleWishlist(p)}
-        lang={lang}
-        onSelectCategory={(cat) => {
-          setQuickViewProduct(null);
-          openCategoryPage(cat);
-        }}
-      />
+      {quickViewProduct && (
+        <Suspense fallback={null}>
+          <ProductQuickViewModal
+            product={quickViewProduct}
+            onClose={() => setQuickViewProduct(null)}
+            onAddToCart={(p, qty, color, size) => handleAddToCart(p, qty, color, size)}
+            onFastBuyNow={(p, qty, color, size) => handleFastBuyNow(p, qty, color, size)}
+            isWishlisted={wishlist.some((w) => w.id === quickViewProduct.id)}
+            onToggleWishlist={(p) => handleToggleWishlist(p)}
+            lang={lang}
+            onSelectCategory={(cat) => {
+              setQuickViewProduct(null);
+              openCategoryPage(cat);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Cart Drawer */}
-      <CartDrawer
-        isOpen={isCartOpen}
-        onClose={() => setIsCartOpen(false)}
-        cartItems={cart}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveFromCart}
-        onProceedToCheckout={handleProceedToCartCheckout}
-        appliedCoupon={appliedCoupon}
-        onApplyCoupon={(c) => setAppliedCoupon(c)}
-        coupons={coupons}
-        lang={lang}
-      />
+      {isCartOpen && (
+        <Suspense fallback={null}>
+          <CartDrawer
+            isOpen={isCartOpen}
+            onClose={() => setIsCartOpen(false)}
+            cartItems={cart}
+            onUpdateQuantity={handleUpdateQuantity}
+            onRemoveItem={handleRemoveFromCart}
+            onProceedToCheckout={handleProceedToCartCheckout}
+            appliedCoupon={appliedCoupon}
+            onApplyCoupon={(c) => setAppliedCoupon(c)}
+            coupons={coupons}
+            lang={lang}
+          />
+        </Suspense>
+      )}
 
       {/* Wishlist Drawer */}
-      <WishlistDrawer
-        isOpen={isWishlistOpen}
-        onClose={() => setIsWishlistOpen(false)}
-        wishlist={wishlist}
-        onRemoveFromWishlist={(id) => {
-          const matched = wishlist.find((p) => p.id === id);
-          if (matched) {
-            handleToggleWishlist(matched);
-          } else {
-            setWishlist((prev) => prev.filter((p) => p.id !== id));
-          }
-        }}
-        onAddToCart={(p) => handleAddToCart(p)}
-        onFastBuyNow={(p) => handleFastBuyNow(p)}
-        onAddAllToCart={(productsToAdd) => {
-          productsToAdd.forEach((p) => handleAddToCart(p, 1));
-          setIsWishlistOpen(false);
-          setIsCartOpen(true);
-        }}
-        lang={lang}
-      />
+      {isWishlistOpen && (
+        <Suspense fallback={null}>
+          <WishlistDrawer
+            isOpen={isWishlistOpen}
+            onClose={() => setIsWishlistOpen(false)}
+            wishlist={wishlist}
+            onRemoveFromWishlist={(id) => {
+              const matched = wishlist.find((p) => p.id === id);
+              if (matched) {
+                handleToggleWishlist(matched);
+              } else {
+                setWishlist((prev) => prev.filter((p) => p.id !== id));
+              }
+            }}
+            onAddToCart={(p) => handleAddToCart(p)}
+            onFastBuyNow={(p) => handleFastBuyNow(p)}
+            onAddAllToCart={(productsToAdd) => {
+              productsToAdd.forEach((p) => handleAddToCart(p, 1));
+              setIsWishlistOpen(false);
+              setIsCartOpen(true);
+            }}
+            lang={lang}
+          />
+        </Suspense>
+      )}
 
       {/* Fast 1-Click Checkout Modal */}
-      <FastCheckoutModal
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-        cartItems={cart}
-        directProduct={directCheckoutProduct}
-        appliedCoupon={appliedCoupon}
-        coupons={coupons}
-        lang={lang}
-        customerSnapshot={customerSnapshot}
-        onRequestLogin={() => {
-          setResumeCheckoutAfterLogin(true);
-          setIsCheckoutOpen(false);
-          setIsCustomerAccountOpen(true);
-        }}
-        onSavedAddressCreated={(updatedSnap) => setCustomerSnapshot(updatedSnap)}
-        onSessionExpired={() => {
-          setCustomerInMemoryToken(null);
-          setCustomerSnapshot(null);
-        }}
-        onOrderCompleted={handleOrderCompleted}
-      />
+      {isCheckoutOpen && (
+        <Suspense fallback={null}>
+          <FastCheckoutModal
+            isOpen={isCheckoutOpen}
+            onClose={() => setIsCheckoutOpen(false)}
+            cartItems={cart}
+            directProduct={directCheckoutProduct}
+            appliedCoupon={appliedCoupon}
+            coupons={coupons}
+            lang={lang}
+            customerSnapshot={customerSnapshot}
+            onRequestLogin={() => {
+              setResumeCheckoutAfterLogin(true);
+              setIsCheckoutOpen(false);
+              setIsCustomerAccountOpen(true);
+            }}
+            onSavedAddressCreated={(updatedSnap) => setCustomerSnapshot(updatedSnap)}
+            onSessionExpired={() => {
+              setCustomerInMemoryToken(null);
+              setCustomerSnapshot(null);
+            }}
+            onOrderCompleted={handleOrderCompleted}
+          />
+        </Suspense>
+      )}
 
       {/* Order Confirmation Receipt Modal */}
-      <OrderConfirmationModal
-        order={lastPlacedOrder}
-        onClose={() => setLastPlacedOrder(null)}
-        lang={lang}
-        onTrackOrder={(orderId) => {
-          setTrackingOrderId(orderId);
-          setIsTrackingOpen(true);
-        }}
-      />
+      {lastPlacedOrder && (
+        <Suspense fallback={null}>
+          <OrderConfirmationModal
+            order={lastPlacedOrder}
+            onClose={() => setLastPlacedOrder(null)}
+            lang={lang}
+            onTrackOrder={(orderId) => {
+              setTrackingOrderId(orderId);
+              setIsTrackingOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Order Tracking Modal */}
-      <OrderTrackingModal
-        isOpen={isTrackingOpen}
-        onClose={() => {
-          setIsTrackingOpen(false);
-          setTrackingOrderId('');
-        }}
-        orders={orders}
-        initialOrderId={trackingOrderId}
-        lang={lang}
-      />
+      {isTrackingOpen && (
+        <Suspense fallback={null}>
+          <OrderTrackingModal
+            isOpen={isTrackingOpen}
+            onClose={() => {
+              setIsTrackingOpen(false);
+              setTrackingOrderId('');
+            }}
+            orders={orders}
+            initialOrderId={trackingOrderId}
+            lang={lang}
+          />
+        </Suspense>
+      )}
 
       {/* Customer Account & Login Modal */}
-      <CustomerAccountModal
-        isOpen={isCustomerAccountOpen}
-        onClose={() => {
-          setIsCustomerAccountOpen(false);
-          if (resumeCheckoutAfterLogin) {
-            setResumeCheckoutAfterLogin(false);
-            setIsCheckoutOpen(true);
-          }
-        }}
-        lang={lang}
-        snapshot={customerSnapshot}
-        onSnapshotChange={(nextSnap) => {
-          setCustomerSnapshot(nextSnap);
-          if (resumeCheckoutAfterLogin && nextSnap?.customer) {
-            setResumeCheckoutAfterLogin(false);
-            setIsCustomerAccountOpen(false);
-            setIsCheckoutOpen(true);
-          }
-        }}
-        allProducts={publicProducts}
-        onSelectProduct={(p) => openProductPage(p)}
-        onToggleWishlist={(p) => handleToggleWishlist(p)}
-        onAddToCart={(p) => handleAddToCart(p, 1)}
-        initialVerifyToken={urlVerifyToken}
-        initialResetToken={urlResetToken}
-        onClearUrlTokens={() => {
-          setUrlVerifyToken(null);
-          setUrlResetToken(null);
-          try {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('verify_token');
-            url.searchParams.delete('reset_token');
-            window.history.replaceState(null, '', url.pathname + url.search);
-          } catch {
-            // ignore
-          }
-        }}
-        onOrderCancelled={(cancelledOrder) => {
-          setOrders((prev) =>
-            prev.map((o) => (o.id === cancelledOrder.id ? cancelledOrder : o))
-          );
-        }}
-      />
+      {isCustomerAccountOpen && (
+        <Suspense fallback={null}>
+          <CustomerAccountModal
+            isOpen={isCustomerAccountOpen}
+            onClose={() => {
+              setIsCustomerAccountOpen(false);
+              if (resumeCheckoutAfterLogin) {
+                setResumeCheckoutAfterLogin(false);
+                setIsCheckoutOpen(true);
+              }
+            }}
+            lang={lang}
+            snapshot={customerSnapshot}
+            onSnapshotChange={(nextSnap) => {
+              setCustomerSnapshot(nextSnap);
+              if (resumeCheckoutAfterLogin && nextSnap?.customer) {
+                setResumeCheckoutAfterLogin(false);
+                setIsCustomerAccountOpen(false);
+                setIsCheckoutOpen(true);
+              }
+            }}
+            allProducts={publicProducts}
+            onSelectProduct={(p) => openProductPage(p)}
+            onToggleWishlist={(p) => handleToggleWishlist(p)}
+            onAddToCart={(p) => handleAddToCart(p, 1)}
+            initialVerifyToken={urlVerifyToken}
+            initialResetToken={urlResetToken}
+            onClearUrlTokens={() => {
+              setUrlVerifyToken(null);
+              setUrlResetToken(null);
+              try {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('verify_token');
+                url.searchParams.delete('reset_token');
+                window.history.replaceState(null, '', url.pathname + url.search);
+              } catch {
+                // ignore
+              }
+            }}
+            onOrderCancelled={(cancelledOrder) => {
+              setOrders((prev) =>
+                prev.map((o) => (o.id === cancelledOrder.id ? cancelledOrder : o))
+              );
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Shopify Merchant & Fulfillment Admin Panel Modal */}
-      <AdminPanelModal
-        isOpen={isAdminOpen}
-        onClose={() => setIsAdminOpen(false)}
-        orders={orders}
-        onUpdateOrderStatus={handleUpdateOrderStatus}
-        onUpdateOrder={handleUpdateOrder}
-        products={products}
-        onAddNewProduct={handleAddNewProduct}
-        onUpdateProduct={handleUpdateProduct}
-        onSyncProductState={handleSyncProductStateOnly}
-        onDeleteProduct={handleDeleteProduct}
-        onResetDefaultProducts={handleResetDefaultProducts}
-        onBulkImportProducts={handleBulkImportProducts}
-        themeConfig={theme}
-        onSaveTheme={handleSaveTheme}
-        coupons={coupons}
-        onAddCoupon={handleAddCoupon}
-        onUpdateCoupon={handleUpdateCoupon}
-        onDeleteCoupon={handleDeleteCoupon}
-        storefrontCart={cart}
-        onSelectCategory={(cat) => {
-          setIsAdminOpen(false);
-          openCategoryPage(cat);
-        }}
-      />
+      {isAdminOpen && (
+        <Suspense fallback={null}>
+          <AdminPanelModal
+            isOpen={isAdminOpen}
+            onClose={() => setIsAdminOpen(false)}
+            orders={orders}
+            onUpdateOrderStatus={handleUpdateOrderStatus}
+            onUpdateOrder={handleUpdateOrder}
+            products={products}
+            onAddNewProduct={handleAddNewProduct}
+            onUpdateProduct={handleUpdateProduct}
+            onSyncProductState={handleSyncProductStateOnly}
+            onDeleteProduct={handleDeleteProduct}
+            onResetDefaultProducts={handleResetDefaultProducts}
+            onBulkImportProducts={handleBulkImportProducts}
+            themeConfig={theme}
+            onSaveTheme={handleSaveTheme}
+            coupons={coupons}
+            onAddCoupon={handleAddCoupon}
+            onUpdateCoupon={handleUpdateCoupon}
+            onDeleteCoupon={handleDeleteCoupon}
+            storefrontCart={cart}
+            onSelectCategory={(cat) => {
+              setIsAdminOpen(false);
+              openCategoryPage(cat);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Mobile Drawer */}
-      <MobileDrawer
-        isOpen={isMobileDrawerOpen}
-        onClose={() => setIsMobileDrawerOpen(false)}
-        categories={storeCategories}
-        onSelectCategory={(cat) => openCategoryPage(cat)}
-        onOpenTracking={() => setIsTrackingOpen(true)}
-        onOpenAdmin={() => setIsAdminOpen(true)}
-        onOpenCustomerAccount={() => setIsCustomerAccountOpen(true)}
-        customerName={customerSnapshot?.customer?.fullName || null}
-        onScrollToFlash={() => {
-          goHomePage();
-          setTimeout(() => scrollToFlashSale(), 80);
-        }}
-        compareCount={compareProducts.length}
-        onOpenCompare={() => setIsCompareOpen(true)}
-        lang={lang}
-        onSelectLanguage={handleSetLang}
-      />
+      {isMobileDrawerOpen && (
+        <Suspense fallback={null}>
+          <MobileDrawer
+            isOpen={isMobileDrawerOpen}
+            onClose={() => setIsMobileDrawerOpen(false)}
+            categories={storeCategories}
+            onSelectCategory={(cat) => openCategoryPage(cat)}
+            onOpenTracking={() => setIsTrackingOpen(true)}
+            onOpenAdmin={() => setIsAdminOpen(true)}
+            onOpenCustomerAccount={() => setIsCustomerAccountOpen(true)}
+            customerName={customerSnapshot?.customer?.fullName || null}
+            onScrollToFlash={() => {
+              goHomePage();
+              setTimeout(() => scrollToFlashSale(), 80);
+            }}
+            compareCount={compareProducts.length}
+            onOpenCompare={() => setIsCompareOpen(true)}
+            lang={lang}
+            onSelectLanguage={handleSetLang}
+          />
+        </Suspense>
+      )}
 
       {/* Product Compare Modal */}
-      <ProductCompareModal
-        isOpen={isCompareOpen}
-        onClose={() => setIsCompareOpen(false)}
-        compareProducts={compareProducts}
-        onRemoveProduct={handleRemoveFromCompare}
-        onClearAll={handleClearAllCompare}
-        onAddToCart={(p) => handleAddToCart(p)}
-        onFastBuyNow={(p) => handleFastBuyNow(p)}
-        lang={lang}
-        onSelectProduct={(p) => {
-          setIsCompareOpen(false);
-          openProductPage(p);
-        }}
-      />
+      {isCompareOpen && (
+        <Suspense fallback={null}>
+          <ProductCompareModal
+            isOpen={isCompareOpen}
+            onClose={() => setIsCompareOpen(false)}
+            compareProducts={compareProducts}
+            onRemoveProduct={handleRemoveFromCompare}
+            onClearAll={handleClearAllCompare}
+            onAddToCart={(p) => handleAddToCart(p)}
+            onFastBuyNow={(p) => handleFastBuyNow(p)}
+            lang={lang}
+            onSelectProduct={(p) => {
+              setIsCompareOpen(false);
+              openProductPage(p);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Compare Floating Dock Bar */}
       <CompareFloatingBar

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Phone, MessageCircle, Truck, User } from 'lucide-react';
-import { STORE_SETTINGS } from '../../data/mockData';
+import { STORE_SETTINGS } from '../../data/storeConfig';
 import { ThemeConfig } from '../../types';
 import type { CmsPromotionItem, CmsSupportSettings } from '../../types/cms';
 import { TRANSLATIONS } from '../../utils/translations';

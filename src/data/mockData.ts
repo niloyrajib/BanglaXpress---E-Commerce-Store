@@ -134,7 +134,7 @@ export const INITIAL_COLLECTIONS: CollectionItem[] = [
     title: 'Gadgets & Electric Accessories',
     productsCount: 22,
     conditions: 'Product category is equal to Gadgets',
-    image: '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.png',
+    image: '/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp',
     badgeLogoText: 'BANGLA XPRESS GADGETS'
   },
   {
