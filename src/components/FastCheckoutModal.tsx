@@ -282,66 +282,137 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     }
   }, [vendorConfig]);
 
-  // Load custom API payment gateways from storage / settings
+  // Load sanitized public store configuration & active custom payment gateways
+  const [publicStoreCfg, setPublicStoreCfg] = useState<{
+    deliveryInsideDhaka: number;
+    deliveryOutsideDhaka: number;
+    freeShippingThreshold: number;
+    bkashEnabled: boolean;
+    bkashMerchantNo: string;
+    nagadEnabled: boolean;
+    nagadMerchantNo: string;
+    codEnabled: boolean;
+    customGateways: Array<{
+      id: string;
+      name: string;
+      type?: string;
+      accountNumber?: string;
+      instructions?: string;
+      feePercent?: number;
+      logoColor?: string;
+    }>;
+  }>(() => {
+    try {
+      const saved = localStorage.getItem('bx_public_store_config');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            deliveryInsideDhaka: Number(parsed.deliveryInsideDhaka ?? STORE_SETTINGS.deliveryInsideDhaka),
+            deliveryOutsideDhaka: Number(parsed.deliveryOutsideDhaka ?? STORE_SETTINGS.deliveryOutsideDhaka),
+            freeShippingThreshold: Number(parsed.freeShippingThreshold ?? STORE_SETTINGS.freeDeliveryThreshold),
+            bkashEnabled: parsed.bkashEnabled !== undefined ? Boolean(parsed.bkashEnabled) : true,
+            bkashMerchantNo: String(parsed.bkashMerchantNo || STORE_SETTINGS.bkashNumber),
+            nagadEnabled: parsed.nagadEnabled !== undefined ? Boolean(parsed.nagadEnabled) : true,
+            nagadMerchantNo: String(parsed.nagadMerchantNo || STORE_SETTINGS.nagadNumber),
+            codEnabled: parsed.codEnabled !== undefined ? Boolean(parsed.codEnabled) : true,
+            customGateways: Array.isArray(parsed.customGateways) ? parsed.customGateways : []
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      deliveryInsideDhaka: STORE_SETTINGS.deliveryInsideDhaka,
+      deliveryOutsideDhaka: STORE_SETTINGS.deliveryOutsideDhaka,
+      freeShippingThreshold: STORE_SETTINGS.freeDeliveryThreshold,
+      bkashEnabled: true,
+      bkashMerchantNo: STORE_SETTINGS.bkashNumber,
+      nagadEnabled: true,
+      nagadMerchantNo: STORE_SETTINGS.nagadNumber,
+      codEnabled: true,
+      customGateways: []
+    };
+  });
+
   const [customGateways, setCustomGateways] = useState<CustomPaymentGateway[]>([]);
 
   useEffect(() => {
-    const loadGateways = () => {
+    const mapPublicGateways = (list: any[]): CustomPaymentGateway[] =>
+      list
+        .filter((g) => g && g.enabled !== false)
+        .map((g) => ({
+          id: String(g.id),
+          name: String(g.name || 'Custom Gateway'),
+          category: g.category || g.type || 'mfs',
+          provider: String(g.provider || g.name || 'Merchant'),
+          description: String(g.description || g.instructions || ''),
+          enabled: true,
+          mode: g.sandboxMode ? 'sandbox' : 'live',
+          iconBg: g.iconBg || '#2563EB',
+          iconText: g.iconText || String(g.name || 'PG').slice(0, 2).toUpperCase(),
+          merchantId: String(g.accountNumber || g.merchantId || ''),
+          apiKey: '',
+          endpointUrl: '',
+          webhookUrl: '',
+          currency: 'BDT (৳)',
+          checkoutInstructions: String(g.instructions || g.checkoutInstructions || ''),
+          createdAt: ''
+        }));
+
+    const loadFromStorageOrApi = async (fetchFresh = false) => {
       try {
-        const saved = localStorage.getItem('banglaxpress_custom_gateways');
+        const saved = localStorage.getItem('bx_public_store_config');
         if (saved) {
           const parsed = JSON.parse(saved);
-          setCustomGateways(parsed.filter((g: any) => g.enabled));
-        } else {
-          // Default presets for fast out-of-the-box checkout
-          const defaults: CustomPaymentGateway[] = [
-            {
-              id: 'gw-upay',
-              name: 'Upay Merchant Payment API',
-              category: 'mfs',
-              provider: 'Upay (UCB)',
-              description: 'Direct tokenized payment processing through UCB Upay wallet.',
-              enabled: true,
-              mode: 'live',
-              iconBg: '#0057B8',
-              iconText: 'Up',
-              merchantId: 'UPAY_MERCHANT_99812',
-              apiKey: 'upay_live_client_849201948271',
-              endpointUrl: 'https://pg.api.upay.systems/payment/v1/initiate-payment',
-              webhookUrl: 'https://api.banglaxpress.store/v1/payments/upay/callback',
-              currency: 'BDT (৳)',
-              checkoutInstructions: 'আপনার Upay অ্যাপ বা *২৬৮# ডায়াল করে পেমেন্ট সম্পন্ন করে TrxID দিন।',
-              createdAt: '2026-03-12'
-            },
-            {
-              id: 'gw-rocket',
-              name: 'Rocket Merchant Direct Gateway',
-              category: 'mfs',
-              provider: 'DBBL Rocket',
-              description: 'Official DBBL Rocket Merchant API integration.',
-              enabled: true,
-              mode: 'live',
-              iconBg: '#8C1D82',
-              iconText: 'Rk',
-              merchantId: 'DBBL_MERCHANT_1092',
-              apiKey: 'dbbl_rocket_live_992014820',
-              endpointUrl: 'https://rocket.dutchbanglabank.com/api/v2/payment/direct',
-              webhookUrl: 'https://api.banglaxpress.store/v1/payments/rocket/callback',
-              currency: 'BDT (৳)',
-              checkoutInstructions: 'রকেট একাউন্ট থেকে Merchant Pay অপশনে পেমেন্ট করে TrxID প্রদান করুন।',
-              createdAt: '2026-03-13'
-            }
-          ];
-          localStorage.setItem('banglaxpress_custom_gateways', JSON.stringify(defaults));
-          setCustomGateways(defaults);
+          if (parsed && typeof parsed === 'object') {
+            setPublicStoreCfg({
+              deliveryInsideDhaka: Number(parsed.deliveryInsideDhaka ?? STORE_SETTINGS.deliveryInsideDhaka),
+              deliveryOutsideDhaka: Number(parsed.deliveryOutsideDhaka ?? STORE_SETTINGS.deliveryOutsideDhaka),
+              freeShippingThreshold: Number(parsed.freeShippingThreshold ?? STORE_SETTINGS.freeDeliveryThreshold),
+              bkashEnabled: parsed.bkashEnabled !== undefined ? Boolean(parsed.bkashEnabled) : true,
+              bkashMerchantNo: String(parsed.bkashMerchantNo || STORE_SETTINGS.bkashNumber),
+              nagadEnabled: parsed.nagadEnabled !== undefined ? Boolean(parsed.nagadEnabled) : true,
+              nagadMerchantNo: String(parsed.nagadMerchantNo || STORE_SETTINGS.nagadNumber),
+              codEnabled: parsed.codEnabled !== undefined ? Boolean(parsed.codEnabled) : true,
+              customGateways: Array.isArray(parsed.customGateways) ? parsed.customGateways : []
+            });
+            setCustomGateways(mapPublicGateways(Array.isArray(parsed.customGateways) ? parsed.customGateways : []));
+            if (!fetchFresh) return;
+          }
         }
-      } catch (e) {
-        console.error('Failed to load payment gateways in checkout:', e);
+        const res = await fetch('/api/store/public-config', { cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.ok && data.storePublicConfig) {
+          const pc = data.storePublicConfig;
+          localStorage.setItem('bx_public_store_config', JSON.stringify(pc));
+          setPublicStoreCfg({
+            deliveryInsideDhaka: Number(pc.deliveryInsideDhaka ?? STORE_SETTINGS.deliveryInsideDhaka),
+            deliveryOutsideDhaka: Number(pc.deliveryOutsideDhaka ?? STORE_SETTINGS.deliveryOutsideDhaka),
+            freeShippingThreshold: Number(pc.freeShippingThreshold ?? STORE_SETTINGS.freeDeliveryThreshold),
+            bkashEnabled: pc.bkashEnabled !== undefined ? Boolean(pc.bkashEnabled) : true,
+            bkashMerchantNo: String(pc.bkashMerchantNo || STORE_SETTINGS.bkashNumber),
+            nagadEnabled: pc.nagadEnabled !== undefined ? Boolean(pc.nagadEnabled) : true,
+            nagadMerchantNo: String(pc.nagadMerchantNo || STORE_SETTINGS.nagadNumber),
+            codEnabled: pc.codEnabled !== undefined ? Boolean(pc.codEnabled) : true,
+            customGateways: Array.isArray(pc.customGateways) ? pc.customGateways : []
+          });
+          setCustomGateways(mapPublicGateways(Array.isArray(pc.customGateways) ? pc.customGateways : []));
+        }
+      } catch {
+        // ignore network error; fallback defaults remain
       }
     };
-    loadGateways();
-    window.addEventListener('payment_gateways_updated', loadGateways);
-    return () => window.removeEventListener('payment_gateways_updated', loadGateways);
+
+    void loadFromStorageOrApi(true);
+    const onConfigUpdate = () => void loadFromStorageOrApi(false);
+    window.addEventListener('bx_store_config_updated', onConfigUpdate);
+    window.addEventListener('payment_gateways_updated', onConfigUpdate);
+    return () => {
+      window.removeEventListener('bx_store_config_updated', onConfigUpdate);
+      window.removeEventListener('payment_gateways_updated', onConfigUpdate);
+    };
   }, []);
 
   // Load connected integration apps (bKash, Nagad, Pathao, Steadfast, SMS)
@@ -358,8 +429,10 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     return () => window.removeEventListener(APPS_SETTINGS_UPDATED_EVENT, handleAppsUpdate);
   }, []);
 
-  const isBkashIntegrationEnabled = integrationApps.find((a) => a.id === 'app-bkash')?.enabled ?? true;
-  const isNagadIntegrationEnabled = integrationApps.find((a) => a.id === 'app-nagad')?.enabled ?? true;
+  const isBkashIntegrationEnabled =
+    publicStoreCfg.bkashEnabled && (integrationApps.find((a) => a.id === 'app-bkash-pgw' || a.id === 'app-bkash')?.enabled ?? true);
+  const isNagadIntegrationEnabled =
+    publicStoreCfg.nagadEnabled && (integrationApps.find((a) => a.id === 'app-nagad')?.enabled ?? true);
   const isPathaoIntegrationEnabled = integrationApps.find((a) => a.id === 'app-pathao')?.enabled ?? true;
   const isSteadfastIntegrationEnabled = integrationApps.find((a) => a.id === 'app-steadfast')?.enabled ?? true;
 
@@ -384,7 +457,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     }
   }, [isSteadfastIntegrationEnabled, isPathaoIntegrationEnabled, selectedCourierId]);
 
-  // Adjust payment method if selected payment is disabled from Apps
+  // Adjust payment method if selected payment is disabled from Apps/Store Settings
   useEffect(() => {
     if (paymentMethod === 'bkash' && !isBkashIntegrationEnabled) {
       setPaymentMethod('cod');
@@ -393,13 +466,13 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     }
   }, [isBkashIntegrationEnabled, isNagadIntegrationEnabled, paymentMethod]);
 
-  // Delivery fee logic
-  const isFreeDelivery = subtotal >= STORE_SETTINGS.freeDeliveryThreshold;
+  // Delivery fee logic driven by live Store Settings
+  const isFreeDelivery = subtotal >= publicStoreCfg.freeShippingThreshold;
   const deliveryCharge = isFreeDelivery
     ? 0
     : cityDivision === 'Inside Dhaka'
-    ? STORE_SETTINGS.deliveryInsideDhaka
-    : STORE_SETTINGS.deliveryOutsideDhaka;
+    ? publicStoreCfg.deliveryInsideDhaka
+    : publicStoreCfg.deliveryOutsideDhaka;
 
   // Coupon discount calculation (applied on post-bulk discounted subtotal)
   let discountAmount = 0;
@@ -938,7 +1011,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                       <span className="text-xs font-bold text-gray-900">
                         {lang === 'en' ? 'Inside Dhaka City' : 'ঢাকা সিটির ভেতরে'}
                       </span>
-                      <span className="text-xs font-black text-rose-600">৳{STORE_SETTINGS.deliveryInsideDhaka}</span>
+                      <span className="text-xs font-black text-rose-600">৳{publicStoreCfg.deliveryInsideDhaka}</span>
                     </div>
                     <p className="text-[10.5px] text-gray-500 mt-0.5">
                       {lang === 'en' ? 'Delivery in 24 - 48 hours' : '২৪ - ৪৮ ঘণ্টায় ডেলিভারি'}
@@ -962,7 +1035,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                       <span className="text-xs font-bold text-gray-900">
                         {lang === 'en' ? 'Outside Dhaka City' : 'ঢাকা সিটির বাইরে'}
                       </span>
-                      <span className="text-xs font-black text-rose-600">৳{STORE_SETTINGS.deliveryOutsideDhaka}</span>
+                      <span className="text-xs font-black text-rose-600">৳{publicStoreCfg.deliveryOutsideDhaka}</span>
                     </div>
                     <p className="text-[10.5px] text-gray-500 mt-0.5">
                       {lang === 'en' ? 'Nationwide 48 - 72 hours' : 'সারাদেশে ৪৮ - ৭২ ঘণ্টায়'}
@@ -1154,7 +1227,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                             বিকাশ (bKash Merchant Pay)
                           </p>
                           <p className="text-[11px] text-gray-500">
-                            মার্চেন্ট নাম্বার: {vendorConfig.customBkashNumber || STORE_SETTINGS.bkashNumber}
+                            মার্চেন্ট নাম্বার: {vendorConfig.customBkashNumber || publicStoreCfg.bkashMerchantNo}
                           </p>
                         </div>
                       </div>
@@ -1186,7 +1259,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                             নগদ (Nagad Merchant Pay)
                           </p>
                           <p className="text-[11px] text-gray-500">
-                            মার্চেন্ট নাম্বার: {vendorConfig.customNagadNumber || STORE_SETTINGS.nagadNumber}
+                            মার্চেন্ট নাম্বার: {vendorConfig.customNagadNumber || publicStoreCfg.nagadMerchantNo}
                           </p>
                         </div>
                       </div>

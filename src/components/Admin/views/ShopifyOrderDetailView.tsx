@@ -59,6 +59,8 @@ export const ShopifyOrderDetailView: React.FC<ShopifyOrderDetailViewProps> = ({
   const [showMoneyReceipt, setShowMoneyReceipt] = useState(false);
   const [showFraudModal, setShowFraudModal] = useState(false);
   const [showNotifyModal, setShowNotifyModal] = useState(false);
+  const [isEditingTracking, setIsEditingTracking] = useState(false);
+  const [trackingDraft, setTrackingDraft] = useState(order.trackingNumber || '');
 
   // Delivery Modal State
   const [showDeliverModal, setShowDeliverModal] = useState(false);
@@ -710,21 +712,51 @@ export const ShopifyOrderDetailView: React.FC<ShopifyOrderDetailViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const newTrack = prompt('Enter consignment/tracking number:', currentOrder.trackingNumber || '');
-                      if (newTrack !== null && newTrack.trim()) {
-                        const upd = { ...currentOrder, trackingNumber: newTrack.trim() };
-                        setCurrentOrder(upd);
-                        if (onUpdateOrder) onUpdateOrder(upd);
-                        showToast(`Tracking updated: ${newTrack.trim()}`);
-                      }
-                    }}
-                    className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-semibold text-gray-700 shadow-2xs transition-colors cursor-pointer"
-                  >
-                    Edit tracking
-                  </button>
+                  {isEditingTracking ? (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={trackingDraft}
+                        onChange={(e) => setTrackingDraft(e.target.value)}
+                        placeholder="Consignment / tracking #"
+                        className="px-2.5 py-1 bg-white border border-blue-400 rounded-lg text-xs font-mono text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-200 w-44"
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const trimmed = trackingDraft.trim();
+                          if (!trimmed) return;
+                          const upd = { ...currentOrder, trackingNumber: trimmed };
+                          setCurrentOrder(upd);
+                          if (onUpdateOrder) onUpdateOrder(upd);
+                          setIsEditingTracking(false);
+                          showToast(`Tracking updated: ${trimmed}`);
+                        }}
+                        className="px-2.5 py-1 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 cursor-pointer"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingTracking(false)}
+                        className="px-2 py-1 bg-white border border-gray-300 text-gray-600 rounded-lg text-xs font-semibold hover:bg-gray-50 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrackingDraft(currentOrder.trackingNumber || '');
+                        setIsEditingTracking(true);
+                      }}
+                      className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-semibold text-gray-700 shadow-2xs transition-colors cursor-pointer"
+                    >
+                      Edit tracking
+                    </button>
+                  )}
 
                   <button
                     type="button"

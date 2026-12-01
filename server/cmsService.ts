@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import type {
   CmsActivityLog,
@@ -9,6 +10,7 @@ import type {
   CmsLinkValidationIssue,
   CmsMediaAsset,
   CmsMediaFolder,
+  CmsMediaFolderRecord,
   CmsMediaUsageItem,
   CmsNavigationLink,
   CmsPageRecord,
@@ -48,6 +50,104 @@ const CMS_UPLOADS_DIR = (() => {
   return path.resolve(process.cwd(), '.data', 'cms-uploads');
 })();
 const SITE_ORIGIN = 'https://banglaxpress.store';
+
+export const DEFAULT_SYSTEM_MEDIA_FOLDERS: readonly string[] = [
+  'Product Images',
+  'Category Images',
+  'Hero Banners',
+  'Promotional Images',
+  'Blog Images',
+  'Policy Documents',
+  'General Website Media'
+];
+
+export function normalizeMediaFolderSlug(name: string): string {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function createDefaultMediaFolders(now = new Date().toISOString()): CmsMediaFolderRecord[] {
+  return DEFAULT_SYSTEM_MEDIA_FOLDERS.map((name) => {
+    const slug = normalizeMediaFolderSlug(name);
+    return {
+      id: `fld-${slug}`,
+      name,
+      slug,
+      isSystem: true,
+      createdAt: now,
+      updatedAt: now
+    };
+  });
+}
+
+export function ensureCmsMediaFolders(cms: CmsDatabaseState): boolean {
+  const now = new Date().toISOString();
+  let changed = false;
+
+  if (!Array.isArray(cms.mediaFolders)) {
+    cms.mediaFolders = createDefaultMediaFolders(now);
+    changed = true;
+  }
+
+  const existingBySlug = new Set(cms.mediaFolders.map((f) => normalizeMediaFolderSlug(f.name)));
+  const existingByName = new Set(cms.mediaFolders.map((f) => f.name.trim().toLowerCase()));
+
+  for (const sysName of DEFAULT_SYSTEM_MEDIA_FOLDERS) {
+    const sysSlug = normalizeMediaFolderSlug(sysName);
+    if (!existingByName.has(sysName.toLowerCase()) && !existingBySlug.has(sysSlug)) {
+      cms.mediaFolders.push({
+        id: `fld-${sysSlug}`,
+        name: sysName,
+        slug: sysSlug,
+        isSystem: true,
+        createdAt: now,
+        updatedAt: now
+      });
+      existingBySlug.add(sysSlug);
+      existingByName.add(sysName.toLowerCase());
+      changed = true;
+    } else {
+      const found = cms.mediaFolders.find(
+        (f) => f.name.trim().toLowerCase() === sysName.toLowerCase() || normalizeMediaFolderSlug(f.name) === sysSlug
+      );
+      if (found && !found.isSystem) {
+        found.isSystem = true;
+        changed = true;
+      }
+    }
+  }
+
+  if (Array.isArray(cms.mediaAssets)) {
+    for (const asset of cms.mediaAssets) {
+      const folderName = String(asset.folder || '').trim();
+      if (!folderName) {
+        asset.folder = 'General Website Media';
+        changed = true;
+        continue;
+      }
+      const lower = folderName.toLowerCase();
+      const slug = normalizeMediaFolderSlug(folderName);
+      if (!existingByName.has(lower) && !existingBySlug.has(slug)) {
+        cms.mediaFolders.push({
+          id: `fld-${slug || Date.now()}`,
+          name: folderName,
+          slug: slug || `folder-${Date.now()}`,
+          isSystem: false,
+          createdAt: now,
+          updatedAt: now
+        });
+        existingByName.add(lower);
+        existingBySlug.add(slug);
+        changed = true;
+      }
+    }
+  }
+
+  return changed;
+}
 
 export const CMS_ROLES_LIST: CmsRoleCapabilities[] = [
   {
@@ -923,6 +1023,7 @@ export function createDefaultCmsState(): CmsDatabaseState {
   return {
     pages: initialPages,
     navigationLinks: initialNavLinks,
+    mediaFolders: createDefaultMediaFolders(now),
     mediaAssets: initialMedia,
     heroBanners: initialBanners,
     promotions: initialPromotions,
@@ -1408,29 +1509,156 @@ export function analyzeCmsPageSeo(
   };
 }
 
+export function normalizeMediaUrlForMatch(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  let next = raw.trim();
+  if (!next || next === 'undefined' || next === 'null') return '';
+  if (next.startsWith('cms-media/') || next.startsWith('assets/') || next.startsWith('api/cms-media/')) {
+    next = `/${next}`;
+  }
+  const sameHostMatch = next.match(/^https?:\/\/(?:www\.)?banglaxpress\.(?:store|com)(\/.*)$/i);
+  if (sameHostMatch && sameHostMatch[1]) {
+    next = sameHostMatch[1];
+  }
+  if (next.startsWith('/cms-media/')) {
+    next = `/api${next}`;
+  }
+  return next;
+}
+
+function areMediaUrlsEquivalent(a?: string | null, b?: string | null, assetName?: string): boolean {
+  const na = normalizeMediaUrlForMatch(a);
+  const nb = normalizeMediaUrlForMatch(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.startsWith('/api/cms-media/') && nb.startsWith('/api/cms-media/')) {
+    if (path.basename(na.split('?')[0]) === path.basename(nb.split('?')[0])) return true;
+  }
+  if (assetName && na.includes(assetName) && nb.includes(assetName)) {
+    return path.basename(na.split('?')[0]) === path.basename(nb.split('?')[0]);
+  }
+  return false;
+}
+
+export function detectImageDimensionsFromBuffer(buffer: Buffer, mimeType = ''): string {
+  try {
+    if (mimeType === 'image/svg+xml') return 'Vector SVG';
+    if (mimeType === 'application/pdf') return 'PDF Document';
+    if (mimeType.startsWith('video/')) return 'MP4 Video';
+    if (!buffer || buffer.length < 24) return 'Image';
+
+    // PNG: 8-byte signature + IHDR chunk (width at 16..19, height at 20..23)
+    if (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    ) {
+      const w = buffer.readUInt32BE(16);
+      const h = buffer.readUInt32BE(20);
+      if (w > 0 && h > 0 && w < 30000 && h < 30000) return `${w} × ${h}`;
+    }
+
+    // GIF: GIF87a / GIF89a (width LE at 6..7, height LE at 8..9)
+    if (buffer.slice(0, 3).toString('ascii') === 'GIF') {
+      const w = buffer.readUInt16LE(6);
+      const h = buffer.readUInt16LE(8);
+      if (w > 0 && h > 0) return `${w} × ${h}`;
+    }
+
+    // WebP: RIFF....WEBP
+    if (
+      buffer.slice(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.slice(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      const chunkHeader = buffer.slice(12, 16).toString('ascii');
+      if (chunkHeader === 'VP8X' && buffer.length >= 30) {
+        const w = 1 + (buffer[24] | (buffer[25] << 8) | (buffer[26] << 16));
+        const h = 1 + (buffer[27] | (buffer[28] << 8) | (buffer[29] << 16));
+        if (w > 0 && h > 0) return `${w} × ${h}`;
+      } else if (chunkHeader === 'VP8L' && buffer.length >= 25) {
+        const bits = buffer.readUInt32LE(21);
+        const w = (bits & 0x3fff) + 1;
+        const h = ((bits >> 14) & 0x3fff) + 1;
+        if (w > 0 && h > 0) return `${w} × ${h}`;
+      } else if (chunkHeader === 'VP8 ' && buffer.length >= 30) {
+        const w = buffer.readUInt16LE(26) & 0x3fff;
+        const h = buffer.readUInt16LE(28) & 0x3fff;
+        if (w > 0 && h > 0) return `${w} × ${h}`;
+      }
+    }
+
+    // JPEG: scan SOF0..SOF3 / SOF5..SOF7 / SOF9..SOF11 / SOF13..SOF15 markers
+    if (buffer[0] === 0xff && buffer[1] === 0xd8) {
+      let offset = 2;
+      while (offset + 9 < buffer.length) {
+        if (buffer[offset] !== 0xff) {
+          offset++;
+          continue;
+        }
+        const marker = buffer[offset + 1];
+        if (marker === 0xd9 || marker === 0xda) break;
+        const segLen = buffer.readUInt16BE(offset + 2);
+        if (segLen < 2) break;
+        const isSof =
+          (marker >= 0xc0 && marker <= 0xc3) ||
+          (marker >= 0xc5 && marker <= 0xc7) ||
+          (marker >= 0xc9 && marker <= 0xcb) ||
+          (marker >= 0xcd && marker <= 0xcf);
+        if (isSof && offset + 8 < buffer.length) {
+          const h = buffer.readUInt16BE(offset + 5);
+          const w = buffer.readUInt16BE(offset + 7);
+          if (w > 0 && h > 0) return `${w} × ${h}`;
+        }
+        offset += 2 + segLen;
+      }
+    }
+  } catch {
+    // ignore malformed header
+  }
+  return 'Image';
+}
+
 export function findMediaAssetUsage(
   asset: CmsMediaAsset,
   cms: CmsDatabaseState,
   products: Product[],
-  collections: Array<{ id: string; title: string; image?: string }>
+  collections: Array<{ id: string; title: string; image?: string }>,
+  seoState?: SeoMarketingState
 ): CmsMediaUsageItem[] {
-  const url = (asset.url || '').trim();
+  const url = normalizeMediaUrlForMatch(asset.url);
   if (!url) return [];
   const usages: CmsMediaUsageItem[] = [];
 
   for (const prod of products) {
-    if (prod.images?.some((img) => img === url || img.includes(asset.name))) {
+    const matchedFields: string[] = [];
+    if (prod.images?.some((img) => areMediaUrlsEquivalent(img, url, asset.name))) {
+      matchedFields.push('images');
+    }
+    if (prod.mediaItems?.some((m) => areMediaUrlsEquivalent(m?.url, url, asset.name))) {
+      matchedFields.push('media gallery');
+    }
+    if (prod.variants?.some((v) => areMediaUrlsEquivalent(v?.image, url, asset.name))) {
+      matchedFields.push('variants');
+    }
+    if (
+      areMediaUrlsEquivalent(prod.seo?.ogImage, url, asset.name) ||
+      areMediaUrlsEquivalent(prod.seo?.twitterImage, url, asset.name)
+    ) {
+      matchedFields.push('SEO image');
+    }
+    if (matchedFields.length > 0) {
       usages.push({
         sourceType: 'product',
         sourceId: prod.id,
         sourceName: prod.name,
-        field: 'images'
+        field: Array.from(new Set(matchedFields)).join(', ')
       });
     }
   }
 
   for (const col of collections) {
-    if (col.image === url) {
+    if (areMediaUrlsEquivalent(col.image, url, asset.name)) {
       usages.push({
         sourceType: 'category',
         sourceId: col.id,
@@ -1442,10 +1670,11 @@ export function findMediaAssetUsage(
 
   for (const page of cms.pages) {
     if (
-      page.featuredImage === url ||
-      page.seo.ogImage === url ||
+      areMediaUrlsEquivalent(page.featuredImage, url, asset.name) ||
+      areMediaUrlsEquivalent(page.seo.ogImage, url, asset.name) ||
       page.contentEn.includes(url) ||
-      page.contentBn.includes(url)
+      page.contentBn.includes(url) ||
+      (asset.url && (page.contentEn.includes(asset.url) || page.contentBn.includes(asset.url)))
     ) {
       usages.push({
         sourceType: 'page',
@@ -1457,7 +1686,10 @@ export function findMediaAssetUsage(
   }
 
   for (const ban of cms.heroBanners) {
-    if (ban.desktopImageUrl === url || ban.mobileImageUrl === url) {
+    if (
+      areMediaUrlsEquivalent(ban.desktopImageUrl, url, asset.name) ||
+      areMediaUrlsEquivalent(ban.mobileImageUrl, url, asset.name)
+    ) {
       usages.push({
         sourceType: 'banner',
         sourceId: ban.id,
@@ -1468,7 +1700,7 @@ export function findMediaAssetUsage(
   }
 
   for (const promo of cms.promotions) {
-    if (promo.bannerImageUrl === url) {
+    if (areMediaUrlsEquivalent(promo.bannerImageUrl, url, asset.name)) {
       usages.push({
         sourceType: 'promotion',
         sourceId: promo.id,
@@ -1478,14 +1710,273 @@ export function findMediaAssetUsage(
     }
   }
 
+  if (seoState?.pagesMetadata) {
+    for (const meta of seoState.pagesMetadata) {
+      if (areMediaUrlsEquivalent(meta.ogImage, url, asset.name)) {
+        usages.push({
+          sourceType: 'seo',
+          sourceId: meta.pageKey,
+          sourceName: meta.entityName || meta.path,
+          field: 'SEO OG image'
+        });
+      }
+    }
+  }
+
   return usages;
+}
+
+function formatFileBytes(sizeBytes: number): string {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return '250 KB';
+  return sizeBytes >= 1024 * 1024
+    ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
+    : `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
+}
+
+function inferMimeFromUrlOrExt(rawUrl: string): string {
+  const clean = rawUrl.split('?')[0].toLowerCase();
+  if (clean.endsWith('.png')) return 'image/png';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  if (clean.endsWith('.avif')) return 'image/avif';
+  if (clean.endsWith('.svg')) return 'image/svg+xml';
+  if (clean.endsWith('.gif')) return 'image/gif';
+  if (clean.endsWith('.mp4')) return 'video/mp4';
+  if (clean.endsWith('.pdf')) return 'application/pdf';
+  return 'image/jpeg';
+}
+
+function resolveLocalDiskAssetInfo(rawUrl: string): {
+  sizeBytes?: number;
+  sizeFormatted?: string;
+  mimeType?: string;
+  dimensions?: string;
+  contentHash?: string;
+} | null {
+  const clean = normalizeMediaUrlForMatch(rawUrl).split('?')[0];
+  let diskPath: string | null = null;
+  if (clean.startsWith('/api/cms-media/')) {
+    const fn = path.basename(clean);
+    const candidate = path.join(CMS_UPLOADS_DIR, fn);
+    if (fs.existsSync(candidate)) diskPath = candidate;
+  } else if (clean.startsWith('/assets/aistudio/')) {
+    const fn = path.basename(clean);
+    const rootDir = path.resolve(CMS_MODULE_DIR, '..');
+    for (const base of [process.cwd(), rootDir]) {
+      for (const sub of ['public', 'dist']) {
+        const candidate = path.join(base, sub, 'assets', 'aistudio', fn);
+        if (fs.existsSync(candidate)) {
+          diskPath = candidate;
+          break;
+        }
+      }
+      if (diskPath) break;
+    }
+  }
+  if (!diskPath) return null;
+  try {
+    const buf = fs.readFileSync(diskPath);
+    const mimeType = inferMimeFromUrlOrExt(clean);
+    const contentHash = crypto.createHash('sha256').update(buf).digest('hex');
+    const dimensions = detectImageDimensionsFromBuffer(buf, mimeType);
+    return {
+      sizeBytes: buf.length,
+      sizeFormatted: formatFileBytes(buf.length),
+      mimeType,
+      dimensions,
+      contentHash
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function syncMediaUrlToLibrary(
+  cms: CmsDatabaseState,
+  params: {
+    url: string;
+    folder?: CmsMediaFolder;
+    name?: string;
+    altText?: string;
+    title?: string;
+    description?: string;
+    actor?: string;
+    mimeType?: string;
+    dimensions?: string;
+    sizeBytes?: number;
+    sizeFormatted?: string;
+    contentHash?: string;
+  }
+): { asset: CmsMediaAsset | null; created: boolean } {
+  const normalizedUrl = normalizeMediaUrlForMatch(params.url);
+  if (!normalizedUrl || normalizedUrl.startsWith('data:image/svg+xml')) {
+    return { asset: null, created: false };
+  }
+
+  const existing = cms.mediaAssets.find(
+    (m) =>
+      areMediaUrlsEquivalent(m.url, normalizedUrl) ||
+      (params.contentHash && m.contentHash && m.contentHash === params.contentHash)
+  );
+  if (existing) {
+    return { asset: existing, created: false };
+  }
+
+  const diskInfo = resolveLocalDiskAssetInfo(normalizedUrl);
+  const urlPath = normalizedUrl.split('?')[0];
+  const rawBaseName = path.basename(urlPath) || 'product-image.jpg';
+  const safeName = (params.name || rawBaseName || 'product-image.jpg').slice(0, 120);
+  const mimeType = params.mimeType || diskInfo?.mimeType || inferMimeFromUrlOrExt(normalizedUrl);
+  const sizeBytes = params.sizeBytes ?? diskInfo?.sizeBytes ?? 0;
+  const sizeFormatted =
+    params.sizeFormatted ||
+    diskInfo?.sizeFormatted ||
+    (sizeBytes > 0 ? formatFileBytes(sizeBytes) : 'External CDN');
+  const dimensions = params.dimensions || diskInfo?.dimensions || 'Image';
+
+  const asset: CmsMediaAsset = {
+    id: `med-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    name: safeName,
+    url: normalizedUrl,
+    mimeType,
+    sizeBytes,
+    sizeFormatted,
+    dimensions,
+    folder: params.folder || 'Product Images',
+    altText: (params.altText || params.title || safeName.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ')).slice(0, 180),
+    title: (params.title || safeName).slice(0, 140),
+    description: (params.description || '').slice(0, 400),
+    optimized: true,
+    uploadedAt: new Date().toISOString(),
+    uploadedBy: params.actor || 'AdminBX',
+    ...(params.contentHash || diskInfo?.contentHash
+      ? { contentHash: params.contentHash || diskInfo?.contentHash }
+      : {}),
+    focalPoint: { x: 50, y: 50 }
+  };
+
+  cms.mediaAssets.unshift(asset);
+  return { asset, created: true };
+}
+
+export function syncProductMediaToLibrary(
+  cms: CmsDatabaseState,
+  product: Product,
+  actor = 'AdminBX'
+): number {
+  let added = 0;
+  const seen = new Set<string>();
+  const candidates: Array<{ url: string; mediaItemId?: string }> = [];
+
+  if (Array.isArray(product.mediaItems) && product.mediaItems.length > 0) {
+    const sortedMedia = [...product.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    for (const item of sortedMedia) {
+      if (item?.url) candidates.push({ url: item.url, mediaItemId: item.id });
+    }
+  } else if (Array.isArray(product.images)) {
+    for (const url of product.images) {
+      if (url) candidates.push({ url });
+    }
+  }
+
+  candidates.forEach((cand, idx) => {
+    const norm = normalizeMediaUrlForMatch(cand.url);
+    if (!norm || seen.has(norm)) return;
+    seen.add(norm);
+    const { asset, created } = syncMediaUrlToLibrary(cms, {
+      url: norm,
+      folder: 'Product Images',
+      altText: `${product.name || 'Product'} image ${idx + 1}`,
+      title: product.name ? `${product.name} (${idx + 1})` : undefined,
+      description: `Product image attached to "${product.name || product.id}"`,
+      actor
+    });
+    if (created) added++;
+    if (asset && Array.isArray(product.mediaItems)) {
+      const matchedItem = product.mediaItems.find((m) => areMediaUrlsEquivalent(m?.url, norm));
+      if (matchedItem && !matchedItem.mediaAssetId) {
+        matchedItem.mediaAssetId = asset.id;
+      }
+    }
+  });
+
+  return added;
+}
+
+export function syncCollectionMediaToLibrary(
+  cms: CmsDatabaseState,
+  collection: { id: string; title: string; image?: string },
+  actor = 'AdminBX'
+): boolean {
+  if (!collection?.image) return false;
+  const { created } = syncMediaUrlToLibrary(cms, {
+    url: collection.image,
+    folder: 'Category Images',
+    altText: `${collection.title || 'Category'} image`,
+    title: collection.title ? `${collection.title} Category Logo` : undefined,
+    description: `Category/Collection logo for "${collection.title || collection.id}"`,
+    actor
+  });
+  return created;
+}
+
+export function migrateExistingCatalogMediaToLibrary(
+  cms: CmsDatabaseState,
+  products: Product[],
+  collections: Array<{ id: string; title: string; image?: string }>
+): boolean {
+  let changed = false;
+
+  // Backfill real file metadata/hash on existing local assets if missing
+  for (const asset of cms.mediaAssets) {
+    if (!asset.contentHash || !asset.sizeBytes || asset.dimensions === 'Image') {
+      const info = resolveLocalDiskAssetInfo(asset.url);
+      if (info) {
+        if (!asset.contentHash && info.contentHash) {
+          asset.contentHash = info.contentHash;
+          changed = true;
+        }
+        if ((!asset.sizeBytes || asset.sizeBytes === 0) && info.sizeBytes) {
+          asset.sizeBytes = info.sizeBytes;
+          asset.sizeFormatted = info.sizeFormatted || asset.sizeFormatted;
+          changed = true;
+        }
+        if ((!asset.dimensions || asset.dimensions === 'Image') && info.dimensions && info.dimensions !== 'Image') {
+          asset.dimensions = info.dimensions;
+          changed = true;
+        }
+      }
+    }
+  }
+
+  for (const prod of products) {
+    if (syncProductMediaToLibrary(cms, prod, 'System Migration') > 0) {
+      changed = true;
+    }
+  }
+  for (const col of collections) {
+    if (syncCollectionMediaToLibrary(cms, col, 'System Migration')) {
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 export function saveUploadedCmsFile(params: {
   fileName: string;
   mimeType: string;
   base64Data: string;
-}): { ok: true; publicUrl: string; sizeBytes: number; sizeFormatted: string } | { ok: false; error: string } {
+  existingAssets?: CmsMediaAsset[];
+}):
+  | {
+      ok: true;
+      publicUrl: string;
+      sizeBytes: number;
+      sizeFormatted: string;
+      dimensions: string;
+      contentHash: string;
+      reusedExistingAsset?: CmsMediaAsset;
+    }
+  | { ok: false; error: string } {
   const ALLOWED_MIMES: Record<string, string> = {
     'image/jpeg': '.jpg',
     'image/jpg': '.jpg',
@@ -1524,6 +2015,36 @@ export function saveUploadedCmsFile(params: {
     buffer = Buffer.from(cleanSvg, 'utf8');
   }
 
+  const contentHash = crypto.createHash('sha256').update(buffer).digest('hex');
+  const dimensions = detectImageDimensionsFromBuffer(buffer, normalizedMime);
+  const sizeBytes = buffer.length;
+  const sizeFormatted = formatFileBytes(sizeBytes);
+
+  // Deduplicate identical uploads if matching asset + physical file already exist
+  if (Array.isArray(params.existingAssets)) {
+    const matched = params.existingAssets.find((a) => {
+      if (a.contentHash && a.contentHash === contentHash) {
+        const cleanUrl = normalizeMediaUrlForMatch(a.url).split('?')[0];
+        if (cleanUrl.startsWith('/api/cms-media/')) {
+          return fs.existsSync(path.join(CMS_UPLOADS_DIR, path.basename(cleanUrl)));
+        }
+        return true;
+      }
+      return false;
+    });
+    if (matched) {
+      return {
+        ok: true,
+        publicUrl: normalizeMediaUrlForMatch(matched.url),
+        sizeBytes: matched.sizeBytes || sizeBytes,
+        sizeFormatted: matched.sizeFormatted || sizeFormatted,
+        dimensions: matched.dimensions && matched.dimensions !== 'Image' ? matched.dimensions : dimensions,
+        contentHash,
+        reusedExistingAsset: matched
+      };
+    }
+  }
+
   if (!fs.existsSync(CMS_UPLOADS_DIR)) {
     fs.mkdirSync(CMS_UPLOADS_DIR, { recursive: true });
   }
@@ -1539,17 +2060,13 @@ export function saveUploadedCmsFile(params: {
   const fullPath = path.join(CMS_UPLOADS_DIR, safeFilename);
   fs.writeFileSync(fullPath, buffer);
 
-  const sizeBytes = buffer.length;
-  const sizeFormatted =
-    sizeBytes >= 1024 * 1024
-      ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
-      : `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
-
   return {
     ok: true,
     publicUrl: `/api/cms-media/${safeFilename}`,
     sizeBytes,
-    sizeFormatted
+    sizeFormatted,
+    dimensions,
+    contentHash
   };
 }
 
@@ -1645,6 +2162,8 @@ export function buildCmsAdminBootstrap(
       }))
   };
 
+  ensureCmsMediaFolders(cms);
+
   return {
     summary,
     pages: [...cms.pages].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
@@ -1652,6 +2171,7 @@ export function buildCmsAdminBootstrap(
     navigationLinks: [...cms.navigationLinks].sort((a, b) => a.sortOrder - b.sortOrder),
     linkIssues,
     seoAnalyses,
+    mediaFolders: cms.mediaFolders || createDefaultMediaFolders(),
     mediaAssets: cms.mediaAssets,
     heroBanners: [...cms.heroBanners].sort((a, b) => a.sortOrder - b.sortOrder),
     promotions: [...cms.promotions].sort((a, b) => a.sortOrder - b.sortOrder),

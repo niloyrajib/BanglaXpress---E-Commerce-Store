@@ -3,7 +3,7 @@ import type {
   AeoPageRecord,
   MetaStandardEventName,
   SeoPageMetadataRecord
-} from '../types/seoMarketing';
+} from '../types/seoMarketing.ts';
 
 export interface PublicSeoPixelConfig {
   primarySiteUrl: string;

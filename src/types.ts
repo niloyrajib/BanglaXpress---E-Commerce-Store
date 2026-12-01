@@ -24,10 +24,11 @@ export interface BulkPricingTier {
 
 export interface ProductMediaItem {
   id: string;
+  mediaAssetId?: string;
   url: string;
   position: number;
   isCover?: boolean;
-  source?: 'upload' | 'url' | 'legacy';
+  source?: 'upload' | 'url' | 'library' | 'legacy';
 }
 
 export interface Product {
@@ -132,6 +133,7 @@ export interface Product {
     ogTitle?: string;
     ogDescription?: string;
     ogImage?: string;
+    twitterImage?: string;
     handle?: string;
     url?: string;
   };
@@ -257,11 +259,14 @@ export interface Order {
   timeline: {
     status: OrderStatus;
     title: string;
-    description: string;
+    description?: string;
     timestamp: string;
     completed: boolean;
+    label?: string;
   }[];
   customerNotes?: string;
+  notes?: string;
+  tags?: string[];
   vendor?: string;
   customerEmail?: string;
   customerId?: string;
@@ -364,6 +369,27 @@ export interface TrustBadgeConfig {
   iconName: 'truck' | 'shield' | 'refresh' | 'phone' | 'zap' | 'check';
 }
 
+export type FooterSocialIconType =
+  | 'facebook'
+  | 'youtube'
+  | 'instagram'
+  | 'tiktok'
+  | 'linkedin'
+  | 'pinterest'
+  | 'x'
+  | 'whatsapp'
+  | 'telegram'
+  | 'globe';
+
+export interface FooterSocialLink {
+  id: string;
+  platform: string;
+  url: string;
+  icon: FooterSocialIconType;
+  enabled: boolean;
+  order: number;
+}
+
 export interface ThemeConfig {
   themeName: string;
   lastSaved?: string;
@@ -434,6 +460,7 @@ export interface ThemeConfig {
     buttonText: string;
     buttonLink: string;
     bgGradient: string;
+    image?: string;
   };
 
   // Reviews & FAQ
@@ -457,6 +484,8 @@ export interface ThemeConfig {
     logoUrl?: string;
     logoStyle?: 'badge' | 'transparent';
     showLogo?: boolean;
+    // Column 1 Social Media Links
+    socialLinks?: FooterSocialLink[];
     // Column 2: Popular Categories Title & Items
     categoriesTitle?: string;
     categoriesList?: Array<{ label: string; categoryName: string }>;

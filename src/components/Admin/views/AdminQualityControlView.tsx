@@ -15,6 +15,7 @@ import {
   Clock
 } from 'lucide-react';
 import { ShopifyNavTab } from '../ShopifySidebar';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface AdminQualityControlViewProps {
   onNavigate?: (tab: ShopifyNavTab) => void;
@@ -240,12 +241,12 @@ export const AdminQualityControlView: React.FC<AdminQualityControlViewProps> = (
       const startTime = performance.now();
       try {
         const [healthRes, colRes, poRes, trRes, gcRes, dsRes] = await Promise.all([
-          fetch('/api/admin/qa-health'),
+          adminFetch('/api/admin/qa-health'),
           fetch('/api/collections'),
-          fetch('/api/admin/purchase-orders'),
-          fetch('/api/admin/transfers'),
-          fetch('/api/admin/gift-cards'),
-          fetch('/api/dropship/bootstrap')
+          adminFetch('/api/admin/purchase-orders'),
+          adminFetch('/api/admin/transfers'),
+          adminFetch('/api/admin/gift-cards'),
+          adminFetch('/api/dropship/bootstrap')
         ]);
 
         const elapsed = Math.round(performance.now() - startTime);
@@ -310,7 +311,7 @@ export const AdminQualityControlView: React.FC<AdminQualityControlViewProps> = (
     const logs: string[] = [];
     try {
       // 1. Create a 0-product collection ("QA Automated Collection")
-      const createRes = await fetch('/api/collections', {
+      const createRes = await adminFetch('/api/collections', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -330,7 +331,7 @@ export const AdminQualityControlView: React.FC<AdminQualityControlViewProps> = (
       logs.push(`✓ Step 1: Created 0-product collection "${createData.collection.title}" (ID: ${createdId}, Slug: ${createData.collection.slug})`);
 
       // 2. Update the collection with manual products & excluded products
-      const updateRes = await fetch(`/api/collections/${encodeURIComponent(createdId)}`, {
+      const updateRes = await adminFetch(`/api/collections/${encodeURIComponent(createdId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -346,7 +347,7 @@ export const AdminQualityControlView: React.FC<AdminQualityControlViewProps> = (
       logs.push(`✓ Step 2: Updated collection with 2 manual products & 1 excluded product (productsCount: ${updateData.collection.productsCount})`);
 
       // 3. Delete the test collection to keep store clean
-      const delRes = await fetch(`/api/collections/${encodeURIComponent(createdId)}`, {
+      const delRes = await adminFetch(`/api/collections/${encodeURIComponent(createdId)}`, {
         method: 'DELETE'
       });
       const delData = await delRes.json();

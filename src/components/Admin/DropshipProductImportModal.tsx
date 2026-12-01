@@ -53,8 +53,6 @@ export const DropshipProductImportModal: React.FC<DropshipProductImportModalProp
   onImportProducts,
   showToast = (_message?: string) => {}
 }) => {
-  if (!isOpen) return null;
-
   // Active view tabs
   const [activeTab, setActiveTab] = useState<'single_url' | 'batch_urls' | 'curated_catalog' | 'pricing_rules'>('single_url');
   const [selectedPlatform, setSelectedPlatform] = useState<DropshipPlatform>('aliexpress');
@@ -92,6 +90,8 @@ export const DropshipProductImportModal: React.FC<DropshipProductImportModalProp
       }
     }
   }, [singleUrlInput]);
+
+  if (!isOpen) return null;
 
   // Handle single product extraction
   const handleExtractSingleProduct = async () => {

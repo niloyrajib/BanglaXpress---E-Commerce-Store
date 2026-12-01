@@ -22,8 +22,11 @@ import {
 } from 'lucide-react';
 import {
   AppIntegrationSetting,
+  fetchAdminIntegrationApps,
+  saveAdminIntegrationApps,
+  testAdminIntegrationApp,
+  deleteAdminIntegrationApp,
   getStoredIntegrationApps,
-  saveIntegrationApps,
   APPS_SETTINGS_UPDATED_EVENT
 } from '../../../utils/appIntegrations';
 
@@ -90,26 +93,34 @@ export const ShopifyAppsView: React.FC<ShopifyAppsViewProps> = ({
 }) => {
   const [apps, setApps] = useState<AppIntegrationSetting[]>(() => getStoredIntegrationApps());
   const [selectedApp, setSelectedApp] = useState<AppIntegrationSetting | null>(null);
+  const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
   const [isStoreModalOpen, setIsStoreModalOpen] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
 
-  // App Configuration Modal State
   const [configApiKey, setConfigApiKey] = useState('');
   const [configEndpoint, setConfigEndpoint] = useState('');
   const [configLive, setConfigLive] = useState(true);
   const [configEnabled, setConfigEnabled] = useState(true);
 
-  // Sync when apps change in another window/tab
   useEffect(() => {
+    let active = true;
+    fetchAdminIntegrationApps()
+      .then((serverApps) => {
+        if (active) setApps(serverApps);
+      })
+      .catch(() => {});
     const handleUpdate = () => {
       setApps(getStoredIntegrationApps());
     };
     window.addEventListener(APPS_SETTINGS_UPDATED_EVENT, handleUpdate);
-    return () => window.removeEventListener(APPS_SETTINGS_UPDATED_EVENT, handleUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(APPS_SETTINGS_UPDATED_EVENT, handleUpdate);
+    };
   }, []);
 
-  const handleToggleApp = (appId: string) => {
+  const handleToggleApp = async (appId: string) => {
     const updated = apps.map((a) => {
       if (a.id === appId) {
         const nextEnabled = !a.enabled;
@@ -122,15 +133,19 @@ export const ShopifyAppsView: React.FC<ShopifyAppsViewProps> = ({
       return a;
     });
     setApps(updated);
-    saveIntegrationApps(updated);
-
-    const toggled = updated.find((a) => a.id === appId);
-    if (toggled) {
-      showToast(
-        toggled.enabled
-          ? `✅ '${toggled.name}' এনাবল করা হয়েছে (Fast Checkout-এ সচল)`
-          : `⚠️ '${toggled.name}' ডিজেবল করা হয়েছে (Fast Checkout থেকে লুকানো হয়েছে)`
-      );
+    try {
+      const saved = await saveAdminIntegrationApps(updated);
+      setApps(saved);
+      const toggled = saved.find((a) => a.id === appId);
+      if (toggled) {
+        showToast(
+          toggled.enabled
+            ? `✅ '${toggled.name}' এনাবল ও সেভ করা হয়েছে`
+            : `⚠️ '${toggled.name}' ডিজেবল ও সেভ করা হয়েছে`
+        );
+      }
+    } catch {
+      showToast('অ্যাপ স্ট্যাটাস সার্ভারে সেভ করতে সমস্যা হয়েছে।');
     }
   };
 
@@ -143,7 +158,7 @@ export const ShopifyAppsView: React.FC<ShopifyAppsViewProps> = ({
     setTestResult(null);
   };
 
-  const handleSaveConfig = (e: React.FormEvent) => {
+  const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApp) return;
 
@@ -160,50 +175,67 @@ export const ShopifyAppsView: React.FC<ShopifyAppsViewProps> = ({
         : a
     );
 
-    setApps(updated);
-    saveIntegrationApps(updated);
-
-    showToast(`${selectedApp.name} কনফিগারেশন ও স্ট্যাটাস সফলভাবে সেভ করা হয়েছে!`);
-    setSelectedApp(null);
+    try {
+      const saved = await saveAdminIntegrationApps(updated);
+      setApps(saved);
+      showToast(`${selectedApp.name} কনফিগারেশন ডাটাবেসে সেভ করা হয়েছে!`);
+      setSelectedApp(null);
+    } catch (err: any) {
+      showToast(err?.message || 'কনফিগারেশন সেভ করতে সমস্যা হয়েছে।');
+    }
   };
 
-  const handleTestAppApi = () => {
+  const handleTestAppApi = async () => {
+    if (!selectedApp) return;
     setIsTesting(true);
-    setTimeout(() => {
+    setTestResult(null);
+    try {
+      const res = await testAdminIntegrationApp(selectedApp.id, configEndpoint);
+      setTestResult(res.message);
+      showToast(`${selectedApp.name}: ${res.message}`);
+    } catch (err: any) {
+      const errMsg = err?.message || 'Endpoint connection failed.';
+      setTestResult(`Error: ${errMsg}`);
+      showToast(errMsg);
+    } finally {
       setIsTesting(false);
-      setTestResult('API Handshake OK • Response: 200 (Success)');
-      showToast(`${selectedApp?.name} এর API কানেকশন সফলভাবে যাচাই করা হয়েছে!`);
-    }, 1200);
+    }
   };
 
-  const handleInstallApp = (app: AvailableApp) => {
+  const handleInstallApp = async (app: AvailableApp) => {
     const newInstalled: AppIntegrationSetting = {
-      id: app.id,
+      id: `app-custom-${app.id}-${Date.now()}`,
       name: app.name,
       category: app.category,
       description: app.description,
-      status: 'Connected',
+      status: 'Configuring',
       iconBg: app.iconBg,
       iconText: app.iconText,
-      apiKey: `key_${Date.now()}`,
-      endpoint: `https://api.partner.com/v1`,
-      live: true,
-      enabled: true
+      apiKey: '',
+      hasSecret: false,
+      endpoint: '',
+      live: false,
+      enabled: false
     };
-    const updated = [newInstalled, ...apps];
-    setApps(updated);
-    saveIntegrationApps(updated);
-    showToast(`${app.name} সফলভাবে ইনস্টল ও Fast Checkout-এ যুক্ত করা হয়েছে!`);
-    setIsStoreModalOpen(false);
+    try {
+      const saved = await saveAdminIntegrationApps([newInstalled, ...apps]);
+      setApps(saved);
+      showToast(`${app.name} ইনস্টল হয়েছে। ব্যবহারের জন্য API Key কনফিগার করুন।`);
+      setIsStoreModalOpen(false);
+    } catch {
+      showToast('অ্যাপ ইনস্টল করতে সমস্যা হয়েছে।');
+    }
   };
 
-  const handleUninstallApp = (appId: string, appName: string) => {
-    if (confirm(`Uninstall ${appName}?`)) {
-      const updated = apps.filter((a) => a.id !== appId);
-      setApps(updated);
-      saveIntegrationApps(updated);
-      showToast(`${appName} আনইনস্টল সম্পন্ন হয়েছে`);
+  const handleUninstallApp = async (appId: string, appName: string) => {
+    try {
+      const remaining = await deleteAdminIntegrationApp(appId);
+      setApps(remaining);
+      setConfirmUninstallId(null);
+      showToast(`${appName} আপডেট/আনইনস্টল সম্পন্ন হয়েছে`);
       if (selectedApp?.id === appId) setSelectedApp(null);
+    } catch (err: any) {
+      showToast(err?.message || 'অ্যাপ অপসারণ করতে সমস্যা হয়েছে।');
     }
   };
 
@@ -410,13 +442,33 @@ export const ShopifyAppsView: React.FC<ShopifyAppsViewProps> = ({
               </button>
 
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleUninstallApp(selectedApp.id, selectedApp.name)}
-                  className="px-3 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg font-semibold"
-                >
-                  Uninstall
-                </button>
+                {confirmUninstallId === selectedApp.id ? (
+                  <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                    <span className="text-[11px] font-semibold text-rose-700">Uninstall?</span>
+                    <button
+                      type="button"
+                      onClick={() => handleUninstallApp(selectedApp.id, selectedApp.name)}
+                      className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmUninstallId(null)}
+                      className="px-2 py-0.5 bg-white border border-gray-300 text-gray-700 rounded text-[11px] font-semibold hover:bg-gray-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmUninstallId(selectedApp.id)}
+                    className="px-3 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg font-semibold"
+                  >
+                    Uninstall
+                  </button>
+                )}
                 <button
                   type="submit"
                   className="px-4 py-1.5 bg-[#1a1a1a] hover:bg-[#303030] text-white rounded-lg font-semibold"

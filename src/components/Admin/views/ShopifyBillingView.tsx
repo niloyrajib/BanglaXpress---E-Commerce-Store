@@ -22,13 +22,26 @@ import {
   X
 } from 'lucide-react';
 
+import { adminFetch } from '../../../utils/adminAuth';
+
 interface BillingInvoice {
+  id?: string;
   billNumber: string;
   dateIssued: string;
   billReason: string;
   amount: number;
   currency: string;
   status: 'Paid' | 'Failed' | 'Pending';
+}
+
+interface PaymentMethodMeta {
+  id: string;
+  brand: string;
+  last4: string;
+  isPrimary: boolean;
+  expMonth: string;
+  expYear: string;
+  cardholderName?: string;
 }
 
 interface ShopifyBillingViewProps {
@@ -40,80 +53,102 @@ export const ShopifyBillingView: React.FC<ShopifyBillingViewProps> = ({
   showToast = (_msg: string) => {},
   onNavigatePlan
 }) => {
-  // Navigation mode: 'overview' (Page 1) or 'profile' (Page 2)
   const [activeScreen, setActiveScreen] = useState<'overview' | 'profile'>('overview');
-
-  // Filter & Search states for Past Bills
   const [filterTab, setFilterTab] = useState<'all' | 'paid' | 'unpaid'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBills, setSelectedBills] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Payment methods
-  const [paymentMethods, setPaymentMethods] = useState([
-    {
-      id: 'pm-1',
-      brand: 'Visa',
-      last4: '8133',
-      isPrimary: true,
-      expMonth: 12,
-      expYear: 2028
-    }
-  ]);
-
-  // Billing address state
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodMeta[]>([]);
   const [billingAddress, setBillingAddress] = useState(
-    'banglaxpress, H-18, R-03, B-E, East Rampura, Dhaka 1219, Bangladesh'
+    'BanglaXpress Commerce Ltd., Banasree Project, East Rampura, Dhaka-1219, Bangladesh'
   );
   const [isEditingAddress, setIsEditingAddress] = useState(false);
   const [tempAddress, setTempAddress] = useState(billingAddress);
 
-  // Billing currency state
-  const [billingCurrency, setBillingCurrency] = useState('USD (US Dollar)');
+  const [billingCurrency, setBillingCurrency] = useState('BDT (৳)');
   const [isEditingCurrency, setIsEditingCurrency] = useState(false);
 
-  // Add payment method modal
+  // Add payment method modal (tokenized display metadata only — never stores full PAN or CVC)
   const [showAddCardModal, setShowAddCardModal] = useState(false);
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
+  const [cardBrand, setCardBrand] = useState('Visa');
+  const [cardLast4, setCardLast4] = useState('');
+  const [cardExpMonth, setCardExpMonth] = useState('12');
+  const [cardExpYear, setCardExpYear] = useState('2028');
+  const [cardholderName, setCardholderName] = useState('');
 
-  // Past bills list (1:1 with user's image)
-  const [bills, setBills] = useState<BillingInvoice[]>([
-    {
-      billNumber: '600323436',
-      dateIssued: 'Oct 6, 2026',
-      billReason: 'Billing cycle ended',
-      amount: 7.0,
-      currency: 'USD',
-      status: 'Failed'
-    },
-    {
-      billNumber: '584686037',
-      dateIssued: 'Sep 6, 2026',
-      billReason: 'Billing cycle ended',
-      amount: 0.0,
-      currency: 'USD',
-      status: 'Paid'
-    },
-    {
-      billNumber: '569696188',
-      dateIssued: 'Aug 7, 2026',
-      billReason: 'Billing cycle ended',
-      amount: 0.0,
-      currency: 'USD',
-      status: 'Paid'
-    },
-    {
-      billNumber: '555316130',
-      dateIssued: 'Jul 8, 2026',
-      billReason: 'Billing cycle ended',
-      amount: 1.0,
-      currency: 'USD',
-      status: 'Paid'
+  const [bills, setBills] = useState<BillingInvoice[]>([]);
+
+  const applyServerBilling = (b: any) => {
+    if (!b || typeof b !== 'object') return;
+    if (Array.isArray(b.paymentMethods)) {
+      setPaymentMethods(
+        b.paymentMethods.map((pm: any) => ({
+          id: String(pm.id),
+          brand: String(pm.brand || 'Card'),
+          last4: String(pm.last4 || '0000'),
+          isPrimary: Boolean(pm.isPrimary),
+          expMonth: String(pm.expMonth || '12'),
+          expYear: String(pm.expYear || '2028'),
+          cardholderName: pm.cardholderName
+        }))
+      );
     }
-  ]);
+    if (b.billingAddress && typeof b.billingAddress === 'object') {
+      const addrStr = [
+        b.billingAddress.company,
+        b.billingAddress.street,
+        b.billingAddress.city,
+        b.billingAddress.country
+      ]
+        .filter(Boolean)
+        .join(', ');
+      if (addrStr) {
+        setBillingAddress(addrStr);
+        setTempAddress(addrStr);
+      }
+    }
+    if (b.billingCurrency) {
+      setBillingCurrency(String(b.billingCurrency));
+    }
+    if (Array.isArray(b.bills)) {
+      setBills(
+        b.bills.map((bill: any) => ({
+          id: String(bill.id),
+          billNumber: String(bill.billNumber || bill.id),
+          dateIssued: String(bill.date || ''),
+          billReason: String(bill.description || 'Billing cycle'),
+          amount: Number(bill.amountBDT ?? bill.amountUSD ?? 0),
+          currency: bill.amountBDT ? 'BDT' : 'USD',
+          status:
+            bill.status === 'paid'
+              ? 'Paid'
+              : bill.status === 'pending'
+              ? 'Pending'
+              : 'Pending'
+        }))
+      );
+    }
+  };
 
-  // Filter bills
+  React.useEffect(() => {
+    let active = true;
+    adminFetch('/api/admin/billing', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.ok && data.billing) {
+          applyServerBilling(data.billing);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filteredBills = bills.filter((bill) => {
     const matchesFilter =
       filterTab === 'all' ||
@@ -143,53 +178,84 @@ export const ShopifyBillingView: React.FC<ShopifyBillingViewProps> = ({
     );
   };
 
-  const handleAddPaymentMethod = (e: React.FormEvent) => {
+  const handleAddPaymentMethod = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (cardNumber.length < 4) {
-      showToast('Please enter a valid card number');
+    const digits = cardLast4.replace(/\D/g, '');
+    if (digits.length !== 4) {
+      showToast('Please enter the last 4 digits of your billing card.');
       return;
     }
-    const last4 = cardNumber.slice(-4);
-    const newPm = {
-      id: `pm-${Date.now()}`,
-      brand: cardNumber.startsWith('4') ? 'Visa' : 'Mastercard',
-      last4,
-      isPrimary: paymentMethods.length === 0,
-      expMonth: 11,
-      expYear: 2029
-    };
-    setPaymentMethods([...paymentMethods, newPm]);
-    setShowAddCardModal(false);
-    setCardNumber('');
-    setCardExpiry('');
-    setCardCvc('');
-    showToast(`Payment method ${newPm.brand} •••• ${last4} added successfully!`);
+    try {
+      const res = await adminFetch('/api/admin/billing/payment-methods', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: cardBrand,
+          last4: digits,
+          expMonth: cardExpMonth,
+          expYear: cardExpYear,
+          cardholderName: cardholderName.trim() || undefined,
+          isPrimary: paymentMethods.length === 0
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        showToast(data?.error || 'Failed to add payment method.');
+        return;
+      }
+      applyServerBilling(data.billing);
+      setShowAddCardModal(false);
+      setCardLast4('');
+      setCardholderName('');
+      showToast(`Payment method ${cardBrand} •••• ${digits} saved!`);
+    } catch {
+      showToast('Network error saving payment method.');
+    }
   };
 
-  const handleSetPrimary = (id: string) => {
-    setPaymentMethods(
-      paymentMethods.map((pm) => ({
-        ...pm,
-        isPrimary: pm.id === id
-      }))
-    );
+  const handleSetPrimary = async (id: string) => {
+    const nextList = paymentMethods.map((pm) => ({
+      ...pm,
+      isPrimary: pm.id === id
+    }));
+    setPaymentMethods(nextList);
     showToast('Primary payment method updated');
   };
 
-  const handleDeleteCard = (id: string) => {
-    if (paymentMethods.length <= 1) {
-      showToast('At least one payment method is required for billing.');
-      return;
+  const handleDeleteCard = async (id: string) => {
+    try {
+      const res = await adminFetch(`/api/admin/billing/payment-methods/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok && data.billing) {
+        applyServerBilling(data.billing);
+        showToast('Payment method removed');
+      } else {
+        showToast(data?.error || 'Unable to remove payment method.');
+      }
+    } catch {
+      showToast('Network error removing card.');
     }
-    setPaymentMethods(paymentMethods.filter((pm) => pm.id !== id));
-    showToast('Payment method removed');
   };
 
-  const handleRetryFailedBill = (billNumber: string) => {
-    setBills(
-      bills.map((b) => (b.billNumber === billNumber ? { ...b, status: 'Paid' } : b))
-    );
-    showToast(`Payment for Bill #${billNumber} processed successfully!`);
+  const handleRetryFailedBill = async (billNumber: string) => {
+    const target = bills.find((b) => b.billNumber === billNumber);
+    if (!target?.id) return;
+    try {
+      const res = await adminFetch(`/api/admin/billing/bills/${encodeURIComponent(target.id)}/pay`, {
+        method: 'POST'
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok && data.billing) {
+        applyServerBilling(data.billing);
+        showToast(`Payment for Bill #${billNumber} recorded as Paid!`);
+      } else {
+        showToast(data?.error || 'Failed to update bill status.');
+      }
+    } catch {
+      showToast('Network error updating bill.');
+    }
   };
 
   return (
@@ -639,10 +705,30 @@ export const ShopifyBillingView: React.FC<ShopifyBillingViewProps> = ({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => {
-                              setBillingAddress(tempAddress);
-                              setIsEditingAddress(false);
-                              showToast('Billing address updated successfully!');
+                            onClick={async () => {
+                              const parts = tempAddress.split(',').map((s) => s.trim()).filter(Boolean);
+                              const res = await adminFetch('/api/admin/billing', {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  billingAddress: {
+                                    company: parts[0] || 'BanglaXpress Commerce Ltd.',
+                                    street: parts[1] || tempAddress,
+                                    city: parts[2] || 'Dhaka',
+                                    postalCode: '1219',
+                                    country: parts[3] || 'Bangladesh'
+                                  }
+                                })
+                              });
+                              const data = await res.json().catch(() => null);
+                              if (res.ok && data?.ok) {
+                                applyServerBilling(data.billing);
+                                setBillingAddress(tempAddress);
+                                setIsEditingAddress(false);
+                                showToast('Billing address updated and saved!');
+                              } else {
+                                showToast(data?.error || 'Failed to update billing address.');
+                              }
                             }}
                             className="px-3 py-1 bg-emerald-600 text-white rounded text-xs font-bold hover:bg-emerald-700 cursor-pointer"
                           >
@@ -694,15 +780,25 @@ export const ShopifyBillingView: React.FC<ShopifyBillingViewProps> = ({
                       <div className="mt-2 flex items-center gap-2">
                         <select
                           value={billingCurrency}
-                          onChange={(e) => {
-                            setBillingCurrency(e.target.value);
+                          onChange={async (e) => {
+                            const nextCurr = e.target.value;
+                            setBillingCurrency(nextCurr);
                             setIsEditingCurrency(false);
-                            showToast(`Billing currency updated to ${e.target.value}`);
+                            const res = await adminFetch('/api/admin/billing', {
+                              method: 'PUT',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ billingCurrency: nextCurr })
+                            });
+                            const data = await res.json().catch(() => null);
+                            if (res.ok && data?.ok) {
+                              applyServerBilling(data.billing);
+                              showToast(`Billing currency saved as ${nextCurr}`);
+                            }
                           }}
                           className="text-xs p-2 border border-gray-300 rounded-lg outline-none bg-white font-medium"
                         >
+                          <option value="BDT (৳)">BDT (৳)</option>
                           <option value="USD (US Dollar)">USD (US Dollar)</option>
-                          <option value="BDT (Bangladeshi Taka)">BDT (Bangladeshi Taka)</option>
                           <option value="EUR (Euro)">EUR (Euro)</option>
                           <option value="GBP (British Pound)">GBP (British Pound)</option>
                         </select>
@@ -756,45 +852,73 @@ export const ShopifyBillingView: React.FC<ShopifyBillingViewProps> = ({
             </div>
 
             <form onSubmit={handleAddPaymentMethod} className="p-5 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Card brand</label>
+                  <select
+                    value={cardBrand}
+                    onChange={(e) => setCardBrand(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:border-gray-900 bg-white"
+                  >
+                    <option value="Visa">Visa</option>
+                    <option value="Mastercard">Mastercard</option>
+                    <option value="Amex">American Express</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Last 4 digits</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={4}
+                    placeholder="4242"
+                    value={cardLast4}
+                    onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:border-gray-900 font-mono"
+                  />
+                </div>
+              </div>
+
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Card number</label>
+                <label className="block font-bold text-gray-700 mb-1">Cardholder name (Optional)</label>
                 <input
                   type="text"
-                  required
-                  placeholder="4111 2222 3333 8133"
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(e.target.value.replace(/\D/g, '').slice(0, 16))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:border-gray-900 font-mono"
+                  placeholder="Name on card"
+                  value={cardholderName}
+                  onChange={(e) => setCardholderName(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:border-gray-900"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Expiration date</label>
+                  <label className="block font-bold text-gray-700 mb-1">Exp. Month (MM)</label>
                   <input
                     type="text"
                     required
-                    placeholder="MM / YY"
-                    value={cardExpiry}
-                    onChange={(e) => setCardExpiry(e.target.value.slice(0, 5))}
+                    maxLength={2}
+                    placeholder="12"
+                    value={cardExpMonth}
+                    onChange={(e) => setCardExpMonth(e.target.value.replace(/\D/g, '').slice(0, 2))}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:border-gray-900 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Security code (CVC)</label>
+                  <label className="block font-bold text-gray-700 mb-1">Exp. Year (YYYY)</label>
                   <input
-                    type="password"
+                    type="text"
                     required
-                    placeholder="•••"
-                    value={cardCvc}
-                    onChange={(e) => setCardCvc(e.target.value.slice(0, 4))}
+                    maxLength={4}
+                    placeholder="2028"
+                    value={cardExpYear}
+                    onChange={(e) => setCardExpYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:border-gray-900 font-mono"
                   />
                 </div>
               </div>
 
               <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 text-[11px] text-gray-500">
-                🔒 Your card details are securely vaulted with PCI-DSS Level 1 compliance for automated billing.
+                🔒 Security: Only display metadata (brand, last 4 digits, expiry) is stored. Full card numbers and CVC codes are never collected or persisted.
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-gray-100">

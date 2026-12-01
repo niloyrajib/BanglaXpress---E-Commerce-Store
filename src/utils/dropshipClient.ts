@@ -11,6 +11,8 @@ import {
   SyncIntervalOption
 } from '../types/dropship';
 
+import { adminFetch, getAdminProfile } from './adminAuth';
+
 const ROLE_STORAGE_KEY = 'bx_dropship_active_role';
 
 export function getStoredAdminRole(): AdminRole {
@@ -34,16 +36,18 @@ export function setStoredAdminRole(role: AdminRole): void {
 async function apiRequest<T>(
   url: string,
   options: RequestInit = {},
-  actorName = 'AdminBX',
+  actorName?: string,
   roleOverride?: AdminRole
 ): Promise<T> {
   const role = roleOverride || getStoredAdminRole();
-  const res = await fetch(url, {
+  const profile = getAdminProfile();
+  const resolvedActor = actorName || profile?.displayName || profile?.username || 'AdminBX';
+  const res = await adminFetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
       'x-admin-role': role,
-      'x-admin-user': actorName,
+      'x-admin-user': resolvedActor,
       ...(options.headers || {})
     }
   });

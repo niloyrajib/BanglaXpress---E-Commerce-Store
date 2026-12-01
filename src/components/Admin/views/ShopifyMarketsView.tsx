@@ -12,6 +12,8 @@ import {
   Trash2
 } from 'lucide-react';
 
+import { adminFetch } from '../../../utils/adminAuth';
+
 interface ShopifyMarketsViewProps {
   showToast?: (message: string) => void;
 }
@@ -29,27 +31,8 @@ interface MarketItem {
 export const ShopifyMarketsView: React.FC<ShopifyMarketsViewProps> = ({
   showToast = (_msg: string) => {}
 }) => {
-  const [markets, setMarkets] = useState<MarketItem[]>([
-    {
-      id: 'm-1',
-      country: 'Bangladesh (Primary Market)',
-      flag: '🇧🇩',
-      currency: 'BDT (৳)',
-      languages: 'Bengali (বাংলা), English',
-      status: 'Active',
-      isPrimary: true
-    },
-    {
-      id: 'm-2',
-      country: 'United Arab Emirates & Gulf Expatriates',
-      flag: '🇦🇪',
-      currency: 'AED (د.إ)',
-      languages: 'English, Arabic, Bengali',
-      status: 'Active',
-      isPrimary: false
-    }
-  ]);
-
+  const [markets, setMarkets] = useState<MarketItem[]>([]);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isAddMarketOpen, setIsAddMarketOpen] = useState(false);
   const [marketForm, setMarketForm] = useState({
     country: '',
@@ -58,30 +41,86 @@ export const ShopifyMarketsView: React.FC<ShopifyMarketsViewProps> = ({
     languages: 'English'
   });
 
-  const handleAddMarket = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!marketForm.country) return;
+  const mapServerMarkets = (list: any[]): MarketItem[] =>
+    list.map((m) => ({
+      id: String(m.id),
+      country: String(m.name || ''),
+      flag: String(m.flag || '🌍'),
+      currency: String(m.currency || 'BDT (৳)'),
+      languages: Array.isArray(m.languages) ? m.languages.join(', ') : String(m.languages || 'English'),
+      status: m.status === 'inactive' ? 'Draft' : 'Active',
+      isPrimary: Boolean(m.primary)
+    }));
 
-    const newM: MarketItem = {
-      id: `m-${Date.now()}`,
-      country: marketForm.country,
-      flag: marketForm.flag || '🌍',
-      currency: marketForm.currency,
-      languages: marketForm.languages,
-      status: 'Active',
-      isPrimary: false
+  React.useEffect(() => {
+    let active = true;
+    adminFetch('/api/admin/markets', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.ok && Array.isArray(data.markets)) {
+          setMarkets(mapServerMarkets(data.markets));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
     };
+  }, []);
 
-    setMarkets([...markets, newM]);
-    setIsAddMarketOpen(false);
-    setMarketForm({ country: '', flag: '🌍', currency: 'USD ($)', languages: 'English' });
-    showToast('নতুন আন্তর্জাতিক মার্কেট সফলভাবে যুক্ত করা হয়েছে!');
+  const handleAddMarket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!marketForm.country.trim()) return;
+
+    try {
+      const res = await adminFetch('/api/admin/markets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: marketForm.country.trim(),
+          flag: marketForm.flag || '🌍',
+          currency: marketForm.currency,
+          languages: marketForm.languages
+            .split(',')
+            .map((l) => l.trim())
+            .filter(Boolean),
+          status: 'active'
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        showToast(data?.error || 'Failed to add market.');
+        return;
+      }
+      if (Array.isArray(data.markets)) {
+        setMarkets(mapServerMarkets(data.markets));
+      }
+      setIsAddMarketOpen(false);
+      setMarketForm({ country: '', flag: '🌍', currency: 'USD ($)', languages: 'English' });
+      showToast('নতুন আন্তর্জাতিক মার্কেট সফলভাবে ডাটাবেসে যুক্ত করা হয়েছে!');
+    } catch {
+      showToast('Network error adding market.');
+    }
   };
 
-  const handleDeleteMarket = (id: string, name: string) => {
-    if (confirm(`Remove market "${name}"?`)) {
-      setMarkets((prev) => prev.filter((m) => m.id !== id));
+  const handleDeleteMarket = async (id: string) => {
+    try {
+      const res = await adminFetch(`/api/admin/markets/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        showToast(data?.error || 'Failed to remove market.');
+        return;
+      }
+      if (Array.isArray(data.markets)) {
+        setMarkets(mapServerMarkets(data.markets));
+      } else {
+        setMarkets((prev) => prev.filter((m) => m.id !== id));
+      }
+      setConfirmDeleteId(null);
       showToast('মার্কেট অপসারণ সম্পন্ন হয়েছে');
+    } catch {
+      showToast('Network error deleting market.');
     }
   };
 
@@ -141,14 +180,33 @@ export const ShopifyMarketsView: React.FC<ShopifyMarketsViewProps> = ({
                 </span>
 
                 {!m.isPrimary && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteMarket(m.id, m.country)}
-                    className="p-1.5 text-gray-400 hover:text-rose-600"
-                    title="Delete market"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  confirmDeleteId === m.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteMarket(m.id)}
+                        className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2 py-1 border border-gray-300 rounded text-[11px] font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(m.id)}
+                      className="p-1.5 text-gray-400 hover:text-rose-600 cursor-pointer"
+                      title="Delete market"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )
                 )}
               </div>
             </div>

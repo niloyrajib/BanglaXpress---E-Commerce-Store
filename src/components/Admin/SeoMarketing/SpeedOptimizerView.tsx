@@ -17,6 +17,7 @@ import type {
   SpeedOptimizationConfig
 } from '../../../types/seoMarketing';
 import { ScoreBadge, formatSyncTime } from './shared';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface SpeedOptimizerViewProps {
   bootstrap: SeoMarketingBootstrapPayload;
@@ -149,7 +150,7 @@ export const SpeedOptimizerView: React.FC<SpeedOptimizerViewProps> = ({
   const handleRunPageSpeed = async () => {
     setIsAnalyzing(true);
     try {
-      const res = await fetch('/api/admin/seo-marketing/speed/analyze', {
+      const res = await adminFetch('/api/admin/seo-marketing/speed/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: targetUrl.trim(), bypassCache: true })
@@ -173,7 +174,7 @@ export const SpeedOptimizerView: React.FC<SpeedOptimizerViewProps> = ({
   const handleApplySpeedConfig = async () => {
     setIsSavingConfig(true);
     try {
-      const res = await fetch('/api/admin/seo-marketing/speed/config', {
+      const res = await adminFetch('/api/admin/seo-marketing/speed/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -195,7 +196,7 @@ export const SpeedOptimizerView: React.FC<SpeedOptimizerViewProps> = ({
 
   const handleRollbackSpeed = async (backupId: string) => {
     try {
-      const res = await fetch(`/api/admin/seo-marketing/speed/rollback/${backupId}`, {
+      const res = await adminFetch(`/api/admin/seo-marketing/speed/rollback/${backupId}`, {
         method: 'POST'
       });
       const json = await res.json();

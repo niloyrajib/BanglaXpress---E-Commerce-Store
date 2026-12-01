@@ -1,5 +1,5 @@
-import { Category, Product } from '../types';
-import { getCategorySlug, slugify } from './productUrl';
+import type { Category, Product } from '../types.ts';
+import { getCategorySlug, slugify } from './productUrl.ts';
 
 export interface CollectionRuleInput {
   id?: string;

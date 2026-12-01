@@ -1,3 +1,5 @@
+import { adminFetch } from './adminAuth';
+
 export interface CourierIntegrationConfig {
   id: 'steadfast' | 'pathao' | 'redx' | 'carrybee' | 'paperfly';
   name: string;
@@ -5,13 +7,19 @@ export interface CourierIntegrationConfig {
   badge: string;
   bgColor: string;
   configured: boolean;
+  isSandbox?: boolean;
   apiKey: string;
   secretKey: string;
   email: string;
   password: string;
+  baseUrl?: string;
+  storeId?: string;
   webhookCallbackUrl: string;
   webhookAuthToken: string;
   autoConsignment: boolean;
+  lastTestedAt?: string;
+  lastTestStatus?: 'ok' | 'error' | null;
+  lastTestMessage?: string;
   webhookEvents: {
     parcelDelivered: boolean;
     parcelCancelled: boolean;
@@ -27,25 +35,62 @@ export interface CourierIntegrationConfig {
   };
 }
 
+export interface CourierDocumentSettings {
+  shippingLabel: {
+    storeName: string;
+    storePhone: string;
+    storeAddress: string;
+    logoDataUrl: string;
+    showBarcode: boolean;
+    showCodAmount: boolean;
+    showWeight: boolean;
+    footerNote: string;
+  };
+  invoice: {
+    storeName: string;
+    tagline: string;
+    phone: string;
+    email: string;
+    address: string;
+    binNumber: string;
+    logoDataUrl: string;
+    watermarkText: string;
+    termsAndConditions: string;
+  };
+  updatedAt?: string;
+}
+
 export interface CustomerCourierFraudHistory {
   phone: string;
   totalParcels: number;
   delivered: number;
   cancelled: number;
+  inProgress?: number;
   ratio: number;
-  status: 'SAFE' | 'MODERATE' | 'HIGH_RISK';
+  status: 'SAFE' | 'MODERATE' | 'HIGH_RISK' | 'NO_DATA';
   note?: string;
+  checkedAt?: string;
+  dataSource?: string;
+  configuredExternalApis?: string[];
   breakdown: {
     courierId: 'steadfast' | 'pathao' | 'redx' | 'carrybee' | 'paperfly';
     courierName: string;
+    apiConfigured?: boolean;
     totalParcels: number;
     delivered: number;
     cancelled: number;
     ratio: number;
   }[];
+  recentOrders?: Array<{
+    id: string;
+    createdAt: string;
+    total: number;
+    status: string;
+    courierName: string;
+  }>;
 }
 
-const STORAGE_KEY_COURIER_CONFIGS = 'bx_courier_integration_configs_v1';
+const STORAGE_KEY_COURIER_CONFIGS = 'bx_courier_integration_configs_v2';
 
 export const INITIAL_COURIER_CONFIGS: CourierIntegrationConfig[] = [
   {
@@ -54,27 +99,29 @@ export const INITIAL_COURIER_CONFIGS: CourierIntegrationConfig[] = [
     tagline: 'Fast and reliable delivery service across Bangladesh.',
     badge: 'Not Configured',
     bgColor: '#edf5fd',
-    configured: true,
-    apiKey: 'sf_live_k8294ad10839ef4',
-    secretKey: 'sf_sec_9938d821a73',
-    email: 'banglaxpress.store@gmail.com',
-    password: '••••••••••••',
-    webhookCallbackUrl: 'https://cod.theneoapps.com/api/courier-webhook/steadfast?shop=xftzcw-1u.myshopify.com',
-    webhookAuthToken: '1a2760a789d4d2ba436983bb43eb28b8',
-    autoConsignment: true,
+    configured: false,
+    isSandbox: false,
+    apiKey: '',
+    secretKey: '',
+    email: '',
+    password: '',
+    baseUrl: 'https://portal.packzy.com/api/v1',
+    webhookCallbackUrl: 'https://banglaxpress.store/api/webhooks/courier/steadfast',
+    webhookAuthToken: '',
+    autoConsignment: false,
     webhookEvents: {
       parcelDelivered: true,
       parcelCancelled: true,
       parcelReturned: true,
-      statusChanged: true,
+      statusChanged: true
     },
     defaultSettings: {
       storeName: 'BanglaXpress Central',
       pickupThana: 'Rampura',
       pickupDistrict: 'Dhaka',
       defaultWeightKg: 0.5,
-      defaultDeliveryType: 'regular',
-    },
+      defaultDeliveryType: 'regular'
+    }
   },
   {
     id: 'pathao',
@@ -82,113 +129,222 @@ export const INITIAL_COURIER_CONFIGS: CourierIntegrationConfig[] = [
     tagline: 'On-demand logistics and delivery platform in Bangladesh.',
     badge: 'Not Configured',
     bgColor: '#ffffff',
-    configured: true,
-    apiKey: 'pth_live_oauth_tok_882',
-    secretKey: 'pth_sec_app_2026',
-    email: 'merchant@banglaxpress.store',
-    password: '••••••••••••',
-    webhookCallbackUrl: 'https://cod.theneoapps.com/api/courier-webhook/pathao?shop=xftzcw-1u.myshopify.com',
-    webhookAuthToken: '9b3718f4a12c8901eb4217fa62098bca',
+    configured: false,
+    isSandbox: false,
+    apiKey: '',
+    secretKey: '',
+    email: '',
+    password: '',
+    baseUrl: 'https://api-hermes.pathao.com',
+    webhookCallbackUrl: 'https://banglaxpress.store/api/webhooks/courier/pathao',
+    webhookAuthToken: '',
     autoConsignment: false,
     webhookEvents: {
       parcelDelivered: true,
       parcelCancelled: true,
       parcelReturned: true,
-      statusChanged: true,
+      statusChanged: true
     },
     defaultSettings: {
       storeName: 'BanglaXpress Hub',
       pickupThana: 'Banasree',
       pickupDistrict: 'Dhaka',
       defaultWeightKg: 1,
-      defaultDeliveryType: 'express',
-    },
+      defaultDeliveryType: 'express'
+    }
   },
   {
     id: 'redx',
-    name: 'Redx',
+    name: 'RedX',
     tagline: 'Smart logistics solution for e-commerce businesses.',
     badge: 'Not Configured',
     bgColor: '#e31b23',
     configured: false,
+    isSandbox: false,
     apiKey: '',
     secretKey: '',
     email: '',
     password: '',
-    webhookCallbackUrl: 'https://cod.theneoapps.com/api/courier-webhook/redx?shop=xftzcw-1u.myshopify.com',
-    webhookAuthToken: '4c81a9f03d17e29bb374526d18a09f3e',
+    baseUrl: 'https://openapi.redx.com.bd/v1.0.0-beta',
+    webhookCallbackUrl: 'https://banglaxpress.store/api/webhooks/courier/redx',
+    webhookAuthToken: '',
     autoConsignment: false,
     webhookEvents: {
       parcelDelivered: true,
       parcelCancelled: true,
       parcelReturned: true,
-      statusChanged: false,
+      statusChanged: false
     },
     defaultSettings: {
       storeName: 'BanglaXpress RedX Dispatch',
       pickupThana: 'Rampura',
       pickupDistrict: 'Dhaka',
       defaultWeightKg: 0.5,
-      defaultDeliveryType: 'regular',
-    },
+      defaultDeliveryType: 'regular'
+    }
   },
   {
     id: 'carrybee',
-    name: 'Cary Bee',
+    name: 'CarryBee',
     tagline: 'Efficient courier service for your business needs.',
     badge: 'Not Configured',
     bgColor: '#fbbd08',
     configured: false,
+    isSandbox: false,
     apiKey: '',
     secretKey: '',
     email: '',
     password: '',
-    webhookCallbackUrl: 'https://cod.theneoapps.com/api/courier-webhook/carrybee?shop=xftzcw-1u.myshopify.com',
-    webhookAuthToken: '7e291a0f8b3c4d5e6f7a8b9c0d1e2f3a',
+    baseUrl: 'https://api.carrybee.com.bd/v1',
+    webhookCallbackUrl: 'https://banglaxpress.store/api/webhooks/courier/carrybee',
+    webhookAuthToken: '',
     autoConsignment: false,
     webhookEvents: {
       parcelDelivered: true,
       parcelCancelled: true,
       parcelReturned: true,
-      statusChanged: true,
+      statusChanged: true
     },
     defaultSettings: {
       storeName: 'BanglaXpress CarryBee',
       pickupThana: 'East Rampura',
       pickupDistrict: 'Dhaka',
       defaultWeightKg: 0.5,
-      defaultDeliveryType: 'regular',
-    },
-  },
-  {
-    id: 'paperfly',
-    name: 'Paperfly',
-    tagline: 'Reliable last-mile delivery solution for e-commerce.',
-    badge: 'Not Configured',
-    bgColor: '#ffffff',
-    configured: false,
-    apiKey: '',
-    secretKey: '',
-    email: '',
-    password: '',
-    webhookCallbackUrl: 'https://cod.theneoapps.com/api/courier-webhook/paperfly?shop=xftzcw-1u.myshopify.com',
-    webhookAuthToken: '3b8901c2d3e4f5a6b7c8d9e0f1a2b3c4',
-    autoConsignment: false,
-    webhookEvents: {
-      parcelDelivered: true,
-      parcelCancelled: true,
-      parcelReturned: true,
-      statusChanged: true,
-    },
-    defaultSettings: {
-      storeName: 'BanglaXpress Paperfly Hub',
-      pickupThana: 'Khilgaon',
-      pickupDistrict: 'Dhaka',
-      defaultWeightKg: 0.5,
-      defaultDeliveryType: 'regular',
-    },
-  },
+      defaultDeliveryType: 'regular'
+    }
+  }
 ];
+
+interface ServerCourierRow {
+  id: 'steadfast' | 'pathao' | 'redx' | 'carrybee';
+  name: string;
+  enabled: boolean;
+  isSandbox: boolean;
+  webhookUrl: string;
+  webhookSecret: string;
+  hasWebhookSecret: boolean;
+  fields: Record<string, string>;
+  secretFields: Record<string, string>;
+  hasSecrets: Record<string, boolean>;
+  lastTestedAt?: string;
+  lastTestStatus?: 'ok' | 'error' | null;
+  lastTestMessage?: string;
+}
+
+function mapServerCourierToUi(srv: ServerCourierRow): CourierIntegrationConfig {
+  const base =
+    INITIAL_COURIER_CONFIGS.find((c) => c.id === srv.id) || INITIAL_COURIER_CONFIGS[0];
+  const hasAnyKey = Object.values(srv.hasSecrets || {}).some(Boolean);
+  return {
+    ...base,
+    id: srv.id,
+    name: srv.name || base.name,
+    configured: Boolean(srv.enabled || hasAnyKey),
+    badge: srv.enabled ? 'Connected' : hasAnyKey ? 'Configured (Paused)' : 'Not Configured',
+    isSandbox: srv.isSandbox,
+    apiKey: srv.secretFields.apiKey || srv.secretFields.clientId || srv.secretFields.apiToken || '',
+    secretKey: srv.secretFields.secretKey || srv.secretFields.clientSecret || '',
+    email: srv.fields.username || '',
+    password: srv.secretFields.password || '',
+    baseUrl: srv.fields.baseUrl || base.baseUrl,
+    storeId: srv.fields.storeId || srv.fields.pickupStoreId || '',
+    webhookCallbackUrl: srv.webhookUrl || base.webhookCallbackUrl,
+    webhookAuthToken: srv.webhookSecret || '',
+    lastTestedAt: srv.lastTestedAt,
+    lastTestStatus: srv.lastTestStatus,
+    lastTestMessage: srv.lastTestMessage
+  };
+}
+
+export async function fetchAdminCourierConfigs(): Promise<{
+  couriers: CourierIntegrationConfig[];
+  documents?: CourierDocumentSettings;
+}> {
+  const res = await adminFetch('/api/admin/couriers', { cache: 'no-store' });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || 'Failed to load courier configurations.');
+  }
+  const couriers: CourierIntegrationConfig[] = Array.isArray(data.couriers)
+    ? data.couriers.map(mapServerCourierToUi)
+    : INITIAL_COURIER_CONFIGS;
+  saveStoredCourierConfigs(couriers);
+  return { couriers, documents: data.documents };
+}
+
+export async function saveAdminCourierConfig(
+  cfg: CourierIntegrationConfig
+): Promise<CourierIntegrationConfig[]> {
+  const secretFields: Record<string, string> = {};
+  if (cfg.id === 'pathao') {
+    secretFields.clientId = cfg.apiKey;
+    secretFields.clientSecret = cfg.secretKey;
+    secretFields.password = cfg.password;
+  } else if (cfg.id === 'redx') {
+    secretFields.apiToken = cfg.apiKey;
+  } else {
+    secretFields.apiKey = cfg.apiKey;
+    secretFields.secretKey = cfg.secretKey;
+  }
+  const res = await adminFetch(`/api/admin/couriers/${encodeURIComponent(cfg.id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      enabled: cfg.configured,
+      isSandbox: Boolean(cfg.isSandbox),
+      webhookSecret: cfg.webhookAuthToken,
+      fields: {
+        baseUrl: cfg.baseUrl || '',
+        storeId: cfg.storeId || '',
+        username: cfg.email || ''
+      },
+      secretFields
+    })
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || 'Failed to save courier configuration.');
+  }
+  const couriers = Array.isArray(data.couriers)
+    ? data.couriers.map(mapServerCourierToUi)
+    : [cfg];
+  saveStoredCourierConfigs(couriers);
+  return couriers;
+}
+
+export async function testAdminCourierConnection(
+  courierId: string,
+  baseUrl?: string
+): Promise<{ ok: boolean; message: string; couriers?: CourierIntegrationConfig[] }> {
+  const res = await adminFetch(`/api/admin/couriers/${encodeURIComponent(courierId)}/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ baseUrl })
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || 'Courier API connectivity test failed.');
+  }
+  return {
+    ok: true,
+    message: data.message || 'Courier gateway reachable'
+  };
+}
+
+export async function saveAdminCourierDocuments(
+  docs: Partial<CourierDocumentSettings>
+): Promise<CourierDocumentSettings> {
+  const res = await adminFetch('/api/admin/couriers/documents', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(docs)
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || 'Failed to save document templates.');
+  }
+  return data.documents;
+}
 
 export const getStoredCourierConfigs = (): CourierIntegrationConfig[] => {
   try {
@@ -197,7 +353,7 @@ export const getStoredCourierConfigs = (): CourierIntegrationConfig[] => {
     const parsed = JSON.parse(raw);
     return INITIAL_COURIER_CONFIGS.map((init) => {
       const match = parsed.find((p: CourierIntegrationConfig) => p.id === init.id);
-      return match ? { ...init, ...match } : init;
+      return match ? { ...init, ...match, apiKey: '', secretKey: '', password: '' } : init;
     });
   } catch {
     return INITIAL_COURIER_CONFIGS;
@@ -206,98 +362,81 @@ export const getStoredCourierConfigs = (): CourierIntegrationConfig[] => {
 
 export const saveStoredCourierConfigs = (configs: CourierIntegrationConfig[]) => {
   try {
-    localStorage.setItem(STORAGE_KEY_COURIER_CONFIGS, JSON.stringify(configs));
-  } catch (e) {
-    console.error('Failed to save courier configs', e);
+    const safe = configs.map((c) => ({ ...c, apiKey: '', secretKey: '', password: '' }));
+    localStorage.setItem(STORAGE_KEY_COURIER_CONFIGS, JSON.stringify(safe));
+  } catch {
+    // ignore
   }
 };
 
-/**
- * Deterministic Customer Courier Fraud Delivery History Generator & Evaluator
- * Checks customer delivery history across SteadFast, Pathao, RedX, Paperfly, CarryBee.
- */
-export const checkCustomerCourierFraudHistory = (phoneInput: string): CustomerCourierFraudHistory => {
-  const cleanPhone = phoneInput.trim().replace(/[^\d]/g, '');
+export const getEmptyCourierFraudHistory = (phoneInput: string): CustomerCourierFraudHistory => ({
+  phone: phoneInput || '01XXXXXXXXX',
+  totalParcels: 0,
+  delivered: 0,
+  cancelled: 0,
+  inProgress: 0,
+  ratio: 0,
+  status: 'NO_DATA',
+  note: 'Run fraud check to inspect real store order history.',
+  breakdown: INITIAL_COURIER_CONFIGS.map((c) => ({
+    courierId: c.id,
+    courierName: c.name,
+    apiConfigured: c.configured,
+    totalParcels: 0,
+    delivered: 0,
+    cancelled: 0,
+    ratio: 0
+  }))
+});
 
-  // Exact demo customer from user screenshot (01684456711)
-  if (cleanPhone.endsWith('1684456711') || cleanPhone === '01684456711') {
-    return {
-      phone: '01684456711',
-      totalParcels: 16,
-      delivered: 16,
-      cancelled: 0,
-      ratio: 100,
-      status: 'SAFE',
-      note: 'Verified regular buyer. 100% successful delivery rate on Pathao & SteadFast.',
-      breakdown: [
-        { courierId: 'steadfast', courierName: 'SteadFast', totalParcels: 0, delivered: 0, cancelled: 0, ratio: 100 },
-        { courierId: 'redx', courierName: 'REDX', totalParcels: 0, delivered: 0, cancelled: 0, ratio: 0 },
-        { courierId: 'pathao', courierName: 'Pathao', totalParcels: 16, delivered: 16, cancelled: 0, ratio: 100 },
-        { courierId: 'paperfly', courierName: 'Paperfly', totalParcels: 0, delivered: 0, cancelled: 0, ratio: 0 },
-        { courierId: 'carrybee', courierName: 'CarryBee', totalParcels: 0, delivered: 0, cancelled: 0, ratio: 100 },
-      ],
-    };
+export const fetchCustomerCourierFraudHistory = async (
+  phoneInput: string
+): Promise<CustomerCourierFraudHistory> => {
+  const res = await adminFetch('/api/admin/couriers/fraud-check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phoneInput })
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok || !data.report) {
+    throw new Error(data?.error || 'Unable to run courier fraud check.');
   }
-
-  // High Risk test phone
-  if (cleanPhone.endsWith('000') || cleanPhone.includes('9999')) {
-    return {
-      phone: phoneInput,
-      totalParcels: 14,
-      delivered: 2,
-      cancelled: 12,
-      ratio: 14,
-      status: 'HIGH_RISK',
-      note: 'CRITICAL: High return/fake order history detected across multiple couriers. Advance payment required.',
-      breakdown: [
-        { courierId: 'steadfast', courierName: 'SteadFast', totalParcels: 6, delivered: 1, cancelled: 5, ratio: 17 },
-        { courierId: 'redx', courierName: 'REDX', totalParcels: 4, delivered: 0, cancelled: 4, ratio: 0 },
-        { courierId: 'pathao', courierName: 'Pathao', totalParcels: 3, delivered: 1, cancelled: 2, ratio: 33 },
-        { courierId: 'paperfly', courierName: 'Paperfly', totalParcels: 1, delivered: 0, cancelled: 1, ratio: 0 },
-        { courierId: 'carrybee', courierName: 'CarryBee', totalParcels: 0, delivered: 0, cancelled: 0, ratio: 0 },
-      ],
-    };
-  }
-
-  // Moderate / Realistic pseudo-random hash from phone digits
-  const seed = cleanPhone.split('').reduce((acc, digit) => acc + parseInt(digit, 10), 0);
-  const totalParcels = Math.max(3, (seed % 18) + 2);
-  const cancelled = Math.floor((seed % 4));
-  const delivered = Math.max(0, totalParcels - cancelled);
-  const ratio = Math.round((delivered / totalParcels) * 100);
-
-  const status: 'SAFE' | 'MODERATE' | 'HIGH_RISK' =
-    ratio >= 85 ? 'SAFE' : ratio >= 60 ? 'MODERATE' : 'HIGH_RISK';
-
-  const sfDelivered = Math.floor(delivered * 0.6);
-  const sfCancelled = Math.floor(cancelled * 0.5);
-  const sfTotal = sfDelivered + sfCancelled;
-  const sfRatio = sfTotal > 0 ? Math.round((sfDelivered / sfTotal) * 100) : 100;
-
-  const ptDelivered = delivered - sfDelivered;
-  const ptCancelled = cancelled - sfCancelled;
-  const ptTotal = ptDelivered + ptCancelled;
-  const ptRatio = ptTotal > 0 ? Math.round((ptDelivered / ptTotal) * 100) : 100;
-
+  const r = data.report;
+  const statusMap: Record<string, CustomerCourierFraudHistory['status']> = {
+    low: 'SAFE',
+    medium: 'MODERATE',
+    high: 'HIGH_RISK',
+    critical: 'HIGH_RISK',
+    no_data: 'NO_DATA'
+  };
   return {
-    phone: phoneInput || '01XXXXXXXXX',
-    totalParcels,
-    delivered,
-    cancelled,
-    ratio,
-    status,
-    note:
-      status === 'SAFE'
-        ? 'Good delivery history across Bangladesh couriers.'
-        : status === 'MODERATE'
-        ? 'Some cancelled COD deliveries detected. Recommended to call before dispatching.'
-        : 'High cancellation risk. Collect delivery fee in advance.',
-    breakdown: [
-      { courierId: 'steadfast', courierName: 'SteadFast', totalParcels: sfTotal, delivered: sfDelivered, cancelled: sfCancelled, ratio: sfRatio },
-      { courierId: 'redx', courierName: 'REDX', totalParcels: 0, delivered: 0, cancelled: 0, ratio: 0 },
-      { courierId: 'pathao', courierName: 'Pathao', totalParcels: ptTotal, delivered: ptDelivered, cancelled: ptCancelled, ratio: ptRatio },
-      { courierId: 'paperfly', courierName: 'Paperfly', totalParcels: 0, delivered: 0, cancelled: 0, ratio: 0 },
-      { courierId: 'carrybee', courierName: 'CarryBee', totalParcels: 0, delivered: 0, cancelled: 0, ratio: 100 },
-    ],
+    phone: r.phone,
+    totalParcels: Number(r.totalParcels) || 0,
+    delivered: Number(r.delivered) || 0,
+    cancelled: Number(r.cancelled) || 0,
+    inProgress: Number(r.inProgress) || 0,
+    ratio: Number(r.successRate) || 0,
+    status: statusMap[r.riskLevel] || 'NO_DATA',
+    note: r.recommendation,
+    checkedAt: r.checkedAt,
+    dataSource: r.dataSource,
+    configuredExternalApis: r.configuredExternalApis || [],
+    breakdown: Array.isArray(r.couriers)
+      ? r.couriers.map((c: any) => ({
+          courierId: c.courierId,
+          courierName: c.courierName,
+          apiConfigured: Boolean(c.apiConfigured),
+          totalParcels: Number(c.totalParcels) || 0,
+          delivered: Number(c.delivered) || 0,
+          cancelled: Number(c.cancelled) || 0,
+          ratio: Number(c.successRate) || 0
+        }))
+      : [],
+    recentOrders: Array.isArray(r.recentOrders) ? r.recentOrders : []
   };
 };
+
+// Backwards-compatible synchronous stub (zero fake generated data)
+export const checkCustomerCourierFraudHistory = (
+  phoneInput: string
+): CustomerCourierFraudHistory => getEmptyCourierFraudHistory(phoneInput);

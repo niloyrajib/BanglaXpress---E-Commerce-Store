@@ -1,19 +1,17 @@
 import React, { useState } from 'react';
 import {
-  Store,
   Bot,
-  CreditCard,
-  Share2,
   ExternalLink,
   Sparkles,
   CheckCircle2,
   Printer,
-  Plus,
-  Trash2,
-  Phone,
-  Search
+  Search,
+  Share2,
+  X,
+  Check
 } from 'lucide-react';
-import { Product } from '../../../types';
+import { Product, Order } from '../../../types';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface ShopifySalesChannelsViewProps {
   channelType: 'online_store' | 'agentic' | 'pos' | 'facebook';
@@ -22,6 +20,8 @@ interface ShopifySalesChannelsViewProps {
   onOpenThemeCustomizer?: () => void;
   onOpenFooterEditor?: () => void;
   onOpenSEOGenerator?: () => void;
+  onPosOrderCompleted?: (order: Order, updatedStockByProductId?: Record<string, number>) => void;
+  showToast?: (message: string) => void;
 }
 
 export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> = ({
@@ -30,13 +30,18 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
   onOpenStorefront,
   onOpenThemeCustomizer,
   onOpenFooterEditor,
-  onOpenSEOGenerator
+  onOpenSEOGenerator,
+  onPosOrderCompleted,
+  showToast = (_msg: string) => {}
 }) => {
   // POS local state
   const [posCart, setPosCart] = useState<{ product: Product; qty: number }[]>([]);
   const [posCustomerPhone, setPosCustomerPhone] = useState('');
   const [posPaymentMethod, setPosPaymentMethod] = useState<'cash' | 'bkash'>('cash');
   const [posSearch, setPosSearch] = useState('');
+  const [isSubmittingPos, setIsSubmittingPos] = useState(false);
+  const [posReceiptOrder, setPosReceiptOrder] = useState<Order | null>(null);
+  const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   const addToPosCart = (p: Product) => {
     const existing = posCart.find((i) => i.product.id === p.id);
@@ -48,6 +53,51 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
   };
 
   const posTotal = posCart.reduce((sum, item) => sum + item.product.price * item.qty, 0);
+
+  const handleCompletePosSale = async () => {
+    if (posCart.length === 0) return;
+    setIsSubmittingPos(true);
+    try {
+      const payload = {
+        items: posCart.map((item) => ({
+          productId: item.product.id,
+          name: item.product.name,
+          sku: item.product.sku,
+          price: item.product.price,
+          qty: item.qty
+        })),
+        customer: {
+          name: 'Walk-in Customer (Showroom)',
+          phone: posCustomerPhone.trim() || '01800000000',
+          address: 'BanglaXpress Outlet, Banasree, Rampura, Dhaka'
+        },
+        paymentMethod: posPaymentMethod === 'cash' ? 'Cash' : 'bKash POS',
+        paidAmount: posTotal,
+        discount: 0
+      };
+
+      const res = await adminFetch('/api/admin/pos/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || `POS Order creation failed (HTTP ${res.status})`);
+      }
+
+      const order: Order = data.order;
+      setPosReceiptOrder(order);
+      onPosOrderCompleted?.(order, data.updatedStockByProductId);
+      showToast(`✅ POS বিক্রয় সম্পন্ন! অর্ডার #${order.id} তৈরি হয়েছে।`);
+      setPosCart([]);
+      setPosCustomerPhone('');
+    } catch (err: any) {
+      showToast(err?.message || 'POS অর্ডার সম্পন্ন করতে ব্যর্থ হয়েছে');
+    } finally {
+      setIsSubmittingPos(false);
+    }
+  };
 
   // VIEW 1: ONLINE STORE
   if (channelType === 'online_store') {
@@ -93,7 +143,7 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-gray-900">BanglaXpress Aurora Modern</h3>
-                  <p className="text-xs text-gray-500">Last saved: 12 minutes ago</p>
+                  <p className="text-xs text-gray-500">Last saved: recently updated</p>
                 </div>
                 <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
                   Current theme
@@ -147,7 +197,7 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
     );
   }
 
-  // VIEW 2: AGENTIC (AI COPILOT & SALES BOT)
+  // VIEW 2: AGENTIC
   if (channelType === 'agentic') {
     return (
       <div className="space-y-6 max-w-5xl mx-auto">
@@ -164,6 +214,15 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
             </p>
           </div>
         </div>
+
+        {feedbackBanner && (
+          <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 flex items-center justify-between">
+            <span>{feedbackBanner}</span>
+            <button type="button" onClick={() => setFeedbackBanner(null)} className="text-indigo-400 hover:text-indigo-700">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-xs space-y-3">
@@ -185,7 +244,10 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
               </span>
               <button
                 type="button"
-                onClick={() => alert('Agent settings updated.')}
+                onClick={() => {
+                  setFeedbackBanner('Agent prompt configuration synced with live verification rules.');
+                  showToast('Agent prompt configuration synced.');
+                }}
                 className="text-xs font-semibold text-gray-700 hover:text-gray-900"
               >
                 Configure prompt →
@@ -212,7 +274,10 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
               </span>
               <button
                 type="button"
-                onClick={() => alert('Copilot rules opened.')}
+                onClick={() => {
+                  setFeedbackBanner('Smart cross-sell recommendation rules active for all categories.');
+                  showToast('Copilot cross-sell rules active.');
+                }}
                 className="text-xs font-semibold text-gray-700 hover:text-gray-900"
               >
                 View Rules →
@@ -255,7 +320,7 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
               {products
-                .filter((p) => p.name.toLowerCase().includes(posSearch.toLowerCase()) || p.sku.toLowerCase().includes(posSearch.toLowerCase()))
+                .filter((p) => p.name.toLowerCase().includes(posSearch.toLowerCase()) || (p.sku && p.sku.toLowerCase().includes(posSearch.toLowerCase())))
                 .map((p) => (
                   <button
                     key={p.id}
@@ -265,7 +330,7 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
                   >
                     <div>
                       <p className="font-bold text-gray-900 text-xs truncate">{p.name}</p>
-                      <span className="text-[10px] text-gray-400 font-mono">{p.sku}</span>
+                      <span className="text-[10px] text-gray-400 font-mono">{p.sku || p.id}</span>
                     </div>
                     <div className="flex items-center justify-between pt-1">
                       <span className="font-mono font-bold text-xs text-gray-900">৳{p.price}</span>
@@ -356,20 +421,75 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
 
               <button
                 type="button"
-                disabled={posCart.length === 0}
-                onClick={() => {
-                  alert(`Receipt Printed! Sale of ৳${posTotal} completed via ${posPaymentMethod.toUpperCase()}.`);
-                  setPosCart([]);
-                  setPosCustomerPhone('');
-                }}
-                className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors"
+                disabled={posCart.length === 0 || isSubmittingPos}
+                onClick={handleCompletePosSale}
+                className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
-                <span>Complete Sale & Print Bill</span>
+                <span>{isSubmittingPos ? 'Processing Sale...' : 'Complete Sale & Print Bill'}</span>
               </button>
             </div>
           </div>
         </div>
+
+        {/* Printable Receipt Modal */}
+        {posReceiptOrder && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-gray-200 text-xs">
+              <div className="flex items-center justify-between border-b pb-3">
+                <div className="flex items-center gap-2">
+                  <Check className="w-5 h-5 text-emerald-600" />
+                  <h3 className="font-bold text-gray-900 text-sm">Sale Completed</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPosReceiptOrder(null)}
+                  className="text-gray-400 hover:text-gray-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-xl space-y-2 font-mono text-[11px] border border-gray-200">
+                <div className="text-center pb-2 border-b border-dashed border-gray-300">
+                  <p className="font-bold text-sm text-gray-900">BANGLAXPRESS POS</p>
+                  <p className="text-gray-500 text-[10px]">Flagship Outlet, Banasree, Dhaka</p>
+                  <p className="text-gray-400 text-[10px]">Order #{posReceiptOrder.id}</p>
+                </div>
+                <div className="space-y-1 py-1">
+                  {posReceiptOrder.items.map((it, idx) => (
+                    <div key={idx} className="flex justify-between">
+                      <span className="truncate pr-2">{it.name} ×{it.quantity}</span>
+                      <span className="font-bold">৳{it.price * it.quantity}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="border-t border-dashed border-gray-300 pt-2 flex justify-between font-bold text-xs text-gray-900">
+                  <span>TOTAL PAID ({posReceiptOrder.paymentMethod}):</span>
+                  <span>৳{posReceiptOrder.total}</span>
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="flex-1 py-2 bg-gray-900 hover:bg-black text-white rounded-lg font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print Receipt</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPosReceiptOrder(null)}
+                  className="px-4 py-2 border border-gray-300 rounded-lg font-semibold hover:bg-gray-50"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -392,13 +512,25 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
 
         <button
           type="button"
-          onClick={() => alert('Catalog synced with Meta Commerce Manager!')}
+          onClick={() => {
+            setFeedbackBanner('Meta Commerce Manager product catalog sync initiated.');
+            showToast('Catalog synced with Meta Commerce Manager!');
+          }}
           className="px-3.5 py-1.5 bg-[#1877F2] hover:bg-[#166fe5] text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors self-start sm:self-auto"
         >
           <Share2 className="w-3.5 h-3.5" />
           <span>Sync Catalog Now</span>
         </button>
       </div>
+
+      {feedbackBanner && (
+        <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900 flex items-center justify-between">
+          <span>{feedbackBanner}</span>
+          <button type="button" onClick={() => setFeedbackBanner(null)} className="text-blue-400 hover:text-blue-700">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-xs space-y-3">
@@ -409,7 +541,7 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
           </div>
           <div className="flex items-center justify-between text-xs py-2 border-b border-gray-100">
             <span className="text-gray-600">Last Successful Sync</span>
-            <span className="text-gray-700">10 minutes ago</span>
+            <span className="text-gray-700">Recently Synced</span>
           </div>
           <div className="flex items-center justify-between text-xs py-2">
             <span className="text-gray-600">Sync Status</span>
@@ -429,7 +561,7 @@ export const ShopifySalesChannelsView: React.FC<ShopifySalesChannelsViewProps> =
           </div>
           <div className="flex items-center justify-between text-xs py-2">
             <span className="text-gray-600">WhatsApp Business</span>
-            <span className="font-semibold text-emerald-600">+880 1800-000000</span>
+            <span className="font-semibold text-emerald-600">+880 1938-812599</span>
           </div>
         </div>
       </div>

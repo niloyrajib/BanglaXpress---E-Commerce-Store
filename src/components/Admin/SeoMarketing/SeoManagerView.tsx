@@ -19,6 +19,7 @@ import type {
   SeoPageType
 } from '../../../types/seoMarketing';
 import { ScoreBadge } from './shared';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface SeoManagerViewProps {
   bootstrap: SeoMarketingBootstrapPayload;
@@ -113,7 +114,7 @@ export const SeoManagerView: React.FC<SeoManagerViewProps> = ({
           .map((s) => s.trim())
           .filter(Boolean)
       };
-      const res = await fetch('/api/admin/seo-marketing/metadata', {
+      const res = await adminFetch('/api/admin/seo-marketing/metadata', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -136,7 +137,7 @@ export const SeoManagerView: React.FC<SeoManagerViewProps> = ({
     setIsGeneratingAi(true);
     setAiError(null);
     try {
-      const res = await fetch('/api/admin/seo-marketing/ai/seo-writer', {
+      const res = await adminFetch('/api/admin/seo-marketing/ai/seo-writer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -186,7 +187,7 @@ export const SeoManagerView: React.FC<SeoManagerViewProps> = ({
   const handleCreatePage = async () => {
     if (!newPageName.trim()) return;
     try {
-      const res = await fetch('/api/admin/seo-marketing/pages/create', {
+      const res = await adminFetch('/api/admin/seo-marketing/pages/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

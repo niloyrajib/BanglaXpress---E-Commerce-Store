@@ -3,7 +3,9 @@ import express, { type Request, type Response } from 'express';
 import compression from 'compression';
 import path from 'path';
 import fs from 'fs';
-import type { Coupon, DropshipPlatform, HostingProviderType, Order, Product, StoreDomainRecord } from './src/types.ts';
+import dns from 'dns';
+import net from 'net';
+import type { Coupon, DropshipPlatform, HostingProviderType, Order, Product, StoreDomainRecord, ThemeConfig } from './src/types.ts';
 import type {
   AdminRole,
   ImportedProductRecord,
@@ -16,7 +18,10 @@ import type {
   SupplierShipmentRecord,
   SyncIntervalOption
 } from './src/types/dropship.ts';
-import { encryptSecret } from './server/crypto.ts';
+import { decryptSecret, encryptSecret, maskSecret } from './server/crypto.ts';
+import { sanitizePlainText } from './server/contactEmailService.ts';
+import { normalizeBangladeshMobile } from './server/customerService.ts';
+import { registerAdminAuthRoutes, requireAdminAuth, resolveAdminSession } from './server/adminAuth.ts';
 import {
   appendAuditLog,
   buildBootstrapPayload,
@@ -56,7 +61,11 @@ import {
 } from './server/domainService.ts';
 import { buildPublicSeoPixelConfig, registerSeoMarketingRoutes } from './server/seoMarketingRoutes.ts';
 import { registerCmsRoutes } from './server/cmsRoutes.ts';
-import { buildCmsPublicPayload } from './server/cmsService.ts';
+import {
+  buildCmsPublicPayload,
+  syncCollectionMediaToLibrary,
+  syncProductMediaToLibrary
+} from './server/cmsService.ts';
 import { registerCustomerRoutes } from './server/customerRoutes.ts';
 import { startContactEmailQueueLoop } from './server/contactEmailService.ts';
 import {
@@ -80,17 +89,47 @@ import {
 } from './src/utils/routeClassifier.ts';
 import { getCategorySlug, getProductPath, getProductSlug } from './src/utils/productUrl.ts';
 import { resolveCategoryBySlug } from './src/utils/categoryMatcher.ts';
+import {
+  buildDefaultFooterSocialLinks,
+  normalizeAndValidateSocialLinks
+} from './src/utils/footerSocialLinks.ts';
 
-const PORT = Number(process.env.PORT || 3000);
+const rawPort = Number(process.env.APP_PORT || process.env.PORT || 3000);
+const PORT = rawPort === 8080 ? 3000 : rawPort;
 
 function getRequestActor(req: Request): { actor: string; role: AdminRole; permissions: RolePermissions } {
+  const session = req.adminSession || resolveAdminSession(req);
+  if (!session) {
+    return {
+      actor: 'Anonymous',
+      role: 'guest' as AdminRole,
+      permissions: {
+        role: 'guest' as AdminRole,
+        label: 'Unauthenticated',
+        description: 'Unauthenticated Guest',
+        canManageConnections: false,
+        canImportAndEditProducts: false,
+        canPublishProducts: false,
+        canSyncInventory: false,
+        canManageOrders: false,
+        canManagePricingAndFinance: false,
+        canViewCredentialsMeta: false
+      }
+    };
+  }
+
   const headerRole = req.header('x-admin-role');
-  const rawRole = String(headerRole || 'super_admin') as AdminRole;
-  const matched = ROLE_PERMISSIONS_LIST.find((r) => r.role === rawRole);
+  const requestedRole =
+    session.role === 'super_admin' && headerRole
+      ? (String(headerRole) as AdminRole)
+      : session.role;
+  const matched = ROLE_PERMISSIONS_LIST.find((r) => r.role === requestedRole) ||
+    ROLE_PERMISSIONS_LIST.find((r) => r.role === session.role);
+
   const permissions: RolePermissions = matched || {
-    role: rawRole,
-    label: headerRole ? String(headerRole) : 'Restricted',
-    description: 'Restricted Read-Only Role',
+    role: session.role,
+    label: session.role,
+    description: 'Restricted Role',
     canManageConnections: false,
     canImportAndEditProducts: false,
     canPublishProducts: false,
@@ -99,7 +138,7 @@ function getRequestActor(req: Request): { actor: string; role: AdminRole; permis
     canManagePricingAndFinance: false,
     canViewCredentialsMeta: false
   };
-  const actor = String(req.header('x-admin-user') || 'AdminBX').slice(0, 80);
+  const actor = String(session.displayName || session.username || 'AdminBX').slice(0, 80);
   return { actor, role: permissions.role, permissions };
 }
 
@@ -119,6 +158,15 @@ async function startServer() {
   app.set('trust proxy', true);
   app.use(compression());
   app.use(express.json({ limit: '30mb' }));
+
+  // Server-side Admin Auth endpoints & global route protection for /api/admin/* and /api/dropship/*
+  registerAdminAuthRoutes(app);
+  app.use('/api/admin', (req, res, next) =>
+    req.path.startsWith('/auth/') ? next() : requireAdminAuth(req, res, next)
+  );
+  app.use('/api/dropship', (req, res, next) =>
+    req.path === '/aliexpress/callback' ? next() : requireAdminAuth(req, res, next)
+  );
 
   // Loop-safe HTTPS Enforcement, Secondary Domain Redirect & Dynamic 301/302 Redirect Middleware
   // Skips /api/* and static files so admin, APIs & assets never break.
@@ -2230,7 +2278,7 @@ async function startServer() {
     return res.json({ ok: true, success: true, version, collections: list });
   });
 
-  app.post('/api/collections', (req, res) => {
+  app.post('/api/collections', requireAdminAuth, (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
@@ -2357,6 +2405,7 @@ async function startServer() {
       status: 'success',
       details: `Collection ID: ${newCollection.id}`
     });
+    syncCollectionMediaToLibrary(db.cms, newCollection, actor);
     invalidateSitemapCache();
     writeDb(db);
 
@@ -2368,7 +2417,7 @@ async function startServer() {
     });
   });
 
-  app.put('/api/collections/:id', (req, res) => {
+  app.put('/api/collections/:id', requireAdminAuth, (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
@@ -2644,6 +2693,7 @@ async function startServer() {
       status: 'success',
       details: `Collection ID: ${updated.id}`
     });
+    syncCollectionMediaToLibrary(db.cms, updated, actor);
     invalidateSitemapCache();
     writeDb(db);
 
@@ -2656,7 +2706,7 @@ async function startServer() {
     });
   });
 
-  app.delete('/api/collections/:id', (req, res) => {
+  app.delete('/api/collections/:id', requireAdminAuth, (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
@@ -2749,6 +2799,10 @@ async function startServer() {
   });
 
   app.post('/api/admin/purchase-orders', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canSyncInventory && !permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: `Role "${permissions.label}" is not authorized to create purchase orders.` });
+    }
     const body = req.body || {};
     const vendorName = typeof body.vendorName === 'string' ? body.vendorName.trim() : '';
     if (!vendorName) {
@@ -2802,6 +2856,10 @@ async function startServer() {
   });
 
   app.post('/api/admin/purchase-orders/:id/receive', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canSyncInventory && !permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: `Role "${permissions.label}" is not authorized to receive purchase orders.` });
+    }
     const db = readDb();
     const po = db.purchase_orders.find((p) => p.id === req.params.id);
     if (!po) {
@@ -2839,6 +2897,10 @@ async function startServer() {
   });
 
   app.post('/api/admin/transfers', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canSyncInventory && !permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: `Role "${permissions.label}" is not authorized to create stock transfers.` });
+    }
     const body = req.body || {};
     const origin = String(body.origin || '').trim();
     const destination = String(body.destination || '').trim();
@@ -2901,6 +2963,10 @@ async function startServer() {
   });
 
   app.post('/api/admin/transfers/:id/receive', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canSyncInventory && !permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: `Role "${permissions.label}" is not authorized to receive stock transfers.` });
+    }
     const db = readDb();
     const tr = db.stock_transfers.find((t) => t.id === req.params.id);
     if (!tr) {
@@ -2929,6 +2995,10 @@ async function startServer() {
   });
 
   app.post('/api/admin/gift-cards', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManagePricingAndFinance && !permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: `Role "${permissions.label}" is not authorized to issue gift cards.` });
+    }
     const body = req.body || {};
     const customerName = String(body.customerName || '').trim();
     if (!customerName) {
@@ -2975,6 +3045,10 @@ async function startServer() {
   });
 
   app.patch('/api/admin/gift-cards/:id', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManagePricingAndFinance && !permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: `Role "${permissions.label}" is not authorized to update gift cards.` });
+    }
     const db = readDb();
     const card = db.gift_cards.find((g) => g.id === req.params.id);
     if (!card) {
@@ -2994,6 +3068,10 @@ async function startServer() {
   });
 
   app.post('/api/admin/gift-cards/:id/redeem', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManagePricingAndFinance && !permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: `Role "${permissions.label}" is not authorized to redeem gift cards.` });
+    }
     const db = readDb();
     const card = db.gift_cards.find((g) => g.id === req.params.id || g.code === req.params.id);
     if (!card) {
@@ -3031,6 +3109,10 @@ async function startServer() {
 
   // Order Stock Deduction & Cancellation Stock Restoration API
   app.post('/api/admin/inventory/order-sync', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canSyncInventory && !permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: `Role "${permissions.label}" is not authorized to sync order stock.` });
+    }
     const { orderId, action, items } = req.body as {
       orderId: string;
       action: 'deduct' | 'restore';
@@ -3095,19 +3177,78 @@ async function startServer() {
 
   const sanitizeProductMedia = (prod: Product): Product => {
     const prefix = `prod-${prod.id || 'item'}`;
-    const nextImages = Array.isArray(prod.images)
-      ? prod.images.map((u) => extractDataUriImageToMedia(u, prefix)).filter(Boolean)
-      : prod.images;
-    const nextMediaItems = Array.isArray(prod.mediaItems)
-      ? prod.mediaItems.map((m) => ({
-          ...m,
-          url: extractDataUriImageToMedia(m.url, prefix)
-        }))
+    const cleanImg = (u?: string | null) => {
+      if (!u || typeof u !== 'string') return '';
+      const trimmed = u.trim();
+      if (!trimmed || trimmed.startsWith('data:image/svg+xml')) return '';
+      return upgradeStorefrontImageUrl(extractDataUriImageToMedia(trimmed, prefix));
+    };
+
+    const nextMediaItemsRaw = Array.isArray(prod.mediaItems)
+      ? prod.mediaItems
+          .map((m) => ({
+            ...m,
+            url: cleanImg(m?.url)
+          }))
+          .filter((m) => Boolean(m.url))
       : prod.mediaItems;
+
+    let nextMediaItems: Product['mediaItems'] = nextMediaItemsRaw;
+    if (Array.isArray(nextMediaItemsRaw)) {
+      const seen = new Set<string>();
+      const sorted = [...nextMediaItemsRaw].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      const deduped: typeof sorted = [];
+      for (const m of sorted) {
+        if (seen.has(m.url)) continue;
+        seen.add(m.url);
+        deduped.push({
+          ...m,
+          position: deduped.length,
+          isCover: deduped.length === 0
+        });
+      }
+      nextMediaItems = deduped;
+    }
+
+    const rawImages = Array.isArray(prod.images)
+      ? Array.from(new Set(prod.images.map((u) => cleanImg(u)).filter(Boolean)))
+      : [];
+
+    const nextImages = Array.isArray(nextMediaItems)
+      ? nextMediaItems.map((m) => m.url)
+      : rawImages;
+
+    const validImageSet = new Set(nextImages);
+    const nextVariants = Array.isArray(prod.variants)
+      ? prod.variants.map((v) => {
+          if (!v?.image) return v;
+          const cleaned = cleanImg(v.image);
+          return {
+            ...v,
+            image: cleaned && validImageSet.has(cleaned) ? cleaned : nextImages[0]
+          };
+        })
+      : prod.variants;
+
+    let nextSeo = prod.seo;
+    if (nextSeo && typeof nextSeo === 'object') {
+      const seoCopy = { ...nextSeo } as Record<string, unknown>;
+      if (typeof seoCopy.ogImage === 'string' && seoCopy.ogImage.trim()) {
+        const cleanedOg = cleanImg(seoCopy.ogImage);
+        seoCopy.ogImage = cleanedOg && validImageSet.has(cleanedOg) ? cleanedOg : (nextImages[0] || '');
+      }
+      if (typeof seoCopy.twitterImage === 'string' && seoCopy.twitterImage.trim()) {
+        const cleanedTw = cleanImg(seoCopy.twitterImage);
+        seoCopy.twitterImage = cleanedTw && validImageSet.has(cleanedTw) ? cleanedTw : (nextImages[0] || '');
+      }
+      nextSeo = seoCopy as typeof prod.seo;
+    }
     return {
       ...prod,
       images: nextImages,
-      mediaItems: nextMediaItems
+      mediaItems: nextMediaItems,
+      variants: nextVariants,
+      seo: nextSeo
     };
   };
 
@@ -3125,13 +3266,21 @@ async function startServer() {
     rating: prod.rating,
     reviewCount: prod.reviewCount,
     images: (() => {
-      const candidates = [
-        ...(Array.isArray(prod.images) ? prod.images : []),
-        ...(Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => m?.url) : [])
-      ]
-        .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+      const sourceList =
+        Array.isArray(prod.mediaItems) && prod.mediaItems.length > 0
+          ? [...prod.mediaItems]
+              .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+              .map((m) => m?.url)
+          : Array.isArray(prod.images)
+          ? prod.images
+          : [];
+      const candidates = sourceList
+        .filter(
+          (u): u is string =>
+            typeof u === 'string' && u.trim().length > 0 && !u.trim().startsWith('data:image/svg+xml')
+        )
         .map((u) => upgradeStorefrontImageUrl(u));
-      return Array.from(new Set(candidates)).slice(0, 3);
+      return Array.from(new Set(candidates));
     })(),
     inStock: prod.inStock,
     stockCount: prod.stockCount,
@@ -3182,7 +3331,129 @@ async function startServer() {
       collections: StoreCollectionRecord[];
       cmsPublic: ReturnType<typeof buildCmsPublicPayload>;
       seoPublic: ReturnType<typeof buildPublicSeoPixelConfig>;
+      footerConfig: Partial<ThemeConfig['footer']>;
+      themeConfig: Partial<ThemeConfig>;
+      storePublicConfig: ReturnType<typeof buildPublicStoreConfig>;
+      vendorPaymentRules: NonNullable<DropshipDatabaseState['vendor_payment_configs']>['rules'];
       coupons: Coupon[];
+    };
+  };
+
+  const isPrivateOrReservedIp = (ipRaw: string): boolean => {
+    const ip = ipRaw.replace(/^::ffff:/i, '').trim().toLowerCase();
+    if (!ip) return true;
+    if (net.isIPv4(ip)) {
+      const parts = ip.split('.').map(Number);
+      if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return true;
+      const [a, b] = parts;
+      if (a === 0 || a === 10 || a === 127) return true;
+      if (a === 169 && b === 254) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 192 && b === 168) return true;
+      if (a === 100 && b >= 64 && b <= 127) return true;
+      if (a === 198 && (b === 18 || b === 19)) return true;
+      if (a >= 224) return true;
+      return false;
+    }
+    if (net.isIPv6(ip)) {
+      if (ip === '::' || ip === '::1') return true;
+      if (ip.startsWith('fc') || ip.startsWith('fd')) return true;
+      if (ip.startsWith('fe8') || ip.startsWith('fe9') || ip.startsWith('fea') || ip.startsWith('feb')) return true;
+      if (ip.startsWith('ff')) return true;
+      return false;
+    }
+    return true;
+  };
+
+  const validateOutboundExternalUrl = async (
+    rawUrl: string
+  ): Promise<{ valid: true; url: URL; error?: string } | { valid: false; error: string; url?: URL }> => {
+    let parsed: URL;
+    try {
+      parsed = new URL(String(rawUrl || '').trim());
+    } catch {
+      return { valid: false, error: 'Invalid endpoint URL format.' };
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { valid: false, error: 'Only HTTP/HTTPS external URLs are allowed.' };
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return { valid: false, error: 'Local or internal hostnames are blocked.' };
+    }
+    if (net.isIP(host)) {
+      if (isPrivateOrReservedIp(host)) {
+        return { valid: false, error: 'Private, loopback, or link-local IP addresses are blocked.' };
+      }
+      return { valid: true, url: parsed };
+    }
+    try {
+      const records = await dns.promises.lookup(host, { all: true });
+      if (!records || records.length === 0) {
+        return { valid: false, error: 'Endpoint hostname could not be resolved.' };
+      }
+      for (const rec of records) {
+        if (isPrivateOrReservedIp(rec.address)) {
+          return { valid: false, error: 'Endpoint resolves to a blocked private or internal IP range.' };
+        }
+      }
+      return { valid: true, url: parsed };
+    } catch {
+      return { valid: false, error: 'Failed DNS lookup for endpoint hostname.' };
+    }
+  };
+
+  const resolveUpdatedEncryptedSecret = (incoming: unknown, existingEncrypted?: string): string => {
+    if (incoming === undefined) return existingEncrypted || '';
+    const str = String(incoming).trim();
+    if (!str) return '';
+    if (str.includes('••••')) return existingEncrypted || '';
+    return encryptSecret(str);
+  };
+
+  const buildPublicStoreConfig = (db: DropshipDatabaseState) => {
+    const s = db.store_settings;
+    const activeGateways = (s?.customGateways || [])
+      .filter((g) => g.enabled)
+      .map((g) => ({
+        id: g.id,
+        name: g.name,
+        type: g.type,
+        accountNumber: g.accountNumber,
+        instructions: g.instructions,
+        feePercent: g.feePercent,
+        logoColor: g.logoColor,
+        supportedCurrencies: g.supportedCurrencies
+      }));
+    return {
+      storeName: s?.storeName || 'BanglaXpress',
+      storeEmail: s?.storeEmail || 'support@banglaxpress.store',
+      storePhone: s?.storePhone || '+8801938812599',
+      whatsappNumber: s?.whatsappNumber || '+8801938812599',
+      storeAddress: s?.storeAddress || 'Banasree Project, East Rampura, Dhaka-1219, Bangladesh',
+      deliveryInsideDhaka: s?.deliveryInsideDhaka ?? 60,
+      deliveryOutsideDhaka: s?.deliveryOutsideDhaka ?? 120,
+      freeShippingThreshold: s?.freeShippingThreshold ?? 3000,
+      estimatedDeliveryDhaka: s?.estimatedDeliveryDhaka || '24 - 48 Hours',
+      estimatedDeliveryNationwide: s?.estimatedDeliveryNationwide || '48 - 72 Hours',
+      codEnabled: s?.codEnabled ?? true,
+      codMaxLimit: s?.codMaxLimit ?? 50000,
+      bkashEnabled: s?.bkashEnabled ?? true,
+      bkashMerchantNo: s?.bkashMerchantNo || '01700-123456',
+      nagadEnabled: s?.nagadEnabled ?? true,
+      nagadMerchantNo: s?.nagadMerchantNo || '01800-654321',
+      sslEnabled: s?.sslEnabled ?? false,
+      customGateways: activeGateways,
+      refundPolicy: s?.refundPolicy || '',
+      privacyPolicy: s?.privacyPolicy || '',
+      termsPolicy: s?.termsPolicy || '',
+      shippingPolicy: s?.shippingPolicy || ''
     };
   };
 
@@ -3210,6 +3481,17 @@ async function startServer() {
     const allProds = Array.isArray(db.custom_products) ? db.custom_products : [];
     const publicProds = allProds.filter(isPublicProduct);
     const isLean = scope === 'homepage';
+    const footerConfig: Partial<ThemeConfig['footer']> =
+      db.footer_config && typeof db.footer_config === 'object'
+        ? {
+            ...db.footer_config,
+            socialLinks: Array.isArray(db.footer_config.socialLinks)
+              ? db.footer_config.socialLinks
+              : buildDefaultFooterSocialLinks(db.cms?.support)
+          }
+        : {
+            socialLinks: buildDefaultFooterSocialLinks(db.cms?.support)
+          };
     const data = {
       ok: true as const,
       version,
@@ -3220,6 +3502,10 @@ async function startServer() {
       collections: Array.isArray(db.collections) ? db.collections : [],
       cmsPublic: buildCmsPublicPayload(db.cms, db.seo_marketing, { leanHomepage: isLean }),
       seoPublic: buildPublicSeoPixelConfig(db, { leanHomepage: isLean }),
+      footerConfig,
+      themeConfig: (db.theme_config && typeof db.theme_config === 'object' ? db.theme_config : {}) as Partial<ThemeConfig>,
+      storePublicConfig: buildPublicStoreConfig(db),
+      vendorPaymentRules: db.vendor_payment_configs?.rules || [],
       coupons: Array.isArray(db.custom_coupons) ? db.custom_coupons : VALID_COUPONS
     };
     cachedBootstrapByScope[scope] = { version, builtAt: now, data };
@@ -3256,7 +3542,7 @@ async function startServer() {
     res.setHeader('X-BX-Version', String(payload.version));
     res.setHeader(
       'Cache-Control',
-      'public, max-age=0, s-maxage=15, must-revalidate, stale-while-revalidate=30'
+      'public, max-age=0, must-revalidate'
     );
     res.setHeader('Vary', 'Accept-Encoding');
 
@@ -3283,6 +3569,1481 @@ async function startServer() {
   app.get('/api/homepage-data', (req, res) =>
     handleStorefrontBootstrapRequest(req, res, 'homepage')
   );
+
+  // Public & Admin Footer Configuration (Social Media Links + Footer Settings)
+  app.get('/api/footer-settings', (_req, res) => {
+    const db = readDb();
+    const footerConfig: Partial<ThemeConfig['footer']> =
+      db.footer_config && typeof db.footer_config === 'object'
+        ? {
+            ...db.footer_config,
+            socialLinks: Array.isArray(db.footer_config.socialLinks)
+              ? db.footer_config.socialLinks
+              : buildDefaultFooterSocialLinks(db.cms?.support)
+          }
+        : {
+            socialLinks: buildDefaultFooterSocialLinks(db.cms?.support)
+          };
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    return res.json({
+      ok: true,
+      version: getDbVersion(),
+      footerConfig
+    });
+  });
+
+  app.put('/api/admin/footer-settings', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections && !permissions.canImportAndEditProducts) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update footer settings.`
+      });
+    }
+
+    const rawInput =
+      req.body && typeof req.body === 'object' && req.body.footerConfig && typeof req.body.footerConfig === 'object'
+        ? (req.body.footerConfig as Partial<ThemeConfig['footer']>)
+        : (req.body as Partial<ThemeConfig['footer']>);
+
+    if (!rawInput || typeof rawInput !== 'object') {
+      return res.status(400).json({ ok: false, error: 'Invalid footer configuration payload.' });
+    }
+
+    const db = readDb();
+    const existingFooter =
+      db.footer_config && typeof db.footer_config === 'object' ? { ...db.footer_config } : {};
+
+    let validatedSocialLinks = Array.isArray(existingFooter.socialLinks)
+      ? existingFooter.socialLinks
+      : buildDefaultFooterSocialLinks(db.cms?.support);
+
+    if (rawInput.socialLinks !== undefined) {
+      const check = normalizeAndValidateSocialLinks(rawInput.socialLinks);
+      if (!check.valid) {
+        return res.status(400).json({
+          ok: false,
+          error: check.errors[0] || 'Invalid social media link configuration.',
+          errors: check.errors
+        });
+      }
+      validatedSocialLinks = check.links;
+    }
+
+    const sanitizedFooter: Partial<ThemeConfig['footer']> = {
+      ...existingFooter,
+      socialLinks: validatedSocialLinks
+    };
+
+    const stringFields = [
+      'aboutText',
+      'helpline',
+      'whatsapp',
+      'email',
+      'address',
+      'copyrightText',
+      'brandName',
+      'brandSuffix',
+      'logoUrl',
+      'categoriesTitle',
+      'customerCareTitle',
+      'paymentTitle',
+      'courierTitle'
+    ] as const;
+    for (const key of stringFields) {
+      if (typeof rawInput[key] === 'string') {
+        sanitizedFooter[key] = rawInput[key];
+      }
+    }
+    if (rawInput.logoStyle === 'badge' || rawInput.logoStyle === 'transparent') {
+      sanitizedFooter.logoStyle = rawInput.logoStyle;
+    }
+    if (typeof rawInput.showLogo === 'boolean') {
+      sanitizedFooter.showLogo = rawInput.showLogo;
+    }
+    if (Array.isArray(rawInput.categoriesList)) {
+      sanitizedFooter.categoriesList = rawInput.categoriesList;
+    }
+    if (Array.isArray(rawInput.customerCareItems)) {
+      sanitizedFooter.customerCareItems = rawInput.customerCareItems;
+    }
+    if (Array.isArray(rawInput.paymentMethods)) {
+      sanitizedFooter.paymentMethods = rawInput.paymentMethods;
+    }
+    if (Array.isArray(rawInput.couriersList)) {
+      sanitizedFooter.couriersList = rawInput.couriersList;
+    }
+    if (Array.isArray(rawInput.legalLinks)) {
+      sanitizedFooter.legalLinks = rawInput.legalLinks;
+    }
+
+    db.footer_config = sanitizedFooter;
+
+    // Keep CMS support social URLs synced for consistency when Facebook/YouTube/Instagram exist
+    if (db.cms?.support && Array.isArray(validatedSocialLinks)) {
+      const fb = validatedSocialLinks.find((s) => s.icon === 'facebook');
+      const yt = validatedSocialLinks.find((s) => s.icon === 'youtube');
+      const ig = validatedSocialLinks.find((s) => s.icon === 'instagram');
+      if (fb) db.cms.support.facebookUrl = fb.url;
+      if (yt) db.cms.support.youtubeUrl = yt.url;
+      if (ig) db.cms.support.instagramUrl = ig.url;
+      db.cms.support.updatedAt = new Date().toISOString();
+    }
+
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Updated website footer & social media links configuration',
+      category: 'security',
+      status: 'success',
+      details: `Social links count: ${validatedSocialLinks.length} (enabled: ${
+        validatedSocialLinks.filter((s) => s.enabled).length
+      })`
+    });
+
+    writeDb(db);
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
+
+    return res.json({
+      ok: true,
+      version: getDbVersion(),
+      footerConfig: db.footer_config
+    });
+  });
+
+  // =========================================================================
+  // PHASE 3 DB-BACKED STORE SETTINGS, THEME, MARKETS, APPS, BILLING, COURIERS
+  // =========================================================================
+
+  // Public sanitized store & theme config
+  app.get('/api/store/public-config', (_req, res) => {
+    const db = readDb();
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return res.json({
+      ok: true,
+      version: getDbVersion(),
+      storePublicConfig: buildPublicStoreConfig(db),
+      vendorPaymentRules: db.vendor_payment_configs?.rules || [],
+      markets: (db.store_markets || []).filter((m) => m.status === 'active')
+    });
+  });
+
+  app.get('/api/theme-config', (_req, res) => {
+    const db = readDb();
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return res.json({
+      ok: true,
+      version: getDbVersion(),
+      themeConfig: db.theme_config || {},
+      footerConfig: db.footer_config || {}
+    });
+  });
+
+  const normalizeThemeImages = (rawTheme: Partial<ThemeConfig>): Partial<ThemeConfig> => {
+    const copy: Partial<ThemeConfig> = { ...rawTheme };
+    if (copy.hero && Array.isArray(copy.hero.slides)) {
+      copy.hero = {
+        ...copy.hero,
+        slides: copy.hero.slides.map((s, idx) => ({
+          ...s,
+          image: s.image ? extractDataUriImageToMedia(s.image, `theme-hero-${idx}`) : s.image
+        }))
+      };
+    }
+    if (copy.categoriesSection && Array.isArray(copy.categoriesSection.items)) {
+      copy.categoriesSection = {
+        ...copy.categoriesSection,
+        items: copy.categoriesSection.items.map((cat, idx) => ({
+          ...cat,
+          image: cat.image ? extractDataUriImageToMedia(cat.image, `theme-cat-${idx}`) : cat.image
+        }))
+      };
+    }
+    if (copy.promoBanner?.image) {
+      copy.promoBanner = {
+        ...copy.promoBanner,
+        image: extractDataUriImageToMedia(copy.promoBanner.image, 'theme-promo')
+      };
+    }
+    if (copy.header?.logoUrl) {
+      copy.header = {
+        ...copy.header,
+        logoUrl: extractDataUriImageToMedia(copy.header.logoUrl, 'theme-logo')
+      };
+    }
+    if (copy.footer?.logoUrl) {
+      copy.footer = {
+        ...copy.footer,
+        logoUrl: extractDataUriImageToMedia(copy.footer.logoUrl, 'theme-footer-logo')
+      };
+    }
+    return copy;
+  };
+
+  app.get('/api/admin/theme-config', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections && !permissions.canImportAndEditProducts) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized' });
+    }
+    const db = readDb();
+    return res.json({ ok: true, version: getDbVersion(), themeConfig: db.theme_config || {} });
+  });
+
+  app.put('/api/admin/theme-config', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections && !permissions.canImportAndEditProducts) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized to update theme.' });
+    }
+    const raw = (req.body?.themeConfig || req.body) as Partial<ThemeConfig>;
+    if (!raw || typeof raw !== 'object') {
+      return res.status(400).json({ ok: false, error: 'Invalid theme configuration payload.' });
+    }
+    const db = readDb();
+    const normalized = normalizeThemeImages(raw);
+    db.theme_config = normalized;
+    if (normalized.footer) {
+      db.footer_config = {
+        ...(db.footer_config || {}),
+        ...normalized.footer
+      };
+    }
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Updated storefront theme configuration',
+      category: 'security',
+      status: 'success',
+      details: `Saved theme preset & sections (${normalized.sectionsOrder?.length || 0} sections)`
+    });
+    writeDb(db);
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
+    return res.json({ ok: true, version: getDbVersion(), themeConfig: db.theme_config });
+  });
+
+  app.post('/api/admin/theme-config/reset', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized to reset theme.' });
+    }
+    const db = readDb();
+    db.theme_config = {};
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Reset storefront theme configuration to defaults',
+      category: 'security',
+      status: 'success',
+      details: 'Cleared custom overrides in theme_config'
+    });
+    writeDb(db);
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
+    return res.json({ ok: true, version: getDbVersion(), themeConfig: {} });
+  });
+
+  // --- Admin Store Settings ---
+  const formatAdminStoreSettingsResponse = (db: DropshipDatabaseState) => {
+    const s = db.store_settings!;
+    return {
+      storeName: s.storeName,
+      storeLegalName: s.storeLegalName,
+      storeEmail: s.storeEmail,
+      storePhone: s.storePhone,
+      whatsappNumber: s.whatsappNumber,
+      storeAddress: s.storeAddress,
+      storeDomain: s.storeDomain,
+      timezone: s.timezone,
+      currency: s.currency,
+      orderPrefix: s.orderPrefix,
+      planName: s.planName,
+      planPrice: s.planPrice,
+      autoFulfill: s.autoFulfill,
+      lowStockThreshold: s.lowStockThreshold,
+      taxIncludedInPrice: s.taxIncludedInPrice,
+      taxVatRate: s.taxVatRate,
+      taxBinNumber: s.taxBinNumber,
+      deliveryInsideDhaka: s.deliveryInsideDhaka,
+      deliveryOutsideDhaka: s.deliveryOutsideDhaka,
+      freeShippingThreshold: s.freeShippingThreshold,
+      estimatedDeliveryDhaka: s.estimatedDeliveryDhaka,
+      estimatedDeliveryNationwide: s.estimatedDeliveryNationwide,
+      codEnabled: s.codEnabled,
+      codMaxLimit: s.codMaxLimit,
+      checkoutRequiresEmail: s.checkoutRequiresEmail,
+      checkoutRequiresAddress: s.checkoutRequiresAddress,
+      abandonedRecoveryHours: s.abandonedRecoveryHours,
+      bkashEnabled: s.bkashEnabled,
+      bkashMerchantNo: s.bkashMerchantNo,
+      bkashAppKey: s.bkashAppKeyEncrypted ? maskSecret(decryptSecret(s.bkashAppKeyEncrypted)) : '',
+      hasBkashAppKey: Boolean(s.bkashAppKeyEncrypted),
+      bkashSandbox: s.bkashSandbox,
+      nagadEnabled: s.nagadEnabled,
+      nagadMerchantNo: s.nagadMerchantNo,
+      nagadMerchantId: s.nagadMerchantId,
+      nagadSandbox: s.nagadSandbox,
+      sslEnabled: s.sslEnabled,
+      sslStoreId: s.sslStoreId,
+      sslSandbox: s.sslSandbox,
+      customGateways: (s.customGateways || []).map((g) => ({
+        id: g.id,
+        name: g.name,
+        type: g.type,
+        enabled: g.enabled,
+        sandboxMode: g.sandboxMode,
+        accountNumber: g.accountNumber,
+        instructions: g.instructions,
+        endpointUrl: g.endpointUrl,
+        webhookUrl: g.webhookUrl,
+        apiKey: g.encryptedApiKey ? maskSecret(decryptSecret(g.encryptedApiKey)) : '',
+        apiSecret: g.encryptedApiSecret ? maskSecret(decryptSecret(g.encryptedApiSecret)) : '',
+        hasApiKey: Boolean(g.encryptedApiKey),
+        hasApiSecret: Boolean(g.encryptedApiSecret),
+        merchantId: g.merchantId,
+        feePercent: g.feePercent,
+        logoColor: g.logoColor,
+        supportedCurrencies: g.supportedCurrencies,
+        updatedAt: g.updatedAt
+      })),
+      smsProvider: s.smsProvider,
+      smsSenderId: s.smsSenderId,
+      smsApiToken: s.smsApiTokenEncrypted ? maskSecret(decryptSecret(s.smsApiTokenEncrypted)) : '',
+      hasSmsApiToken: Boolean(s.smsApiTokenEncrypted),
+      storefrontToken: s.storefrontTokenEncrypted
+        ? maskSecret(decryptSecret(s.storefrontTokenEncrypted))
+        : '',
+      hasStorefrontToken: Boolean(s.storefrontTokenEncrypted),
+      adminApiKey: s.adminApiKeyEncrypted ? maskSecret(decryptSecret(s.adminApiKeyEncrypted)) : '',
+      hasAdminApiKey: Boolean(s.adminApiKeyEncrypted),
+      webhookSecret: s.webhookSecretEncrypted
+        ? maskSecret(decryptSecret(s.webhookSecretEncrypted))
+        : '',
+      hasWebhookSecret: Boolean(s.webhookSecretEncrypted),
+      emailNotifyNewOrder: s.emailNotifyNewOrder,
+      smsNotifyOrderConfirm: s.smsNotifyOrderConfirm,
+      smsNotifyShipped: s.smsNotifyShipped,
+      senderName: s.senderName,
+      senderEmail: s.senderEmail,
+      locations: s.locations,
+      refundPolicy: s.refundPolicy,
+      privacyPolicy: s.privacyPolicy,
+      termsPolicy: s.termsPolicy,
+      shippingPolicy: s.shippingPolicy,
+      updatedAt: s.updatedAt
+    };
+  };
+
+  app.get('/api/admin/store-settings', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections && !permissions.canManageOrders) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized to view store settings.' });
+    }
+    const db = readDb();
+    return res.json({
+      ok: true,
+      settings: formatAdminStoreSettingsResponse(db),
+      mediaAssetCount: db.cms?.mediaAssets?.length || 0,
+      mediaTotalBytes: (db.cms?.mediaAssets || []).reduce((acc, m) => acc + (Number(m.sizeBytes) || 0), 0)
+    });
+  });
+
+  app.put('/api/admin/store-settings', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Only Admin/Super Admin can update store settings.' });
+    }
+    const body = (req.body || {}) as Record<string, any>;
+    const db = readDb();
+    const prev = db.store_settings!;
+    const nowIso = new Date().toISOString();
+
+    const nextGateways = Array.isArray(body.customGateways)
+      ? body.customGateways.map((gw: any) => {
+          const existingGw = prev.customGateways.find((x) => x.id === gw.id);
+          return {
+            id: sanitizePlainText(String(gw.id || `gw-${Date.now()}`), 64),
+            name: sanitizePlainText(String(gw.name || 'Custom Gateway'), 80),
+            type: ['mfs', 'bank', 'card', 'international', 'custom_api'].includes(gw.type)
+              ? gw.type
+              : 'custom_api',
+            enabled: Boolean(gw.enabled),
+            sandboxMode: Boolean(gw.sandboxMode),
+            accountNumber: sanitizePlainText(String(gw.accountNumber || ''), 80),
+            instructions: sanitizePlainText(String(gw.instructions || ''), 500),
+            endpointUrl: sanitizePlainText(String(gw.endpointUrl || ''), 300),
+            webhookUrl: sanitizePlainText(String(gw.webhookUrl || ''), 300),
+            encryptedApiKey: resolveUpdatedEncryptedSecret(gw.apiKey, existingGw?.encryptedApiKey),
+            encryptedApiSecret: resolveUpdatedEncryptedSecret(
+              gw.apiSecret,
+              existingGw?.encryptedApiSecret
+            ),
+            merchantId: sanitizePlainText(String(gw.merchantId || ''), 80),
+            feePercent: Math.max(0, Math.min(30, Number(gw.feePercent) || 0)),
+            logoColor: sanitizePlainText(String(gw.logoColor || 'bg-indigo-600'), 40),
+            supportedCurrencies: Array.isArray(gw.supportedCurrencies)
+              ? gw.supportedCurrencies.map((c: any) => sanitizePlainText(String(c), 12)).filter(Boolean)
+              : ['BDT'],
+            updatedAt: nowIso
+          };
+        })
+      : prev.customGateways;
+
+    db.store_settings = {
+      ...prev,
+      storeName: body.storeName !== undefined ? sanitizePlainText(String(body.storeName), 100) : prev.storeName,
+      storeLegalName:
+        body.storeLegalName !== undefined
+          ? sanitizePlainText(String(body.storeLegalName), 140)
+          : prev.storeLegalName,
+      storeEmail: body.storeEmail !== undefined ? sanitizePlainText(String(body.storeEmail), 120) : prev.storeEmail,
+      storePhone: body.storePhone !== undefined ? sanitizePlainText(String(body.storePhone), 40) : prev.storePhone,
+      whatsappNumber:
+        body.whatsappNumber !== undefined
+          ? sanitizePlainText(String(body.whatsappNumber), 40)
+          : prev.whatsappNumber,
+      storeAddress:
+        body.storeAddress !== undefined ? sanitizePlainText(String(body.storeAddress), 240) : prev.storeAddress,
+      storeDomain:
+        body.storeDomain !== undefined ? sanitizePlainText(String(body.storeDomain), 120) : prev.storeDomain,
+      timezone: body.timezone !== undefined ? sanitizePlainText(String(body.timezone), 60) : prev.timezone,
+      currency: body.currency !== undefined ? sanitizePlainText(String(body.currency), 30) : prev.currency,
+      orderPrefix:
+        body.orderPrefix !== undefined ? sanitizePlainText(String(body.orderPrefix), 16) : prev.orderPrefix,
+      planName: body.planName !== undefined ? sanitizePlainText(String(body.planName), 80) : prev.planName,
+      planPrice: body.planPrice !== undefined ? sanitizePlainText(String(body.planPrice), 60) : prev.planPrice,
+      autoFulfill: body.autoFulfill !== undefined ? Boolean(body.autoFulfill) : prev.autoFulfill,
+      lowStockThreshold:
+        body.lowStockThreshold !== undefined
+          ? Math.max(0, Math.floor(Number(body.lowStockThreshold) || 0))
+          : prev.lowStockThreshold,
+      taxIncludedInPrice:
+        body.taxIncludedInPrice !== undefined ? Boolean(body.taxIncludedInPrice) : prev.taxIncludedInPrice,
+      taxVatRate:
+        body.taxVatRate !== undefined ? Math.max(0, Math.min(50, Number(body.taxVatRate) || 0)) : prev.taxVatRate,
+      taxBinNumber:
+        body.taxBinNumber !== undefined ? sanitizePlainText(String(body.taxBinNumber), 60) : prev.taxBinNumber,
+      deliveryInsideDhaka:
+        body.deliveryInsideDhaka !== undefined
+          ? Math.max(0, Number(body.deliveryInsideDhaka) || 0)
+          : prev.deliveryInsideDhaka,
+      deliveryOutsideDhaka:
+        body.deliveryOutsideDhaka !== undefined
+          ? Math.max(0, Number(body.deliveryOutsideDhaka) || 0)
+          : prev.deliveryOutsideDhaka,
+      freeShippingThreshold:
+        body.freeShippingThreshold !== undefined
+          ? Math.max(0, Number(body.freeShippingThreshold) || 0)
+          : prev.freeShippingThreshold,
+      estimatedDeliveryDhaka:
+        body.estimatedDeliveryDhaka !== undefined
+          ? sanitizePlainText(String(body.estimatedDeliveryDhaka), 60)
+          : prev.estimatedDeliveryDhaka,
+      estimatedDeliveryNationwide:
+        body.estimatedDeliveryNationwide !== undefined
+          ? sanitizePlainText(String(body.estimatedDeliveryNationwide), 60)
+          : prev.estimatedDeliveryNationwide,
+      codEnabled: body.codEnabled !== undefined ? Boolean(body.codEnabled) : prev.codEnabled,
+      codMaxLimit:
+        body.codMaxLimit !== undefined ? Math.max(0, Number(body.codMaxLimit) || 0) : prev.codMaxLimit,
+      checkoutRequiresEmail:
+        body.checkoutRequiresEmail !== undefined
+          ? Boolean(body.checkoutRequiresEmail)
+          : prev.checkoutRequiresEmail,
+      checkoutRequiresAddress:
+        body.checkoutRequiresAddress !== undefined
+          ? Boolean(body.checkoutRequiresAddress)
+          : prev.checkoutRequiresAddress,
+      abandonedRecoveryHours:
+        body.abandonedRecoveryHours !== undefined
+          ? Math.max(1, Number(body.abandonedRecoveryHours) || 4)
+          : prev.abandonedRecoveryHours,
+      bkashEnabled: body.bkashEnabled !== undefined ? Boolean(body.bkashEnabled) : prev.bkashEnabled,
+      bkashMerchantNo:
+        body.bkashMerchantNo !== undefined
+          ? sanitizePlainText(String(body.bkashMerchantNo), 60)
+          : prev.bkashMerchantNo,
+      bkashAppKeyEncrypted: resolveUpdatedEncryptedSecret(body.bkashAppKey, prev.bkashAppKeyEncrypted),
+      bkashSandbox: body.bkashSandbox !== undefined ? Boolean(body.bkashSandbox) : prev.bkashSandbox,
+      nagadEnabled: body.nagadEnabled !== undefined ? Boolean(body.nagadEnabled) : prev.nagadEnabled,
+      nagadMerchantNo:
+        body.nagadMerchantNo !== undefined
+          ? sanitizePlainText(String(body.nagadMerchantNo), 60)
+          : prev.nagadMerchantNo,
+      nagadMerchantId:
+        body.nagadMerchantId !== undefined
+          ? sanitizePlainText(String(body.nagadMerchantId), 80)
+          : prev.nagadMerchantId,
+      nagadSandbox: body.nagadSandbox !== undefined ? Boolean(body.nagadSandbox) : prev.nagadSandbox,
+      sslEnabled: body.sslEnabled !== undefined ? Boolean(body.sslEnabled) : prev.sslEnabled,
+      sslStoreId:
+        body.sslStoreId !== undefined ? sanitizePlainText(String(body.sslStoreId), 80) : prev.sslStoreId,
+      sslSandbox: body.sslSandbox !== undefined ? Boolean(body.sslSandbox) : prev.sslSandbox,
+      customGateways: nextGateways,
+      smsProvider:
+        body.smsProvider !== undefined ? sanitizePlainText(String(body.smsProvider), 80) : prev.smsProvider,
+      smsSenderId:
+        body.smsSenderId !== undefined ? sanitizePlainText(String(body.smsSenderId), 60) : prev.smsSenderId,
+      smsApiTokenEncrypted: resolveUpdatedEncryptedSecret(body.smsApiToken, prev.smsApiTokenEncrypted),
+      storefrontTokenEncrypted: resolveUpdatedEncryptedSecret(
+        body.storefrontToken,
+        prev.storefrontTokenEncrypted
+      ),
+      adminApiKeyEncrypted: resolveUpdatedEncryptedSecret(body.adminApiKey, prev.adminApiKeyEncrypted),
+      webhookSecretEncrypted: resolveUpdatedEncryptedSecret(
+        body.webhookSecret,
+        prev.webhookSecretEncrypted
+      ),
+      emailNotifyNewOrder:
+        body.emailNotifyNewOrder !== undefined
+          ? Boolean(body.emailNotifyNewOrder)
+          : prev.emailNotifyNewOrder,
+      smsNotifyOrderConfirm:
+        body.smsNotifyOrderConfirm !== undefined
+          ? Boolean(body.smsNotifyOrderConfirm)
+          : prev.smsNotifyOrderConfirm,
+      smsNotifyShipped:
+        body.smsNotifyShipped !== undefined ? Boolean(body.smsNotifyShipped) : prev.smsNotifyShipped,
+      senderName: body.senderName !== undefined ? sanitizePlainText(String(body.senderName), 80) : prev.senderName,
+      senderEmail:
+        body.senderEmail !== undefined ? sanitizePlainText(String(body.senderEmail), 120) : prev.senderEmail,
+      locations: Array.isArray(body.locations) ? body.locations : prev.locations,
+      refundPolicy: body.refundPolicy !== undefined ? sanitizePlainText(String(body.refundPolicy), 4000) : prev.refundPolicy,
+      privacyPolicy:
+        body.privacyPolicy !== undefined ? sanitizePlainText(String(body.privacyPolicy), 4000) : prev.privacyPolicy,
+      termsPolicy: body.termsPolicy !== undefined ? sanitizePlainText(String(body.termsPolicy), 4000) : prev.termsPolicy,
+      shippingPolicy:
+        body.shippingPolicy !== undefined ? sanitizePlainText(String(body.shippingPolicy), 4000) : prev.shippingPolicy,
+      updatedAt: nowIso
+    };
+
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Updated Store Settings & Payment/Delivery Config',
+      category: 'security',
+      status: 'success',
+      details: `Dhaka ৳${db.store_settings.deliveryInsideDhaka}, Outside ৳${db.store_settings.deliveryOutsideDhaka}, Free >= ৳${db.store_settings.freeShippingThreshold}, Custom Gateways: ${db.store_settings.customGateways.length}`
+    });
+    writeDb(db);
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
+    return res.json({
+      ok: true,
+      version: getDbVersion(),
+      settings: formatAdminStoreSettingsResponse(db)
+    });
+  });
+
+  app.post('/api/admin/store-settings/test-endpoint', async (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const rawUrl = String(req.body?.endpointUrl || '').trim();
+    const check = await validateOutboundExternalUrl(rawUrl);
+    if (!check.valid) {
+      return res.status(400).json({ ok: false, error: check.error });
+    }
+    const started = Date.now();
+    try {
+      const resp = await fetch(check.url.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(7000)
+      });
+      return res.json({
+        ok: true,
+        reachable: true,
+        status: resp.status,
+        latencyMs: Date.now() - started,
+        message: `Endpoint reachable (HTTP ${resp.status} in ${Date.now() - started}ms).`
+      });
+    } catch (err: any) {
+      return res.status(502).json({
+        ok: false,
+        reachable: false,
+        error: err?.message || 'Unable to connect to external endpoint.'
+      });
+    }
+  });
+
+  // --- Admin Vendor Payment Rules ---
+  app.get('/api/admin/vendor-payments', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections && !permissions.canManageOrders) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const db = readDb();
+    return res.json({
+      ok: true,
+      rules: db.vendor_payment_configs?.rules || [],
+      customVendors: db.vendor_payment_configs?.customVendors || [],
+      updatedAt: db.vendor_payment_configs?.updatedAt || new Date().toISOString()
+    });
+  });
+
+  app.put('/api/admin/vendor-payments', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const rulesRaw = Array.isArray(req.body?.rules) ? req.body.rules : null;
+    const customVendorsRaw = Array.isArray(req.body?.customVendors) ? req.body.customVendors : null;
+    const db = readDb();
+    const prev = db.vendor_payment_configs!;
+    const nowIso = new Date().toISOString();
+
+    const nextRules = rulesRaw
+      ? rulesRaw.map((r: any) => ({
+          vendorName: sanitizePlainText(String(r.vendorName || ''), 80),
+          bkashEnabled: Boolean(r.bkashEnabled),
+          nagadEnabled: Boolean(r.nagadEnabled),
+          codEnabled: Boolean(r.codEnabled),
+          customBkashNumber: r.customBkashNumber
+            ? sanitizePlainText(String(r.customBkashNumber), 30)
+            : undefined,
+          customNagadNumber: r.customNagadNumber
+            ? sanitizePlainText(String(r.customNagadNumber), 30)
+            : undefined,
+          paymentNote: r.paymentNote ? sanitizePlainText(String(r.paymentNote), 200) : undefined,
+          updatedAt: r.updatedAt || nowIso
+        })).filter((r: any) => r.vendorName)
+      : prev.rules;
+
+    const nextCustomVendors: string[] = customVendorsRaw
+      ? Array.from(
+          new Set<string>(
+            customVendorsRaw
+              .map((v: any) => sanitizePlainText(String(v || ''), 80).trim())
+              .filter(Boolean)
+          )
+        )
+      : prev.customVendors;
+
+    db.vendor_payment_configs = {
+      rules: nextRules,
+      customVendors: nextCustomVendors,
+      updatedAt: nowIso
+    };
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Updated vendor payment rules',
+      category: 'security',
+      status: 'success',
+      details: `${nextRules.length} vendor rule(s) persisted`
+    });
+    writeDb(db);
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
+    return res.json({
+      ok: true,
+      rules: db.vendor_payment_configs.rules,
+      customVendors: db.vendor_payment_configs.customVendors
+    });
+  });
+
+  app.post('/api/admin/vendor-payments/reset', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const db = readDb();
+    const nowIso = new Date().toISOString();
+    db.vendor_payment_configs = {
+      rules: [
+        { vendorName: 'Merrono', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: nowIso },
+        { vendorName: 'Apple', bkashEnabled: true, nagadEnabled: false, codEnabled: true, updatedAt: nowIso },
+        { vendorName: 'Samsung', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: nowIso },
+        { vendorName: 'Xiaomi', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: nowIso },
+        { vendorName: 'Anker', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: nowIso },
+        { vendorName: 'Baseus', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: nowIso }
+      ],
+      customVendors: [],
+      updatedAt: nowIso
+    };
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Reset vendor payment rules to defaults',
+      category: 'security',
+      status: 'success',
+      details: 'Restored default vendor payment matrix'
+    });
+    writeDb(db);
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
+    return res.json({
+      ok: true,
+      rules: db.vendor_payment_configs.rules,
+      customVendors: db.vendor_payment_configs.customVendors
+    });
+  });
+
+  // --- Admin Markets CRUD ---
+  app.get('/api/admin/markets', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections && !permissions.canImportAndEditProducts) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const db = readDb();
+    return res.json({ ok: true, markets: db.store_markets || [] });
+  });
+
+  app.post('/api/admin/markets', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const b = req.body || {};
+    const name = sanitizePlainText(String(b.name || ''), 100).trim();
+    const currency = sanitizePlainText(String(b.currency || ''), 30).trim();
+    if (!name || !currency) {
+      return res.status(400).json({ ok: false, error: 'Market name and currency are required.' });
+    }
+    const db = readDb();
+    const markets = Array.isArray(db.store_markets) ? db.store_markets : [];
+    const created = {
+      id: `mkt-${Date.now()}`,
+      name,
+      flag: sanitizePlainText(String(b.flag || '🏳️'), 16) || '🏳️',
+      currency,
+      rate: sanitizePlainText(String(b.rate || '1.00'), 40) || '1.00',
+      languages: Array.isArray(b.languages) && b.languages.length > 0
+        ? b.languages.map((l: any) => sanitizePlainText(String(l), 40)).filter(Boolean)
+        : ['English'],
+      shippingZone: sanitizePlainText(String(b.shippingZone || 'Worldwide'), 120) || 'Worldwide',
+      status: (b.status === 'inactive' ? 'inactive' : 'active') as 'active' | 'inactive',
+      primary: false,
+      domain: sanitizePlainText(String(b.domain || 'banglaxpress.store'), 120),
+      taxRate: Math.max(0, Math.min(50, Number(b.taxRate) || 0)),
+      updatedAt: new Date().toISOString()
+    };
+    db.store_markets = [...markets, created];
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Created market ${created.name}`,
+      category: 'security',
+      status: 'success',
+      details: `${created.currency}, shipping: ${created.shippingZone}`
+    });
+    writeDb(db);
+    return res.status(201).json({ ok: true, market: created, markets: db.store_markets });
+  });
+
+  app.put('/api/admin/markets/:id', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const id = String(req.params.id || '').trim();
+    const db = readDb();
+    const markets = Array.isArray(db.store_markets) ? db.store_markets : [];
+    const idx = markets.findIndex((m) => m.id === id);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: 'Market not found.' });
+    }
+    const b = req.body || {};
+    const existing = markets[idx];
+    const nextPrimary = b.primary !== undefined ? Boolean(b.primary) : existing.primary;
+    const updated = {
+      ...existing,
+      name: b.name !== undefined ? sanitizePlainText(String(b.name), 100) : existing.name,
+      flag: b.flag !== undefined ? sanitizePlainText(String(b.flag), 16) : existing.flag,
+      currency: b.currency !== undefined ? sanitizePlainText(String(b.currency), 30) : existing.currency,
+      rate: b.rate !== undefined ? sanitizePlainText(String(b.rate), 40) : existing.rate,
+      languages: Array.isArray(b.languages)
+        ? b.languages.map((l: any) => sanitizePlainText(String(l), 40)).filter(Boolean)
+        : existing.languages,
+      shippingZone:
+        b.shippingZone !== undefined
+          ? sanitizePlainText(String(b.shippingZone), 120)
+          : existing.shippingZone,
+      status: (b.status === 'active' || b.status === 'inactive'
+        ? b.status
+        : existing.status) as 'active' | 'inactive',
+      primary: nextPrimary,
+      domain: b.domain !== undefined ? sanitizePlainText(String(b.domain), 120) : existing.domain,
+      taxRate: b.taxRate !== undefined ? Math.max(0, Math.min(50, Number(b.taxRate) || 0)) : existing.taxRate,
+      updatedAt: new Date().toISOString()
+    };
+    db.store_markets = markets.map((m, i) =>
+      i === idx ? updated : nextPrimary ? { ...m, primary: false } : m
+    );
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Updated market ${updated.name}`,
+      category: 'security',
+      status: 'success',
+      details: `status=${updated.status}, rate=${updated.rate}`
+    });
+    writeDb(db);
+    return res.json({ ok: true, market: updated, markets: db.store_markets });
+  });
+
+  app.delete('/api/admin/markets/:id', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const id = String(req.params.id || '').trim();
+    const db = readDb();
+    const markets = Array.isArray(db.store_markets) ? db.store_markets : [];
+    const target = markets.find((m) => m.id === id);
+    if (!target) {
+      return res.status(404).json({ ok: false, error: 'Market not found.' });
+    }
+    if (target.primary) {
+      return res.status(400).json({ ok: false, error: 'Primary market cannot be deleted.' });
+    }
+    db.store_markets = markets.filter((m) => m.id !== id);
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Deleted market ${target.name}`,
+      category: 'security',
+      status: 'success',
+      details: `Market ID ${id}`
+    });
+    writeDb(db);
+    return res.json({ ok: true, markets: db.store_markets });
+  });
+
+  // --- Admin Installed Apps & Custom Connectors ---
+  const formatAdminApps = (db: DropshipDatabaseState) =>
+    (db.installed_apps || []).map((appRow) => ({
+      ...appRow,
+      fields: appRow.fields.map((f) => ({
+        key: f.key,
+        label: f.label,
+        type: f.type,
+        value:
+          f.type === 'password'
+            ? f.encryptedValue
+              ? maskSecret(decryptSecret(f.encryptedValue))
+              : ''
+            : f.value,
+        hasSecret: f.type === 'password' ? Boolean(f.encryptedValue) : undefined,
+        options: f.options,
+        placeholder: f.placeholder
+      }))
+    }));
+
+  app.get('/api/admin/apps', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const db = readDb();
+    return res.json({ ok: true, apps: formatAdminApps(db) });
+  });
+
+  app.put('/api/admin/apps', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const incomingApps = Array.isArray(req.body?.apps) ? req.body.apps : null;
+    if (!incomingApps) {
+      return res.status(400).json({ ok: false, error: 'Invalid apps list.' });
+    }
+    const db = readDb();
+    const prevApps = db.installed_apps || [];
+    const nowIso = new Date().toISOString();
+
+    db.installed_apps = incomingApps.map((appRow: any) => {
+      const existingApp = prevApps.find((a) => a.id === appRow.id);
+      const nextFields = (Array.isArray(appRow.fields) ? appRow.fields : []).map((f: any) => {
+        const prevField = existingApp?.fields.find((pf) => pf.key === f.key);
+        if (f.type === 'password') {
+          const encryptedValue = resolveUpdatedEncryptedSecret(f.value, prevField?.encryptedValue);
+          return {
+            key: sanitizePlainText(String(f.key || ''), 50),
+            label: sanitizePlainText(String(f.label || f.key || ''), 80),
+            type: 'password' as const,
+            value: '',
+            encryptedValue,
+            options: f.options,
+            placeholder: f.placeholder
+          };
+        }
+        return {
+          key: sanitizePlainText(String(f.key || ''), 50),
+          label: sanitizePlainText(String(f.label || f.key || ''), 80),
+          type: (['text', 'select', 'toggle'].includes(f.type) ? f.type : 'text') as
+            | 'text'
+            | 'select'
+            | 'toggle',
+          value: sanitizePlainText(String(f.value ?? ''), 300),
+          options: f.options,
+          placeholder: f.placeholder
+        };
+      });
+      return {
+        id: sanitizePlainText(String(appRow.id || `app-${Date.now()}`), 64),
+        name: sanitizePlainText(String(appRow.name || 'Custom App'), 100),
+        category: sanitizePlainText(String(appRow.category || 'Custom Integration'), 60),
+        description: sanitizePlainText(String(appRow.description || ''), 300),
+        developer: sanitizePlainText(String(appRow.developer || 'BanglaXpress Admin'), 80),
+        connected: Boolean(appRow.connected),
+        installedAt: appRow.connected ? appRow.installedAt || nowIso : appRow.installedAt,
+        lastTestedAt: appRow.lastTestedAt || existingApp?.lastTestedAt,
+        endpointUrl: appRow.endpointUrl
+          ? sanitizePlainText(String(appRow.endpointUrl), 300)
+          : existingApp?.endpointUrl || '',
+        fields: nextFields
+      };
+    });
+
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Updated App & Connector Configurations',
+      category: 'security',
+      status: 'success',
+      details: `${db.installed_apps.filter((a) => a.connected).length} of ${db.installed_apps.length} apps connected`
+    });
+    writeDb(db);
+    return res.json({ ok: true, apps: formatAdminApps(db) });
+  });
+
+  app.post('/api/admin/apps/:id/test', async (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const id = String(req.params.id || '').trim();
+    const db = readDb();
+    const appRow = (db.installed_apps || []).find((a) => a.id === id);
+    if (!appRow) {
+      return res.status(404).json({ ok: false, error: 'App not found.' });
+    }
+    const targetUrl = String(req.body?.endpointUrl || appRow.endpointUrl || '').trim();
+    if (!targetUrl) {
+      return res.status(400).json({ ok: false, error: 'No endpoint URL configured for this connector.' });
+    }
+    const urlCheck = await validateOutboundExternalUrl(targetUrl);
+    if (!urlCheck.valid) {
+      return res.status(400).json({ ok: false, error: urlCheck.error });
+    }
+    const started = Date.now();
+    try {
+      const resp = await fetch(urlCheck.url.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(7000)
+      });
+      appRow.lastTestedAt = new Date().toISOString();
+      writeDb(db);
+      return res.json({
+        ok: true,
+        reachable: true,
+        status: resp.status,
+        latencyMs: Date.now() - started,
+        lastTestedAt: appRow.lastTestedAt,
+        message: `${appRow.name} endpoint responded HTTP ${resp.status} (${Date.now() - started}ms).`
+      });
+    } catch (err: any) {
+      return res.status(502).json({
+        ok: false,
+        reachable: false,
+        error: err?.message || `Failed connecting to ${appRow.name} endpoint.`
+      });
+    }
+  });
+
+  app.delete('/api/admin/apps/:id', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const id = String(req.params.id || '').trim();
+    const db = readDb();
+    const apps = db.installed_apps || [];
+    const target = apps.find((a) => a.id === id);
+    if (!target) {
+      return res.status(404).json({ ok: false, error: 'App not found.' });
+    }
+    if (id.startsWith('app-custom-')) {
+      db.installed_apps = apps.filter((a) => a.id !== id);
+    } else {
+      target.connected = false;
+      target.fields = target.fields.map((f) => ({
+        ...f,
+        value: f.type === 'toggle' ? f.value : '',
+        encryptedValue: ''
+      }));
+    }
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Disconnected/removed app ${target.name}`,
+      category: 'security',
+      status: 'success',
+      details: `App ID ${id}`
+    });
+    writeDb(db);
+    return res.json({ ok: true, apps: formatAdminApps(db) });
+  });
+
+  // --- Admin Billing (Masked metadata ONLY — never stores PAN/CVC!) ---
+  app.get('/api/admin/billing', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const db = readDb();
+    return res.json({ ok: true, billing: db.billing_config });
+  });
+
+  app.put('/api/admin/billing', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const b = req.body || {};
+    const db = readDb();
+    const prev = db.billing_config!;
+    db.billing_config = {
+      ...prev,
+      planName: b.planName !== undefined ? sanitizePlainText(String(b.planName), 80) : prev.planName,
+      billingCycle:
+        b.billingCycle !== undefined ? sanitizePlainText(String(b.billingCycle), 60) : prev.billingCycle,
+      billingCurrency:
+        b.billingCurrency !== undefined
+          ? sanitizePlainText(String(b.billingCurrency), 30)
+          : prev.billingCurrency,
+      billingAddress: b.billingAddress
+        ? {
+            company: sanitizePlainText(String(b.billingAddress.company || prev.billingAddress.company), 120),
+            street: sanitizePlainText(String(b.billingAddress.street || prev.billingAddress.street), 160),
+            city: sanitizePlainText(String(b.billingAddress.city || prev.billingAddress.city), 80),
+            postalCode: sanitizePlainText(String(b.billingAddress.postalCode || prev.billingAddress.postalCode), 24),
+            country: sanitizePlainText(String(b.billingAddress.country || prev.billingAddress.country), 60),
+            binNumber: sanitizePlainText(String(b.billingAddress.binNumber ?? prev.billingAddress.binNumber ?? ''), 60)
+          }
+        : prev.billingAddress,
+      updatedAt: new Date().toISOString()
+    };
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Updated Billing Profile & Currency Settings',
+      category: 'security',
+      status: 'success',
+      details: `Currency: ${db.billing_config.billingCurrency}, City: ${db.billing_config.billingAddress.city}`
+    });
+    writeDb(db);
+    return res.json({ ok: true, billing: db.billing_config });
+  });
+
+  app.post('/api/admin/billing/payment-methods', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const b = req.body || {};
+    // Accept only tokenized/masked digits — never persist raw card number or CVC
+    const rawDigits = String(b.last4 || b.cardNumber || '').replace(/\D/g, '');
+    if (rawDigits.length < 4) {
+      return res.status(400).json({ ok: false, error: 'Please provide a valid card ending in 4 digits.' });
+    }
+    const last4 = rawDigits.slice(-4);
+    const brand =
+      sanitizePlainText(String(b.brand || ''), 32) ||
+      (rawDigits.startsWith('4') ? 'Visa' : rawDigits.startsWith('5') ? 'Mastercard' : 'Card');
+    const expMonth = sanitizePlainText(String(b.expMonth || ''), 2).replace(/\D/g, '').padStart(2, '0');
+    const expYear = sanitizePlainText(String(b.expYear || ''), 4).replace(/\D/g, '');
+    if (!expMonth || !expYear) {
+      return res.status(400).json({ ok: false, error: 'Expiry month and year are required.' });
+    }
+    const db = readDb();
+    const billing = db.billing_config!;
+    const makePrimary = Boolean(b.isPrimary) || billing.paymentMethods.length === 0;
+    const method = {
+      id: `pm-${Date.now()}`,
+      brand,
+      last4,
+      expMonth,
+      expYear,
+      cardholderName: b.cardholderName ? sanitizePlainText(String(b.cardholderName), 80) : undefined,
+      isPrimary: makePrimary,
+      addedAt: new Date().toISOString()
+    };
+    billing.paymentMethods = [
+      ...billing.paymentMethods.map((pm) => (makePrimary ? { ...pm, isPrimary: false } : pm)),
+      method
+    ];
+    billing.updatedAt = new Date().toISOString();
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Added billing card ending in ${last4}`,
+      category: 'security',
+      status: 'success',
+      details: `${brand} •••• ${last4} (exp ${expMonth}/${expYear})`
+    });
+    writeDb(db);
+    return res.status(201).json({ ok: true, method, billing });
+  });
+
+  app.delete('/api/admin/billing/payment-methods/:id', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const id = String(req.params.id || '').trim();
+    const db = readDb();
+    const billing = db.billing_config!;
+    billing.paymentMethods = billing.paymentMethods.filter((pm) => pm.id !== id);
+    if (billing.paymentMethods.length > 0 && !billing.paymentMethods.some((pm) => pm.isPrimary)) {
+      billing.paymentMethods[0].isPrimary = true;
+    }
+    billing.updatedAt = new Date().toISOString();
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Removed billing payment method ${id}`,
+      category: 'security',
+      status: 'success',
+      details: `Remaining payment methods: ${billing.paymentMethods.length}`
+    });
+    writeDb(db);
+    return res.json({ ok: true, billing });
+  });
+
+  app.post('/api/admin/billing/bills/:id/pay', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const id = String(req.params.id || '').trim();
+    const db = readDb();
+    const billing = db.billing_config!;
+    const bill = billing.bills.find((b) => b.id === id);
+    if (!bill) {
+      return res.status(404).json({ ok: false, error: 'Bill not found.' });
+    }
+    bill.status = 'paid';
+    bill.paidAt = new Date().toISOString();
+    billing.updatedAt = bill.paidAt;
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Marked bill ${bill.billNumber} as paid`,
+      category: 'security',
+      status: 'success',
+      details: `Amount: ৳${bill.amountBDT}`
+    });
+    writeDb(db);
+    return res.json({ ok: true, bill, billing });
+  });
+
+  // --- Admin Courier Configs, Document Settings & Real Fraud History Query ---
+  const formatAdminCouriers = (db: DropshipDatabaseState) => {
+    const primaryDomain = normalizeDomainName(db.domain_config?.primaryDomain || 'banglaxpress.store').replace(/^www\./, '');
+    return (db.courier_configs || []).map((c) => {
+      const maskedSecrets: Record<string, string> = {};
+      const hasSecrets: Record<string, boolean> = {};
+      for (const [k, enc] of Object.entries(c.encryptedFields || {})) {
+        hasSecrets[k] = Boolean(enc);
+        maskedSecrets[k] = enc ? maskSecret(decryptSecret(enc)) : '';
+      }
+      return {
+        id: c.id,
+        name: c.name,
+        enabled: c.enabled,
+        isSandbox: c.isSandbox,
+        webhookUrl: `https://${primaryDomain}/api/webhooks/courier/${c.id}`,
+        webhookSecret: c.webhookSecretEncrypted
+          ? maskSecret(decryptSecret(c.webhookSecretEncrypted))
+          : '',
+        hasWebhookSecret: Boolean(c.webhookSecretEncrypted),
+        fields: c.fields,
+        secretFields: maskedSecrets,
+        hasSecrets,
+        lastTestedAt: c.lastTestedAt,
+        lastTestStatus: c.lastTestStatus,
+        lastTestMessage: c.lastTestMessage,
+        updatedAt: c.updatedAt
+      };
+    });
+  };
+
+  app.get('/api/admin/couriers', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const db = readDb();
+    return res.json({
+      ok: true,
+      couriers: formatAdminCouriers(db),
+      documents: db.courier_documents
+    });
+  });
+
+  app.put('/api/admin/couriers/:id', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Only Admin/Super Admin can edit courier credentials.' });
+    }
+    const id = String(req.params.id || '').trim();
+    const db = readDb();
+    const list = db.courier_configs || [];
+    const idx = list.findIndex((c) => c.id === id);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: 'Courier provider not found.' });
+    }
+    const existing = list[idx];
+    const b = req.body || {};
+    const nextEncrypted: Record<string, string> = { ...existing.encryptedFields };
+    if (b.secretFields && typeof b.secretFields === 'object') {
+      for (const [k, v] of Object.entries(b.secretFields)) {
+        if (Object.prototype.hasOwnProperty.call(existing.encryptedFields, k)) {
+          nextEncrypted[k] = resolveUpdatedEncryptedSecret(v, existing.encryptedFields[k]);
+        }
+      }
+    }
+    const nextFields: Record<string, string> = { ...existing.fields };
+    if (b.fields && typeof b.fields === 'object') {
+      for (const [k, v] of Object.entries(b.fields)) {
+        nextFields[k] = sanitizePlainText(String(v ?? ''), 300);
+      }
+    }
+
+    list[idx] = {
+      ...existing,
+      enabled: b.enabled !== undefined ? Boolean(b.enabled) : existing.enabled,
+      isSandbox: b.isSandbox !== undefined ? Boolean(b.isSandbox) : existing.isSandbox,
+      webhookSecretEncrypted: resolveUpdatedEncryptedSecret(
+        b.webhookSecret,
+        existing.webhookSecretEncrypted
+      ),
+      fields: nextFields,
+      encryptedFields: nextEncrypted,
+      updatedAt: new Date().toISOString()
+    };
+    db.courier_configs = list;
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Updated courier config for ${existing.name}`,
+      category: 'security',
+      status: 'success',
+      details: `enabled=${list[idx].enabled}, sandbox=${list[idx].isSandbox}`
+    });
+    writeDb(db);
+    return res.json({
+      ok: true,
+      courier: formatAdminCouriers(db).find((c) => c.id === id),
+      couriers: formatAdminCouriers(db)
+    });
+  });
+
+  app.post('/api/admin/couriers/:id/test', async (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections && !permissions.canManageOrders) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const id = String(req.params.id || '').trim();
+    const db = readDb();
+    const courier = (db.courier_configs || []).find((c) => c.id === id);
+    if (!courier) {
+      return res.status(404).json({ ok: false, error: 'Courier provider not found.' });
+    }
+    const targetUrl = String(req.body?.baseUrl || courier.fields.baseUrl || '').trim();
+    const check = await validateOutboundExternalUrl(targetUrl);
+    if (!check.valid) {
+      return res.status(400).json({ ok: false, error: check.error });
+    }
+    const started = Date.now();
+    try {
+      const resp = await fetch(check.url.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(7000)
+      });
+      courier.lastTestedAt = new Date().toISOString();
+      courier.lastTestStatus = 'ok';
+      courier.lastTestMessage = `Gateway reachable (HTTP ${resp.status} in ${Date.now() - started}ms)`;
+      writeDb(db);
+      return res.json({
+        ok: true,
+        status: resp.status,
+        latencyMs: Date.now() - started,
+        message: courier.lastTestMessage,
+        courier: formatAdminCouriers(db).find((c) => c.id === id)
+      });
+    } catch (err: any) {
+      courier.lastTestedAt = new Date().toISOString();
+      courier.lastTestStatus = 'error';
+      courier.lastTestMessage = err?.message || 'Gateway connection failed';
+      writeDb(db);
+      return res.status(502).json({
+        ok: false,
+        error: courier.lastTestMessage
+      });
+    }
+  });
+
+  app.put('/api/admin/couriers/documents', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections && !permissions.canManageOrders) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const b = req.body || {};
+    const db = readDb();
+    const prev = db.courier_documents!;
+    const nextLabelLogo =
+      b.shippingLabel?.logoDataUrl !== undefined
+        ? b.shippingLabel.logoDataUrl
+          ? extractDataUriImageToMedia(String(b.shippingLabel.logoDataUrl), 'shipping-label-logo')
+          : ''
+        : prev.shippingLabel.logoDataUrl;
+    const nextInvoiceLogo =
+      b.invoice?.logoDataUrl !== undefined
+        ? b.invoice.logoDataUrl
+          ? extractDataUriImageToMedia(String(b.invoice.logoDataUrl), 'invoice-logo')
+          : ''
+        : prev.invoice.logoDataUrl;
+
+    db.courier_documents = {
+      shippingLabel: {
+        ...prev.shippingLabel,
+        ...(b.shippingLabel || {}),
+        logoDataUrl: nextLabelLogo
+      },
+      invoice: {
+        ...prev.invoice,
+        ...(b.invoice || {}),
+        logoDataUrl: nextInvoiceLogo
+      },
+      updatedAt: new Date().toISOString()
+    };
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: 'Updated courier shipping label & invoice templates',
+      category: 'order',
+      status: 'success',
+      details: 'Persisted label & invoice templates to DB'
+    });
+    writeDb(db);
+    return res.json({ ok: true, documents: db.courier_documents });
+  });
+
+  // Real DB-driven fraud / delivery history lookup for normalized BD phone number
+  app.post('/api/admin/couriers/fraud-check', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized.' });
+    }
+    const rawPhone = String(req.body?.phone || '').trim();
+    const norm = normalizeBangladeshMobile(rawPhone);
+    if (!norm.valid || !norm.local) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Valid 11-digit Bangladesh mobile number (01XXXXXXXXX) is required.'
+      });
+    }
+    const db = readDb();
+    const matchingOrders = (db.store_orders || []).filter((ord) => {
+      const n = normalizeBangladeshMobile(ord.phone || '');
+      return n.valid && n.local === norm.local;
+    });
+
+    const deliveredCount = matchingOrders.filter((o) => o.status === 'delivered').length;
+    const cancelledCount = matchingOrders.filter((o) => o.status === 'cancelled').length;
+    const inProgressCount = matchingOrders.filter(
+      (o) => o.status !== 'delivered' && o.status !== 'cancelled'
+    ).length;
+    const settledCount = deliveredCount + cancelledCount;
+    const successRate =
+      settledCount > 0
+        ? Math.round((deliveredCount / settledCount) * 100)
+        : matchingOrders.length > 0
+        ? 100
+        : 0;
+
+    let riskLevel: 'low' | 'medium' | 'high' | 'critical' | 'no_data' = 'no_data';
+    let recommendation =
+      'No prior store order history found for this mobile number. Standard order confirmation recommended.';
+    if (matchingOrders.length > 0) {
+      if (cancelledCount >= 3 && successRate < 45) {
+        riskLevel = 'critical';
+        recommendation =
+          'CRITICAL RISK: Multiple prior cancellations on record. Require advance delivery charge or manual phone confirmation before dispatch.';
+      } else if (cancelledCount >= 2 && successRate < 65) {
+        riskLevel = 'high';
+        recommendation =
+          'HIGH RISK: Elevated cancellation rate detected in store order history. Confirm order via phone before shipping.';
+      } else if (cancelledCount >= 1 && successRate < 85) {
+        riskLevel = 'medium';
+        recommendation =
+          'MODERATE RISK: At least one prior cancellation on record. Verify delivery address carefully.';
+      } else {
+        riskLevel = 'low';
+        recommendation =
+          'TRUSTED CUSTOMER HISTORY: Reliable order completion record in BanglaXpress database.';
+      }
+    }
+
+    const courierMap = new Map<string, { name: string; total: number; delivered: number; cancelled: number }>();
+    for (const ord of matchingOrders) {
+      const cName = ord.courierName?.trim() || 'Store Fulfillment';
+      const cur = courierMap.get(cName) || { name: cName, total: 0, delivered: 0, cancelled: 0 };
+      cur.total += 1;
+      if (ord.status === 'delivered') cur.delivered += 1;
+      if (ord.status === 'cancelled') cur.cancelled += 1;
+      courierMap.set(cName, cur);
+    }
+
+    const couriers = (db.courier_configs || []).map((c) => {
+      const hasCreds = Object.values(c.encryptedFields || {}).some((enc) => Boolean(enc));
+      const matched = courierMap.get(c.name) || { name: c.name, total: 0, delivered: 0, cancelled: 0 };
+      const cSettled = matched.delivered + matched.cancelled;
+      return {
+        courierId: c.id,
+        courierName: c.name,
+        apiConfigured: Boolean(c.enabled && hasCreds),
+        totalParcels: matched.total,
+        delivered: matched.delivered,
+        cancelled: matched.cancelled,
+        successRate: cSettled > 0 ? Math.round((matched.delivered / cSettled) * 100) : 0
+      };
+    });
+
+    const configuredExternalApis = couriers.filter((c) => c.apiConfigured).map((c) => c.courierName);
+
+    return res.json({
+      ok: true,
+      report: {
+        phone: norm.local,
+        checkedAt: new Date().toISOString(),
+        dataSource: 'store_order_history',
+        configuredExternalApis,
+        totalParcels: matchingOrders.length,
+        delivered: deliveredCount,
+        cancelled: cancelledCount,
+        inProgress: inProgressCount,
+        successRate,
+        riskLevel,
+        recommendation,
+        couriers,
+        recentOrders: matchingOrders.slice(0, 10).map((o) => ({
+          id: o.id,
+          createdAt: o.createdAt,
+          total: o.total,
+          status: o.status,
+          courierName: o.courierName || 'Store Fulfillment'
+        }))
+      }
+    });
+  });
 
   // Storefront & Admin Product Catalog Persistence (preserves rearranged image order & cover image)
   app.get('/api/products', (_req, res) => {
@@ -3343,7 +5104,7 @@ async function startServer() {
   });
 
   // Dedicated endpoint to update ONLY a product's URL handle / slug without discarding unsaved editor fields
-  app.patch('/api/products/:id/slug', (req, res) => {
+  app.patch('/api/products/:id/slug', requireAdminAuth, (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
@@ -3488,7 +5249,7 @@ async function startServer() {
       return res.status(500).json({ ok: false, error: 'Failed to resolve product' });
     }
   });
-  app.post('/api/products/sync', (req, res) => {
+  app.post('/api/products/sync', requireAdminAuth, (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
@@ -3549,9 +5310,12 @@ async function startServer() {
         'Synced product handle'
       );
       nextProducts.push(urlOutcome.product);
+      syncProductMediaToLibrary(db.cms, urlOutcome.product, actor);
     }
 
     db.custom_products = nextProducts;
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
     writeDb(db);
     return res.json({
@@ -3563,7 +5327,7 @@ async function startServer() {
     });
   });
 
-  app.put('/api/products/:id', (req, res) => {
+  app.put('/api/products/:id', requireAdminAuth, (req, res) => {
     const { actor, role, permissions } = getRequestActor(req);
     if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
       return res.status(403).json({
@@ -3622,9 +5386,10 @@ async function startServer() {
       updatedAt: now
     });
 
-    // Ensure images and mediaItems stay synchronized in exact position order
-    if (Array.isArray(productToSave.mediaItems) && productToSave.mediaItems.length > 0) {
+    // Ensure images and mediaItems stay 100% synchronized in exact position order (including 0 images = [])
+    if (Array.isArray(productToSave.mediaItems)) {
       const sortedMedia = [...productToSave.mediaItems]
+        .filter((m) => m && typeof m.url === 'string' && m.url.trim() !== '' && !m.url.trim().startsWith('data:image/svg+xml'))
         .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
         .map((m, pos) => ({ ...m, position: pos, isCover: pos === 0 }));
       productToSave.mediaItems = sortedMedia;
@@ -3652,6 +5417,9 @@ async function startServer() {
     if (typeof productToSave.stockCount === 'number' && Number.isFinite(productToSave.stockCount)) {
       db.product_stock_ledger[productToSave.id] = Math.max(0, Math.floor(productToSave.stockCount));
     }
+    syncProductMediaToLibrary(db.cms, productToSave, actor);
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
     writeDb(db);
     return res.json({
@@ -3672,7 +5440,14 @@ async function startServer() {
     });
   });
 
-  app.post('/api/coupons/sync', (req, res) => {
+  app.post('/api/coupons/sync', requireAdminAuth, (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManagePricingAndFinance && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to modify coupons.`
+      });
+    }
     const incoming = req.body?.coupons;
     if (!Array.isArray(incoming)) {
       return res.status(400).json({ ok: false, error: 'coupons array is required.' });
@@ -3687,18 +5462,36 @@ async function startServer() {
     });
   });
 
-  app.delete('/api/products/reset', (_req, res) => {
+  app.delete('/api/products/reset', requireAdminAuth, (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to reset product catalog.`
+      });
+    }
     const db = readDb();
     delete db.custom_products;
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
     writeDb(db);
     return res.json({ ok: true });
   });
 
-  app.delete('/api/products/:id', (req, res) => {
+  app.delete('/api/products/:id', requireAdminAuth, (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canImportAndEditProducts && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to delete products.`
+      });
+    }
     const db = readDb();
     if (Array.isArray(db.custom_products)) {
       db.custom_products = db.custom_products.filter((p) => p.id !== req.params.id);
+      cachedBootstrapByScope.homepage = null;
+      cachedBootstrapByScope.full = null;
       invalidateSitemapCache();
       writeDb(db);
     }
@@ -4614,7 +6407,16 @@ async function startServer() {
             matchedProd.shortDescription ||
             `${matchedProd.name} — Price ৳${matchedProd.price} at ${storeName}. Cash on Delivery across Bangladesh.`;
           ogType = 'product';
-          const coverImg = upgradeStorefrontImageUrl(matchedProd.images?.[0] || '');
+          const authoritativeImgs =
+            Array.isArray(matchedProd.mediaItems) && matchedProd.mediaItems.length > 0
+              ? [...matchedProd.mediaItems]
+                  .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+                  .map((m) => upgradeStorefrontImageUrl(m.url))
+                  .filter(Boolean)
+              : (matchedProd.images || [])
+                  .map((u) => upgradeStorefrontImageUrl(u))
+                  .filter((u) => Boolean(u) && !u.startsWith('data:image/svg+xml'));
+          const coverImg = authoritativeImgs[0] || '';
           if (coverImg) {
             ogImage = toAbsUrl(coverImg);
             preloadImageHref = coverImg;
@@ -4637,7 +6439,7 @@ async function startServer() {
             '@context': 'https://schema.org',
             '@type': 'Product',
             name: matchedProd.name,
-            image: (matchedProd.images || []).map(toAbsUrl),
+            image: authoritativeImgs.map(toAbsUrl),
             description: pageDesc,
             sku: matchedProd.sku || matchedProd.id,
             brand: { '@type': 'Brand', name: matchedProd.brand || storeName },
@@ -4737,6 +6539,10 @@ async function startServer() {
         collections: bootstrap.collections,
         cmsPublic: bootstrap.cmsPublic,
         seoPublic: bootstrap.seoPublic,
+        footerConfig: bootstrap.footerConfig,
+        themeConfig: bootstrap.themeConfig,
+        storePublicConfig: bootstrap.storePublicConfig,
+        vendorPaymentRules: bootstrap.vendorPaymentRules,
         coupons: bootstrap.coupons,
         resolvedProduct,
         resolvedCollectionName,
@@ -4793,10 +6599,23 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[BanglaXpress Server] Running on http://0.0.0.0:${PORT}`);
     startSyncSchedulerLoop();
     startContactEmailQueueLoop();
+  });
+
+  server.on('error', (err: any) => {
+    if (err.code === 'EADDRINUSE' && PORT !== 3000) {
+      console.warn(`[BanglaXpress Server] Port ${PORT} in use, switching to port 3000...`);
+      app.listen(3000, '0.0.0.0', () => {
+        console.log(`[BanglaXpress Server] Running on http://0.0.0.0:3000`);
+        startSyncSchedulerLoop();
+        startContactEmailQueueLoop();
+      });
+    } else {
+      console.error('[BanglaXpress Server] Failed to listen:', err);
+    }
   });
 }
 

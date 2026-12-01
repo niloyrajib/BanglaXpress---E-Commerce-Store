@@ -16,6 +16,7 @@ import {
   DollarSign,
   X
 } from 'lucide-react';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface ShopifyGiftCardsViewProps {
   showToast?: (message: string) => void;
@@ -111,7 +112,7 @@ export const ShopifyGiftCardsView: React.FC<ShopifyGiftCardsViewProps> = ({
   // Sync with backend database
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/admin/gift-cards')
+    adminFetch('/api/admin/gift-cards')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (isMounted && data?.ok && Array.isArray(data.giftCards) && data.giftCards.length > 0) {
@@ -173,7 +174,7 @@ export const ShopifyGiftCardsView: React.FC<ShopifyGiftCardsViewProps> = ({
         : 'Disabled';
 
     try {
-      const res = await fetch(`/api/admin/gift-cards/${encodeURIComponent(card.id)}`, {
+      const res = await adminFetch(`/api/admin/gift-cards/${encodeURIComponent(card.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus })
@@ -224,7 +225,7 @@ export const ShopifyGiftCardsView: React.FC<ShopifyGiftCardsViewProps> = ({
         notes: cardNotes.trim() || 'Issued by merchant'
       };
 
-      const res = await fetch('/api/admin/gift-cards', {
+      const res = await adminFetch('/api/admin/gift-cards', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -273,7 +274,7 @@ export const ShopifyGiftCardsView: React.FC<ShopifyGiftCardsViewProps> = ({
 
     setIsSubmitting(true);
     try {
-      const res = await fetch(`/api/admin/gift-cards/${encodeURIComponent(redeemingCard.id)}/redeem`, {
+      const res = await adminFetch(`/api/admin/gift-cards/${encodeURIComponent(redeemingCard.id)}/redeem`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amountBDT: amt })

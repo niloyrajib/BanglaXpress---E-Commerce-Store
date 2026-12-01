@@ -1,5 +1,6 @@
 import { ThemeConfig, DynamicSectionItem } from '../types';
 import { STORE_SETTINGS, CATEGORIES } from './storeConfig';
+import { buildDefaultFooterSocialLinks } from '../utils/footerSocialLinks';
 
 export const DEFAULT_DYNAMIC_SECTIONS: DynamicSectionItem[] = [
   { id: 'sec-hero', type: 'hero', title: 'Hero Slider & Banners', enabled: true },
@@ -161,6 +162,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
     logoUrl: '',
     logoStyle: 'badge',
     showLogo: true,
+    socialLinks: buildDefaultFooterSocialLinks(),
     categoriesTitle: 'জনপ্রিয় ক্যাটাগরি',
     categoriesList: [
       { label: 'স্মার্টওয়াচ ও কলিং ওয়াচ (Smart Watches)', categoryName: 'Smart Watches' },

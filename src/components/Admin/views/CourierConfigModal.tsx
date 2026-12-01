@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Key,
@@ -9,18 +9,14 @@ import {
   Check,
   RefreshCw,
   Save,
-  CheckCircle2,
-  AlertCircle,
-  BookOpen,
-  Lock,
-  Mail,
-  ShieldCheck,
-  Truck
+  BookOpen
 } from 'lucide-react';
 import {
   CourierIntegrationConfig,
   getStoredCourierConfigs,
-  saveStoredCourierConfigs
+  fetchAdminCourierConfigs,
+  saveAdminCourierConfig,
+  testAdminCourierConnection
 } from '../../../utils/courierIntegrations';
 
 interface CourierConfigModalProps {
@@ -37,7 +33,6 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
   const [configs, setConfigs] = useState<CourierIntegrationConfig[]>(() => getStoredCourierConfigs());
   const currentCourier = configs.find((c) => c.id === courierId) || configs[0];
 
-  // Active side sub-tab: 'configuration' | 'default_settings' | 'help'
   const [activeTab, setActiveTab] = useState<'configuration' | 'default_settings' | 'help'>('configuration');
 
   // Form states
@@ -45,9 +40,12 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
   const [secretKey, setSecretKey] = useState(currentCourier.secretKey || '');
   const [email, setEmail] = useState(currentCourier.email || '');
   const [password, setPassword] = useState(currentCourier.password || '');
+  const [baseUrl, setBaseUrl] = useState(currentCourier.baseUrl || '');
   const [webhookUrl, setWebhookUrl] = useState(currentCourier.webhookCallbackUrl || '');
   const [authToken, setAuthToken] = useState(currentCourier.webhookAuthToken || '');
-  const [autoConsignment, setAutoConsignment] = useState(currentCourier.autoConsignment ?? true);
+  const [isSandbox, setIsSandbox] = useState(Boolean(currentCourier.isSandbox));
+  const [enabled, setEnabled] = useState(Boolean(currentCourier.configured));
+  const [autoConsignment, setAutoConsignment] = useState(currentCourier.autoConsignment ?? false);
 
   // Default settings state
   const [storeName, setStoreName] = useState(currentCourier.defaultSettings?.storeName || 'BanglaXpress');
@@ -55,7 +53,6 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
   const [pickupDistrict, setPickupDistrict] = useState(currentCourier.defaultSettings?.pickupDistrict || 'Dhaka');
   const [defaultWeightKg, setDefaultWeightKg] = useState(currentCourier.defaultSettings?.defaultWeightKg || 0.5);
 
-  // Webhook event checkboxes
   const [webhookEvents, setWebhookEvents] = useState(currentCourier.webhookEvents || {
     parcelDelivered: true,
     parcelCancelled: true,
@@ -67,6 +64,33 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
   const [copiedToken, setCopiedToken] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isTestingWebhook, setIsTestingWebhook] = useState(false);
+  const [testBanner, setTestBanner] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminCourierConfigs()
+      .then((res) => {
+        if (!active || !res.couriers?.length) return;
+        setConfigs(res.couriers);
+        const match = res.couriers.find((c) => c.id === courierId);
+        if (match) {
+          setApiKey(match.apiKey || '');
+          setSecretKey(match.secretKey || '');
+          setEmail(match.email || '');
+          setPassword(match.password || '');
+          setBaseUrl(match.baseUrl || '');
+          setWebhookUrl(match.webhookCallbackUrl || '');
+          setAuthToken(match.webhookAuthToken || '');
+          setIsSandbox(Boolean(match.isSandbox));
+          setEnabled(Boolean(match.configured));
+          setAutoConsignment(Boolean(match.autoConsignment));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [courierId]);
 
   const handleCopyUrl = () => {
     navigator.clipboard.writeText(webhookUrl);
@@ -82,50 +106,61 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
     showToast('Auth Token কপি করা হয়েছে');
   };
 
-  const handleSave = (e?: React.FormEvent) => {
+  const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setIsSaving(true);
-    setTimeout(() => {
-      const updatedConfigs = configs.map((c) => {
-        if (c.id === courierId) {
-          return {
-            ...c,
-            configured: Boolean(apiKey.trim() || email.trim()),
-            badge: apiKey.trim() || email.trim() ? 'Configured' : 'Not Configured',
-            apiKey,
-            secretKey,
-            email,
-            password,
-            webhookCallbackUrl: webhookUrl,
-            webhookAuthToken: authToken,
-            autoConsignment,
-            webhookEvents,
-            defaultSettings: {
-              storeName,
-              pickupThana,
-              pickupDistrict,
-              defaultWeightKg: Number(defaultWeightKg),
-              defaultDeliveryType: 'regular' as const,
-            },
-          };
-        }
-        return c;
-      });
+    setTestBanner(null);
+    try {
+      const updatedTarget: CourierIntegrationConfig = {
+        ...currentCourier,
+        id: (courierId === 'paperfly' ? currentCourier.id : courierId) as CourierIntegrationConfig['id'],
+        configured: Boolean(enabled || apiKey.trim() || email.trim()),
+        isSandbox,
+        apiKey,
+        secretKey,
+        email,
+        password,
+        baseUrl,
+        webhookCallbackUrl: webhookUrl,
+        webhookAuthToken: authToken,
+        autoConsignment,
+        webhookEvents,
+        defaultSettings: {
+          storeName,
+          pickupThana,
+          pickupDistrict,
+          defaultWeightKg: Number(defaultWeightKg) || 0.5,
+          defaultDeliveryType: 'regular' as const,
+        },
+      };
 
-      setConfigs(updatedConfigs);
-      saveStoredCourierConfigs(updatedConfigs);
-      setIsSaving(false);
-      showToast(`${currentCourier.name} API & Webhook সেটিংস সফলভাবে সেভ হয়েছে!`);
+      const savedList = await saveAdminCourierConfig(updatedTarget);
+      setConfigs(savedList);
+      showToast(`${currentCourier.name} API ও Webhook সেটিংস ডাটাবেসে সেভ হয়েছে!`);
       onClose();
-    }, 400);
+    } catch (err: any) {
+      const msg = err?.message || 'কুরিয়ার সেটিংস সেভ করতে ব্যর্থ হয়েছে';
+      setTestBanner({ ok: false, text: msg });
+      showToast(msg);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleTestWebhook = () => {
+  const handleTestWebhook = async () => {
     setIsTestingWebhook(true);
-    setTimeout(() => {
+    setTestBanner(null);
+    try {
+      const res = await testAdminCourierConnection(currentCourier.id, baseUrl);
+      setTestBanner({ ok: true, text: res.message });
+      showToast(res.message);
+    } catch (err: any) {
+      const msg = err?.message || `Unable to reach ${currentCourier.name} API endpoint`;
+      setTestBanner({ ok: false, text: msg });
+      showToast(msg);
+    } finally {
       setIsTestingWebhook(false);
-      showToast(`Webhook Ping Test Successful (HTTP 200 OK) for ${currentCourier.name}`);
-    }, 600);
+    }
   };
 
   return (
@@ -325,6 +360,31 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
                   </div>
 
                   <div className="space-y-3.5 text-xs">
+                    {/* API Base URL & Sandbox */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                      <div className="sm:col-span-2">
+                        <label className="block font-semibold text-gray-800 mb-1">
+                          API Base URL
+                        </label>
+                        <input
+                          type="url"
+                          value={baseUrl}
+                          onChange={(e) => setBaseUrl(e.target.value)}
+                          placeholder="https://portal.packzy.com/api/v1"
+                          className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 font-mono text-xs bg-white text-gray-800"
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-gray-200 bg-gray-50 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isSandbox}
+                          onChange={(e) => setIsSandbox(e.target.checked)}
+                          className="rounded border-gray-300"
+                        />
+                        <span className="font-semibold text-gray-700">Sandbox Mode</span>
+                      </label>
+                    </div>
+
                     {/* Callback URL with Copy */}
                     <div>
                       <label className="block font-semibold text-gray-800 mb-1">
@@ -351,14 +411,15 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
                     {/* Auth Token with Copy */}
                     <div>
                       <label className="block font-semibold text-gray-800 mb-1">
-                        Auth Token
+                        Webhook Auth Secret / Token
                       </label>
                       <div className="flex gap-2">
                         <input
                           type="text"
-                          readOnly
                           value={authToken}
-                          className="flex-1 px-3.5 py-2.5 rounded-lg border border-gray-300 font-mono text-xs bg-gray-50 text-gray-800 select-all"
+                          onChange={(e) => setAuthToken(e.target.value)}
+                          placeholder="Enter or paste webhook bearer secret"
+                          className="flex-1 px-3.5 py-2.5 rounded-lg border border-gray-300 font-mono text-xs bg-white text-gray-800"
                         />
                         <button
                           type="button"
@@ -500,6 +561,18 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
               </div>
             )}
 
+            {testBanner && (
+              <div
+                className={`p-3 rounded-xl border text-xs font-semibold ${
+                  testBanner.ok
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                }`}
+              >
+                {testBanner.text}
+              </div>
+            )}
+
             {/* Bottom Actions */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
               <button
@@ -509,7 +582,7 @@ export const CourierConfigModal: React.FC<CourierConfigModalProps> = ({
                 className="w-full sm:w-auto px-4 py-2 border border-gray-300 hover:bg-white bg-gray-100 rounded-lg text-xs font-bold text-gray-700 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isTestingWebhook ? 'animate-spin' : ''}`} />
-                <span>Test Webhook Ping</span>
+                <span>Test API Connection</span>
               </button>
 
               <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">

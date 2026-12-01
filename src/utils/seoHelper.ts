@@ -185,9 +185,7 @@ export function buildDefaultProductSeo(
       .filter(Boolean)
   );
 
-  const ogImage =
-    product.images?.[0] ||
-    'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=1200&auto=format&fit=crop&q=80';
+  const ogImage = product.images?.[0] || product.mediaItems?.[0]?.url || '';
 
   const rawUrl =
     product.seo?.url ||

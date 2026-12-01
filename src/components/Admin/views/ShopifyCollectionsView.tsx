@@ -18,6 +18,7 @@ import {
   handleImgErrorWithFallbacks,
   normalizeStoreImageUrl
 } from '../../../utils/imageFallback';
+import { adminFetch } from '../../../utils/adminAuth';
 
 export const BX_COLLECTIONS_UPDATED_EVENT = 'bx_collections_updated';
 export const BX_PRODUCTS_UPDATED_EVENT = 'bx_products_updated';
@@ -188,7 +189,7 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
       shopApp: true
     };
     try {
-      const res = await fetch(`/api/collections/${encodeURIComponent(col.id)}`, {
+      const res = await adminFetch(`/api/collections/${encodeURIComponent(col.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -239,7 +240,7 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
       : '/api/collections';
     const method = isExisting ? 'PUT' : 'POST';
 
-    const response = await fetch(endpoint, {
+    const response = await adminFetch(endpoint, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -273,7 +274,7 @@ export const ShopifyCollectionsView: React.FC<ShopifyCollectionsViewProps> = ({
     const target = collections.find((c) => c.id === id);
 
     try {
-      const res = await fetch(`/api/collections/${encodeURIComponent(id)}`, {
+      const res = await adminFetch(`/api/collections/${encodeURIComponent(id)}`, {
         method: 'DELETE'
       });
       const data = await res.json().catch(() => null);

@@ -20,11 +20,12 @@ import {
   useSortable
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Eye, GripVertical, Plus, Star, Trash2, X } from 'lucide-react';
+import { Eye, FolderOpen, GripVertical, Plus, Star, Trash2, X } from 'lucide-react';
 import { ProductMediaItem } from '../../types';
 import {
   PRODUCT_PLACEHOLDER_SVG,
   handleImgErrorWithFallbacks,
+  isPlaceholderImageUrl,
   normalizeStoreImageUrl
 } from '../../utils/imageFallback';
 
@@ -48,53 +49,52 @@ export function normalizeMediaItems(
   existingMediaItems?: ProductMediaItem[],
   sourceFallback: 'upload' | 'url' | 'legacy' = 'legacy'
 ): ProductMediaItem[] {
+  const cleanImages = (images || []).filter(
+    (url) => typeof url === 'string' && url.trim() !== '' && !isPlaceholderImageUrl(url)
+  );
+
   if (Array.isArray(existingMediaItems) && existingMediaItems.length > 0) {
     const sorted = [...existingMediaItems]
-      .filter((item) => item && typeof item.url === 'string' && item.url.trim() !== '')
+      .filter(
+        (item) =>
+          item &&
+          typeof item.url === 'string' &&
+          item.url.trim() !== '' &&
+          !isPlaceholderImageUrl(item.url)
+      )
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
-    // If images array matches sorted URLs, keep existing stable IDs
-    const existingByUrl = new Map<string, ProductMediaItem[]>();
-    sorted.forEach((m) => {
-      const list = existingByUrl.get(m.url) || [];
-      list.push(m);
-      existingByUrl.set(m.url, list);
-    });
-
-    if (images.length > 0) {
-      const rebuilt = images.map((url) => {
-        const queue = existingByUrl.get(url);
-        const match = queue && queue.length > 0 ? queue.shift() : undefined;
-        return {
-          id: match?.id || createMediaItemId('media'),
-          url,
-          position: 0,
-          source: match?.source || sourceFallback
-        };
-      });
-      return recalculateMediaPositions(rebuilt);
-    }
-
-    return recalculateMediaPositions(
-      sorted.map((item) => ({
+    const dedupedSorted: ProductMediaItem[] = [];
+    const seenSorted = new Set<string>();
+    for (const item of sorted) {
+      const norm = normalizeStoreImageUrl(item.url);
+      if (!norm || seenSorted.has(norm)) continue;
+      seenSorted.add(norm);
+      dedupedSorted.push({
         id: item.id || createMediaItemId('media'),
+        ...(item.mediaAssetId ? { mediaAssetId: item.mediaAssetId } : {}),
         url: item.url,
         position: 0,
         source: item.source || sourceFallback
-      }))
-    );
+      });
+    }
+    return recalculateMediaPositions(dedupedSorted);
   }
 
-  return recalculateMediaPositions(
-    (images || [])
-      .filter((url) => typeof url === 'string' && url.trim() !== '')
-      .map((url) => ({
-        id: createMediaItemId('media'),
-        url,
-        position: 0,
-        source: url.startsWith('data:') ? 'upload' : sourceFallback
-      }))
-  );
+  const dedupedUrls: ProductMediaItem[] = [];
+  const seenUrls = new Set<string>();
+  for (const url of cleanImages) {
+    const norm = normalizeStoreImageUrl(url);
+    if (!norm || seenUrls.has(norm)) continue;
+    seenUrls.add(norm);
+    dedupedUrls.push({
+      id: createMediaItemId('media'),
+      url,
+      position: 0,
+      source: url.startsWith('data:') ? 'upload' : sourceFallback
+    });
+  }
+  return recalculateMediaPositions(dedupedUrls);
 }
 
 interface SortableMediaTileProps {
@@ -259,6 +259,7 @@ interface SortableMediaGalleryProps {
   onSetCover: (id: string) => void;
   onDelete: (id: string) => void;
   onTriggerUpload?: () => void;
+  onOpenLibrary?: () => void;
   compact?: boolean;
 }
 
@@ -268,6 +269,7 @@ export const SortableMediaGallery: React.FC<SortableMediaGalleryProps> = ({
   onSetCover,
   onDelete,
   onTriggerUpload,
+  onOpenLibrary,
   compact = false
 }) => {
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -372,6 +374,19 @@ export const SortableMediaGallery: React.FC<SortableMediaGalleryProps> = ({
                 </span>
               </button>
             )}
+
+            {onOpenLibrary && (
+              <button
+                type="button"
+                onClick={onOpenLibrary}
+                className="group rounded-lg border-2 border-dashed border-gray-300 hover:border-slate-700 aspect-square flex flex-col items-center justify-center cursor-pointer transition-colors bg-slate-50/70 hover:bg-slate-100/70 p-2 text-center"
+              >
+                <FolderOpen className="w-5 h-5 text-slate-500 group-hover:text-slate-900 transition-colors" />
+                <span className="text-[11px] font-semibold text-slate-600 group-hover:text-slate-900 mt-1 leading-tight">
+                  Media Library
+                </span>
+              </button>
+            )}
           </div>
         </SortableContext>
 
@@ -379,8 +394,9 @@ export const SortableMediaGallery: React.FC<SortableMediaGalleryProps> = ({
           {activeItem ? (
             <div className="relative rounded-lg overflow-hidden aspect-square bg-white ring-2 ring-[#008060] shadow-2xl scale-105 cursor-grabbing">
               <img
-                src={activeItem.url}
+                src={normalizeStoreImageUrl(activeItem.url) || PRODUCT_PLACEHOLDER_SVG}
                 alt="Dragging product media"
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
               {activeIndex === 0 && (

@@ -48,6 +48,19 @@ import { BulkProductImportModal } from './Admin/BulkProductImportModal';
 import { DropshipProductImportModal } from './Admin/DropshipProductImportModal';
 import { ShopifySidebar, ShopifyNavTab } from './Admin/ShopifySidebar';
 import { generateProductUrl } from '../utils/productUrl';
+import {
+  adminFetch,
+  BX_ADMIN_SESSION_EXPIRED_EVENT,
+  fetchAdminMe,
+  getAdminProfile,
+  getAdminToken,
+  logoutAdmin
+} from '../utils/adminAuth';
+import {
+  getPrimaryProductImage,
+  handleImgErrorWithFallbacks,
+  resolveProductImageCandidates
+} from '../utils/imageFallback';
 
 // Subviews
 import { ShopifyHomeView } from './Admin/views/ShopifyHomeView';
@@ -115,14 +128,19 @@ interface AdminPanelModalProps {
   orders: Order[];
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
   onUpdateOrder?: (updatedOrder: Order) => void;
+  onPosOrderCompleted?: (order: Order, updatedStockByProductId?: Record<string, number>) => void;
   products: Product[];
   onAddNewProduct: (product: Product) => void;
   onUpdateProduct: (product: Product) => void;
+  onSyncProductState?: (product: Product) => void;
   onDeleteProduct: (productId: string) => void;
   onResetDefaultProducts?: () => void;
   onBulkImportProducts?: (products: Product[], replaceExisting: boolean) => void;
   themeConfig?: ThemeConfig;
   onSaveTheme?: (updatedTheme: ThemeConfig) => void;
+  onPersistFooter?: (
+    updatedFooter: ThemeConfig['footer']
+  ) => Promise<{ ok: boolean; error?: string; footerConfig?: ThemeConfig['footer'] }>;
   coupons?: Coupon[];
   onAddCoupon?: (newCoupon: Coupon) => void;
   onUpdateCoupon?: (updatedCoupon: Coupon) => void;
@@ -134,10 +152,11 @@ interface AdminPanelModalProps {
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   isOpen,
   onClose,
-  orders,
+  orders: rawOrders,
   onUpdateOrderStatus,
   onUpdateOrder,
-  products,
+  onPosOrderCompleted,
+  products: rawProducts,
   onAddNewProduct,
   onUpdateProduct,
   onDeleteProduct,
@@ -145,6 +164,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onBulkImportProducts,
   themeConfig,
   onSaveTheme,
+  onPersistFooter,
   coupons,
   onAddCoupon,
   onUpdateCoupon,
@@ -152,25 +172,63 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   storefrontCart = [],
   onSelectCategory
 }) => {
-  // Authentication State
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('bx_admin_authenticated') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const orders = React.useMemo(
+    () => (Array.isArray(rawOrders) ? rawOrders.filter((o): o is Order => Boolean(o && typeof o === 'object')) : []),
+    [rawOrders]
+  );
+  const products = React.useMemo(
+    () => (Array.isArray(rawProducts) ? rawProducts.filter((p): p is Product => Boolean(p && typeof p === 'object')) : []),
+    [rawProducts]
+  );
+
+  // Authentication State (strictly in-memory + server session verification, never localStorage)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(getAdminToken()));
 
   const [adminUser, setAdminUser] = useState<string>(() => {
-    try {
-      return localStorage.getItem('bx_admin_user') || 'Super Admin';
-    } catch {
-      return 'Super Admin';
-    }
+    const profile = getAdminProfile();
+    return profile?.displayName || profile?.username || 'Super Admin';
   });
+
+  useEffect(() => {
+    const handleExpired = () => {
+      setIsAuthenticated(false);
+    };
+    window.addEventListener(BX_ADMIN_SESSION_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(BX_ADMIN_SESSION_EXPIRED_EVENT, handleExpired);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    fetchAdminMe()
+      .then((res) => {
+        if (!active) return;
+        if (res.authenticated && res.admin) {
+          setIsAuthenticated(true);
+          setAdminUser(res.admin.displayName || res.admin.username || 'Super Admin');
+        } else if (!getAdminToken()) {
+          setIsAuthenticated(false);
+        }
+      })
+      .catch(() => {
+        // leave current auth state unchanged on transient network failure
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   // Active Shopify Tab
   const [activeTab, setActiveTab] = useState<ShopifyNavTab>('home');
+  const [draftFooter, setDraftFooter] = useState<ThemeConfig['footer']>(
+    () => themeConfig?.footer || DEFAULT_THEME_CONFIG.footer
+  );
+
+  useEffect(() => {
+    if (themeConfig?.footer) {
+      setDraftFooter(themeConfig.footer);
+    }
+  }, [themeConfig?.footer, activeTab]);
   const [analyticsMode, setAnalyticsMode] = useState<'dashboard' | 'detailed' | 'suppliers'>('dashboard');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
@@ -190,7 +248,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [isDropshipModalOpen, setIsDropshipModalOpen] = useState(false);
   const [notificationToast, setNotificationToast] = useState<string | null>(null);
   const [abandonedCartsCount, setAbandonedCartsCount] = useState<number>(() => {
-    return getStoredAbandonedCarts().filter((c) => c.recoveryStatus === 'unrecovered').length;
+    return getStoredAbandonedCarts().filter((c) => c?.recoveryStatus === 'unrecovered').length;
   });
   const [unreadContactMessagesCount, setUnreadContactMessagesCount] = useState<number>(0);
 
@@ -205,8 +263,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const notifDropdownRef = useRef<HTMLDivElement>(null);
   const liveAlertTimerRef = useRef<number | null>(null);
 
-  const unreadCount = adminNotifications.filter((n) => !n.read).length;
-  const unreadOrderIds = new Set(adminNotifications.filter((n) => !n.read).map((n) => n.orderId));
+  const unreadCount = adminNotifications.filter((n) => n && !n.read).length;
+  const unreadOrderIds = new Set(
+    adminNotifications.filter((n) => n && !n.read && n.orderId).map((n) => n.orderId)
+  );
 
   // Configurable Low-Stock Alert Tracking
   const [lowStockThreshold, setLowStockThresholdState] = useState<number>(() =>
@@ -290,7 +350,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   useEffect(() => {
     const handleCartsUpdate = () => {
       setAbandonedCartsCount(
-        getStoredAbandonedCarts().filter((c) => c.recoveryStatus === 'unrecovered').length
+        getStoredAbandonedCarts().filter((c) => c?.recoveryStatus === 'unrecovered').length
       );
     };
     window.addEventListener('abandoned_carts_updated', handleCartsUpdate);
@@ -303,9 +363,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     let active = true;
     const fetchUnreadMessages = async () => {
       try {
-        const res = await fetch('/api/admin/cms/contact-submissions', {
-          headers: { 'x-cms-role': 'super_admin' }
-        });
+        const res = await adminFetch('/api/admin/cms/contact-submissions');
         if (!res.ok) return;
         const json = await res.json();
         if (active && json?.ok) {
@@ -436,13 +494,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     showToast('অ্যাডমিন প্যানেলে সফলভাবে লগইন হয়েছে!');
   };
 
-  const handleLogout = () => {
-    try {
-      localStorage.removeItem('bx_admin_authenticated');
-      localStorage.removeItem('bx_admin_user');
-    } catch (e) {
-      console.error(e);
-    }
+  const handleLogout = async () => {
+    await logoutAdmin();
     setIsAuthenticated(false);
     onClose();
     showToast('অ্যাডমিন প্যানেল থেকে সফলভাবে লগআউট হয়েছে এবং হোমপেজে ফিরে এসেছেন');
@@ -543,10 +596,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   // Filtered orders
   const filteredOrders = orders.filter((o) => {
+    const q = orderSearchQuery.toLowerCase();
     const matchesSearch =
-      o.id.toLowerCase().includes(orderSearchQuery.toLowerCase()) ||
-      o.customerName.toLowerCase().includes(orderSearchQuery.toLowerCase()) ||
-      o.phone.includes(orderSearchQuery);
+      (o.id || '').toLowerCase().includes(q) ||
+      (o.customerName || '').toLowerCase().includes(q) ||
+      (o.phone || '').includes(orderSearchQuery);
 
     if (orderFilterStatus === 'all') return matchesSearch;
     return matchesSearch && o.status === orderFilterStatus;
@@ -572,11 +626,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   // Filtered products
   const filteredProducts = products.filter((p) => {
+    const q = productSearchQuery.toLowerCase();
     const matchesSearch =
-      p.name.toLowerCase().includes(productSearchQuery.toLowerCase()) ||
-      (p.banglaName && p.banglaName.toLowerCase().includes(productSearchQuery.toLowerCase())) ||
-      p.sku.toLowerCase().includes(productSearchQuery.toLowerCase()) ||
-      p.brand.toLowerCase().includes(productSearchQuery.toLowerCase());
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.banglaName && p.banglaName.toLowerCase().includes(q)) ||
+      (p.sku || '').toLowerCase().includes(q) ||
+      (p.brand || '').toLowerCase().includes(q);
 
     if (productCategoryFilter === 'all') return matchesSearch;
     if (productCategoryFilter === '__needs_review__') {
@@ -585,7 +640,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     const targetLower = productCategoryFilter.toLowerCase();
     const matchesCat =
       (p.category || '').toLowerCase() === targetLower ||
-      Boolean(p.collections?.some((c) => c.toLowerCase() === targetLower));
+      Boolean(p.collections?.some((c) => (c || '').toLowerCase() === targetLower));
     return matchesSearch && matchesCat;
   });
 
@@ -619,20 +674,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       New Order
                     </span>
                     <span className="font-mono text-xs font-bold text-amber-300">
-                      {liveNewOrderAlert.orderId.startsWith('#')
+                      {String(liveNewOrderAlert.orderId || '').startsWith('#')
                         ? liveNewOrderAlert.orderId
-                        : `#${liveNewOrderAlert.orderId}`}
+                        : `#${liveNewOrderAlert.orderId || ''}`}
                     </span>
                   </div>
                   <p className="text-xs font-bold text-white truncate mt-1">
-                    {liveNewOrderAlert.customerName} • {liveNewOrderAlert.phone}
+                    {liveNewOrderAlert.customerName || 'Customer'} • {liveNewOrderAlert.phone || ''}
                   </p>
                   <p className="text-[11px] text-gray-300 mt-0.5">
-                    {liveNewOrderAlert.itemsCount} item{liveNewOrderAlert.itemsCount > 1 ? 's' : ''} •{' '}
+                    {liveNewOrderAlert.itemsCount || 0} item{(liveNewOrderAlert.itemsCount || 0) > 1 ? 's' : ''} •{' '}
                     <span className="font-mono font-bold text-emerald-300">
-                      ৳{liveNewOrderAlert.total.toLocaleString()}
+                      ৳{(Number(liveNewOrderAlert.total) || 0).toLocaleString()}
                     </span>{' '}
-                    ({liveNewOrderAlert.paymentMethod})
+                    ({liveNewOrderAlert.paymentMethod || 'COD'})
                   </p>
                 </div>
               </div>
@@ -843,20 +898,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       <span className="w-2 h-2 rounded-full bg-rose-600 shrink-0" />
                                     )}
                                     <span className="font-mono font-bold text-xs text-blue-700">
-                                      {notif.orderId.startsWith('#') ? notif.orderId : `#${notif.orderId}`}
+                                      {String(notif.orderId || '').startsWith('#') ? notif.orderId : `#${notif.orderId || ''}`}
                                     </span>
                                     <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800">
-                                      ৳{notif.total.toLocaleString()}
+                                      ৳{(Number(notif.total) || 0).toLocaleString()}
                                     </span>
                                     <span className="text-[10px] text-gray-400 uppercase font-semibold">
-                                      {notif.paymentMethod}
+                                      {notif.paymentMethod || 'COD'}
                                     </span>
                                   </div>
                                   <p className="text-xs font-bold text-gray-900 mt-1 truncate">
-                                    {notif.customerName}
+                                    {notif.customerName || 'Customer'}
                                   </p>
                                   <p className="text-[11px] text-gray-500 font-mono">
-                                    {notif.phone} • {notif.itemsCount} item{notif.itemsCount > 1 ? 's' : ''}
+                                    {notif.phone || ''} • {notif.itemsCount || 0} item{(notif.itemsCount || 0) > 1 ? 's' : ''}
                                   </p>
                                 </div>
                                 <span className="text-[10px] font-mono text-gray-400 shrink-0">
@@ -1111,7 +1166,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-mono font-bold text-rose-600 bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-100">
-                              Total: ৳{orders.reduce((sum, o) => sum + o.total, 0).toLocaleString()}
+                              Total: ৳{orders.reduce((sum, o) => sum + (Number(o.total) || 0), 0).toLocaleString()}
                             </span>
                           </div>
                         </div>
@@ -1188,7 +1243,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                           className="font-bold font-mono text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1.5 cursor-pointer text-left group"
                                           title="অর্ডার ডিটেইলস দেখুন"
                                         >
-                                          <span>{ord.id.startsWith('#') ? ord.id : `#${ord.id}`}</span>
+                                          <span>{String(ord.id || '').startsWith('#') ? ord.id : `#${ord.id || ''}`}</span>
                                           <ExternalLink className="w-3 h-3 text-blue-500 opacity-60 group-hover:opacity-100 transition-opacity" />
                                         </button>
                                         {unreadOrderIds.has(ord.id) && (
@@ -1207,11 +1262,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                         className="font-bold text-gray-900 hover:text-blue-600 hover:underline block text-left cursor-pointer"
                                         title="অর্ডার ডিটেইলস দেখুন"
                                       >
-                                        {ord.customerName}
+                                        {ord.customerName || 'Customer'}
                                       </button>
-                                      <span className="font-mono text-[11px] text-gray-500 block">{ord.phone}</span>
+                                      <span className="font-mono text-[11px] text-gray-500 block">{ord.phone || ''}</span>
                                       <span className="text-[10.5px] text-gray-400 block truncate max-w-[150px]">
-                                        {ord.address}
+                                        {ord.address || ''}
                                       </span>
                                       <div className="flex items-center gap-1 mt-1 flex-wrap">
                                         {ord.customerId || ord.customerType === 'registered' ? (
@@ -1228,7 +1283,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                         )}
                                         {ord.registeredCustomerName &&
                                           ord.registeredCustomerName.trim().toLowerCase() !==
-                                            ord.customerName.trim().toLowerCase() && (
+                                            (ord.customerName || '').trim().toLowerCase() && (
                                             <span className="text-[9.5px] text-gray-500 truncate max-w-[130px]">
                                               Acct: {ord.registeredCustomerName}
                                             </span>
@@ -1238,20 +1293,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
                                     <td className="p-3.5">
                                       <span className="font-semibold text-gray-800 block">
-                                        {ord.items.length} items
+                                        {Array.isArray(ord.items) ? ord.items.length : 0} items
                                       </span>
                                       <span className="text-[10px] text-gray-400 truncate block max-w-[140px]">
-                                        {ord.items[0]?.name}
+                                        {Array.isArray(ord.items) ? ord.items[0]?.name : ''}
                                       </span>
                                     </td>
 
                                     <td className="p-3.5 font-bold font-mono text-rose-600">
-                                      ৳{ord.total.toLocaleString()}
+                                      ৳{(Number(ord.total) || 0).toLocaleString()}
                                     </td>
 
                                     <td className="p-3.5">
                                       <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-gray-100 text-gray-800 block w-fit">
-                                        {ord.paymentMethod}
+                                        {ord.paymentMethod || 'cod'}
                                       </span>
                                       <span
                                         className={`text-[10px] ${
@@ -1469,8 +1524,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 <div className="flex gap-3">
                                   <div className="w-20 h-20 rounded-lg overflow-hidden bg-gray-100 border border-gray-200 shrink-0 relative">
                                     <img
-                                      src={p.images[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30'}
+                                      src={getPrimaryProductImage(p)}
                                       alt=""
+                                      referrerPolicy="no-referrer"
+                                      onError={(e) => handleImgErrorWithFallbacks(e, resolveProductImageCandidates(p))}
                                       className="w-full h-full object-cover"
                                     />
                                     {p.discountPercent > 0 && (
@@ -1529,11 +1586,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
                                     <div className="flex items-center gap-2 mt-1.5">
                                       <span className="text-xs font-bold font-mono text-gray-900">
-                                        ৳{p.price.toLocaleString()}
+                                        ৳{(Number(p.price) || 0).toLocaleString()}
                                       </span>
-                                      {p.originalPrice > p.price && (
+                                      {(Number(p.originalPrice) || 0) > (Number(p.price) || 0) && (
                                         <span className="text-[10.5px] font-mono text-gray-400 line-through">
-                                          ৳{p.originalPrice.toLocaleString()}
+                                          ৳{(Number(p.originalPrice) || 0).toLocaleString()}
                                         </span>
                                       )}
                                     </div>
@@ -1842,21 +1899,31 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       <div className="bg-[#f6f6f7] min-h-full pb-16">
                         <FooterSettingsEditor
                           isStandalone={true}
-                          footerConfig={themeConfig?.footer || DEFAULT_THEME_CONFIG.footer}
+                          footerConfig={draftFooter}
                           onUpdateFooter={(updatedFooter) => {
+                            setDraftFooter((prev) => ({
+                              ...prev,
+                              ...updatedFooter
+                            }));
+                          }}
+                          onSave={async () => {
+                            if (onPersistFooter) {
+                              const res = await onPersistFooter(draftFooter);
+                              if (!res.ok) {
+                                return { ok: false, error: res.error };
+                              }
+                              showToast('ফুটার ও সোশ্যাল মিডিয়া লিংক সফলভাবে সেভ ও লাইভ আপডেট হয়েছে!');
+                              return { ok: true };
+                            }
                             const updated = {
                               ...(themeConfig || DEFAULT_THEME_CONFIG),
-                              footer: {
-                                ...(themeConfig?.footer || DEFAULT_THEME_CONFIG.footer),
-                                ...updatedFooter
-                              }
+                              footer: draftFooter
                             };
                             if (onSaveTheme) {
                               onSaveTheme(updated);
                             }
-                          }}
-                          onSave={() => {
                             showToast('ফুটারের সমস্ত তথ্য সফলভাবে সেভ ও লাইভ আপডেট হয়েছে!');
+                            return { ok: true };
                           }}
                         />
                       </div>
@@ -1887,7 +1954,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       />
                     )}
                     {activeTab === 'sales_pos' && (
-                      <ShopifySalesChannelsView channelType="pos" products={products} />
+                      <ShopifySalesChannelsView
+                        channelType="pos"
+                        products={products}
+                        onPosOrderCompleted={onPosOrderCompleted}
+                      />
                     )}
                     {activeTab === 'sales_facebook' && (
                       <ShopifySalesChannelsView

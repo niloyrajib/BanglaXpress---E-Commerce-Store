@@ -14,12 +14,34 @@ export default defineConfig(() => {
     build: {
       rollupOptions: {
         output: {
-          manualChunks: {
-            'vendor-react': ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'scheduler'],
-            'vendor-lucide': ['lucide-react'],
-            'vendor-recharts': ['recharts'],
-            'vendor-xlsx': ['xlsx'],
-            'vendor-motion': ['motion']
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              normalized.includes('/node_modules/react/') ||
+              normalized.includes('/node_modules/react-dom/') ||
+              normalized.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (normalized.includes('/node_modules/lucide-react/')) {
+              return 'vendor-lucide';
+            }
+            if (
+              normalized.includes('/node_modules/recharts/') ||
+              normalized.includes('/node_modules/victory-vendor/') ||
+              normalized.includes('/node_modules/d3-') ||
+              normalized.includes('/node_modules/decimal.js-light/')
+            ) {
+              return 'vendor-recharts';
+            }
+            if (normalized.includes('/node_modules/xlsx/')) {
+              return 'vendor-xlsx';
+            }
+            if (normalized.includes('/node_modules/@dnd-kit/')) {
+              return 'vendor-dnd';
+            }
+            return undefined;
           }
         }
       }

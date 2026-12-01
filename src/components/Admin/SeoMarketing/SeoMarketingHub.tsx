@@ -22,6 +22,7 @@ import {
   AiRecommendationsView,
   ReportsAlertsAndIntegrationsView
 } from './AiAndReportsViews';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface SeoMarketingHubProps {
   activeSubmenu: SeoMarketingSubmenuTab;
@@ -57,7 +58,7 @@ export const SeoMarketingHub: React.FC<SeoMarketingHubProps> = ({
 
   const fetchBootstrap = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/seo-marketing/bootstrap');
+      const res = await adminFetch('/api/admin/seo-marketing/bootstrap');
       const json = await res.json();
       if (!res.ok || !json.ok) {
         throw new Error(json.error || 'Failed to load SEO & Marketing dashboard');
@@ -83,9 +84,9 @@ export const SeoMarketingHub: React.FC<SeoMarketingHubProps> = ({
 
       try {
         const [gscRes, ga4Res, metaRes] = await Promise.all([
-          fetch(`/api/admin/seo-marketing/gsc/report?${qs}`).then((r) => r.json()).catch(() => null),
-          fetch(`/api/admin/seo-marketing/ga4/report?${qs}`).then((r) => r.json()).catch(() => null),
-          fetch(`/api/admin/seo-marketing/meta-ads/report?${qs}`).then((r) => r.json()).catch(() => null)
+          adminFetch(`/api/admin/seo-marketing/gsc/report?${qs}`).then((r) => r.json()).catch(() => null),
+          adminFetch(`/api/admin/seo-marketing/ga4/report?${qs}`).then((r) => r.json()).catch(() => null),
+          adminFetch(`/api/admin/seo-marketing/meta-ads/report?${qs}`).then((r) => r.json()).catch(() => null)
         ]);
         if (gscRes?.report) setGscReport(gscRes.report);
         if (ga4Res?.report) setGa4Report(ga4Res.report);
@@ -108,7 +109,7 @@ export const SeoMarketingHub: React.FC<SeoMarketingHubProps> = ({
   const handleSyncAll = async () => {
     setIsSyncingReports(true);
     try {
-      await fetch('/api/admin/seo-marketing/audit/run', { method: 'POST' })
+      await adminFetch('/api/admin/seo-marketing/audit/run', { method: 'POST' })
         .then((r) => r.json())
         .then((json) => {
           if (json?.data) setBootstrap(json.data);

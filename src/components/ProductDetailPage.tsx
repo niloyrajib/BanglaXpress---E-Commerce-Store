@@ -90,23 +90,32 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       : incomingProduct;
   const t = TRANSLATIONS[lang];
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const galleryImages = useMemo(() => {
-    const list = resolveProductImageCandidates(product);
-    return list.length > 0 ? list : [PRODUCT_PLACEHOLDER_SVG];
+  const actualGalleryImages = useMemo(() => {
+    return resolveProductImageCandidates(product);
   }, [product]);
-  const activeDisplayImage = galleryImages[activeImageIndex] || galleryImages[0] || PRODUCT_PLACEHOLDER_SVG;
+  const hasRealProductImages = actualGalleryImages.length > 0;
+  const galleryImages = hasRealProductImages
+    ? actualGalleryImages
+    : [PRODUCT_PLACEHOLDER_SVG];
+  const activeDisplayImage =
+    galleryImages[activeImageIndex] || galleryImages[0] || PRODUCT_PLACEHOLDER_SVG;
 
-  // Hydrate full description/gallery/specifications when opened from lean homepage summary
+  useEffect(() => {
+    if (activeImageIndex >= galleryImages.length) {
+      setActiveImageIndex(0);
+    }
+  }, [activeImageIndex, galleryImages.length]);
+
+  // Always hydrate / revalidate latest backend product media, description & specifications
   useEffect(() => {
     setHydratedProduct(null);
     setActiveImageIndex(0);
-    if (!incomingProduct._isSummary) return;
     let cancelled = false;
     const qs = new URLSearchParams({
       slug: incomingProduct.seo?.handle || incomingProduct.slug || incomingProduct.id,
       category: incomingProduct.category || ''
     });
-    fetch('/api/products/resolve?' + qs.toString(), { cache: 'no-cache' })
+    fetch('/api/products/resolve?' + qs.toString(), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data?.ok && data.product && data.product.id === incomingProduct.id) {
@@ -117,7 +126,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [incomingProduct.id, incomingProduct._isSummary, incomingProduct.slug, incomingProduct.seo?.handle, incomingProduct.category]);
+  }, [incomingProduct.id, incomingProduct._isSummary, incomingProduct.slug, incomingProduct.seo?.handle, incomingProduct.category, incomingProduct.updatedAt]);
 
   // Dynamically inject product-specific SEO title, meta description, OpenGraph, Twitter & Product JSON-LD
   useEffect(() => {
@@ -310,16 +319,17 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     );
   }, [product.variants, selectedOptions]);
 
-  // Sync active variant image only after the user selects a variant option
+  // Sync active variant image only after the user selects a variant option (strictly within saved galleryImages)
   useEffect(() => {
     if (!hasUserSelectedVariantRef.current) return;
     if (activeVariant?.image) {
-      const idx = product.images.indexOf(activeVariant.image);
+      const targetNorm = normalizeStoreImageUrl(activeVariant.image);
+      const idx = galleryImages.findIndex((g) => normalizeStoreImageUrl(g) === targetNorm);
       if (idx !== -1) {
         setActiveImageIndex(idx);
       }
     }
-  }, [activeVariant, product.images]);
+  }, [activeVariant, galleryImages]);
 
   const handleSelectOptionValue = (optName: string, val: string) => {
     hasUserSelectedVariantRef.current = true;
@@ -767,8 +777,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </div>
               </div>
 
-              {/* Multiple Thumbnails Row */}
-              {galleryImages.length > 1 && (
+              {/* Product Thumbnails Row: 1 thumbnail for 1 image, exact count for multiple, none for neutral placeholder */}
+              {hasRealProductImages && galleryImages.length >= 1 && (
                 <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-thin">
                   {galleryImages.map((img, idx) => (
                     <button
@@ -1831,7 +1841,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
 
           {/* Thumbnail Strip */}
-          {galleryImages.length > 1 && (
+          {hasRealProductImages && galleryImages.length >= 1 && (
             <div
               className="flex items-center justify-center gap-2 overflow-x-auto pb-1 max-w-4xl mx-auto"
               onClick={(e) => e.stopPropagation()}

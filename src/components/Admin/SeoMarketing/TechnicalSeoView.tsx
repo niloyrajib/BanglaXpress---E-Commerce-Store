@@ -19,6 +19,7 @@ import type {
   TechnicalSeoConfig
 } from '../../../types/seoMarketing';
 import { formatSyncTime } from './shared';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface TechnicalSeoViewProps {
   bootstrap: SeoMarketingBootstrapPayload;
@@ -101,7 +102,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
     setIsSaving(true);
     setCriticalWarning(null);
     try {
-      const res = await fetch('/api/admin/seo-marketing/technical', {
+      const res = await adminFetch('/api/admin/seo-marketing/technical', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -130,7 +131,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
 
   const handleRollback = async (backupId: string) => {
     try {
-      const res = await fetch(`/api/admin/seo-marketing/technical/rollback/${backupId}`, {
+      const res = await adminFetch(`/api/admin/seo-marketing/technical/rollback/${backupId}`, {
         method: 'POST'
       });
       const json = await res.json();
@@ -155,7 +156,7 @@ export const TechnicalSeoView: React.FC<TechnicalSeoViewProps> = ({
   const handleRegenerateSitemap = async () => {
     setIsRegeneratingSitemap(true);
     try {
-      const res = await fetch('/api/admin/seo-marketing/sitemap/regenerate', {
+      const res = await adminFetch('/api/admin/seo-marketing/sitemap/regenerate', {
         method: 'POST'
       });
       const json = await res.json();

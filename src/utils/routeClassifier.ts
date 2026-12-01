@@ -1,8 +1,42 @@
-import type { Coupon, Product } from '../types';
-import type { CollectionItem } from '../data/mockData';
-import type { CmsPublicStorefrontPayload } from '../types/cms';
-import type { PublicSeoPixelConfig } from './metaPixelTracker';
-import { getCategorySlug, getProductSlug, parseCategoryPath, parseProductPath } from './productUrl';
+import type { Coupon, Product, ThemeConfig } from '../types.ts';
+import type { CollectionItem } from '../data/mockData.ts';
+import type { CmsPublicStorefrontPayload } from '../types/cms.ts';
+import type { PublicSeoPixelConfig } from './metaPixelTracker.ts';
+import { getCategorySlug, getProductSlug, parseCategoryPath, parseProductPath } from './productUrl.ts';
+
+export interface PublicStoreConfigSnapshot {
+  storeName: string;
+  storeEmail: string;
+  storePhone: string;
+  whatsappNumber: string;
+  storeAddress: string;
+  deliveryInsideDhaka: number;
+  deliveryOutsideDhaka: number;
+  freeShippingThreshold: number;
+  estimatedDeliveryDhaka: string;
+  estimatedDeliveryNationwide: string;
+  codEnabled: boolean;
+  codMaxLimit: number;
+  bkashEnabled: boolean;
+  bkashMerchantNo: string;
+  nagadEnabled: boolean;
+  nagadMerchantNo: string;
+  sslEnabled: boolean;
+  customGateways: Array<{
+    id: string;
+    name: string;
+    type: string;
+    accountNumber: string;
+    instructions: string;
+    feePercent: number;
+    logoColor: string;
+    supportedCurrencies: string[];
+  }>;
+  refundPolicy?: string;
+  privacyPolicy?: string;
+  termsPolicy?: string;
+  shippingPolicy?: string;
+}
 
 export interface StorefrontBootstrapPayload {
   version?: number;
@@ -12,6 +46,19 @@ export interface StorefrontBootstrapPayload {
   collections?: CollectionItem[];
   cmsPublic?: CmsPublicStorefrontPayload;
   seoPublic?: PublicSeoPixelConfig;
+  footerConfig?: Partial<ThemeConfig['footer']>;
+  themeConfig?: Partial<ThemeConfig>;
+  storePublicConfig?: PublicStoreConfigSnapshot;
+  vendorPaymentRules?: Array<{
+    vendorName: string;
+    bkashEnabled: boolean;
+    nagadEnabled: boolean;
+    codEnabled: boolean;
+    customBkashNumber?: string;
+    customNagadNumber?: string;
+    paymentNote?: string;
+    updatedAt?: string;
+  }>;
   coupons?: Coupon[];
   resolvedProduct?: Product | null;
   resolvedCollectionName?: string | null;

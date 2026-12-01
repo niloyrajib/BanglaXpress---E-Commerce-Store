@@ -75,7 +75,7 @@ function maskSecret(secret) {
 // server/db.ts
 import fs3 from "fs";
 import path3 from "path";
-import crypto5 from "crypto";
+import crypto6 from "crypto";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // server/domainService.ts
@@ -3305,6 +3305,7 @@ function buildSeoMarketingBootstrap(state, products, collections, cmsPages = [])
 // server/cmsService.ts
 import fs2 from "fs";
 import path2 from "path";
+import crypto5 from "crypto";
 import { fileURLToPath } from "url";
 
 // server/contactEmailService.ts
@@ -5074,22 +5075,121 @@ function analyzeCmsPageSeo(page, allPages) {
     issues
   };
 }
-function findMediaAssetUsage(asset, cms, products, collections) {
-  const url = (asset.url || "").trim();
+function normalizeMediaUrlForMatch(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  let next = raw.trim();
+  if (!next || next === "undefined" || next === "null") return "";
+  if (next.startsWith("cms-media/") || next.startsWith("assets/") || next.startsWith("api/cms-media/")) {
+    next = `/${next}`;
+  }
+  const sameHostMatch = next.match(/^https?:\/\/(?:www\.)?banglaxpress\.(?:store|com)(\/.*)$/i);
+  if (sameHostMatch && sameHostMatch[1]) {
+    next = sameHostMatch[1];
+  }
+  if (next.startsWith("/cms-media/")) {
+    next = `/api${next}`;
+  }
+  return next;
+}
+function areMediaUrlsEquivalent(a, b, assetName) {
+  const na = normalizeMediaUrlForMatch(a);
+  const nb = normalizeMediaUrlForMatch(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.startsWith("/api/cms-media/") && nb.startsWith("/api/cms-media/")) {
+    if (path2.basename(na.split("?")[0]) === path2.basename(nb.split("?")[0])) return true;
+  }
+  if (assetName && na.includes(assetName) && nb.includes(assetName)) {
+    return path2.basename(na.split("?")[0]) === path2.basename(nb.split("?")[0]);
+  }
+  return false;
+}
+function detectImageDimensionsFromBuffer(buffer, mimeType = "") {
+  try {
+    if (mimeType === "image/svg+xml") return "Vector SVG";
+    if (mimeType === "application/pdf") return "PDF Document";
+    if (mimeType.startsWith("video/")) return "MP4 Video";
+    if (!buffer || buffer.length < 24) return "Image";
+    if (buffer[0] === 137 && buffer[1] === 80 && buffer[2] === 78 && buffer[3] === 71) {
+      const w = buffer.readUInt32BE(16);
+      const h = buffer.readUInt32BE(20);
+      if (w > 0 && h > 0 && w < 3e4 && h < 3e4) return `${w} \xD7 ${h}`;
+    }
+    if (buffer.slice(0, 3).toString("ascii") === "GIF") {
+      const w = buffer.readUInt16LE(6);
+      const h = buffer.readUInt16LE(8);
+      if (w > 0 && h > 0) return `${w} \xD7 ${h}`;
+    }
+    if (buffer.slice(0, 4).toString("ascii") === "RIFF" && buffer.slice(8, 12).toString("ascii") === "WEBP") {
+      const chunkHeader = buffer.slice(12, 16).toString("ascii");
+      if (chunkHeader === "VP8X" && buffer.length >= 30) {
+        const w = 1 + (buffer[24] | buffer[25] << 8 | buffer[26] << 16);
+        const h = 1 + (buffer[27] | buffer[28] << 8 | buffer[29] << 16);
+        if (w > 0 && h > 0) return `${w} \xD7 ${h}`;
+      } else if (chunkHeader === "VP8L" && buffer.length >= 25) {
+        const bits = buffer.readUInt32LE(21);
+        const w = (bits & 16383) + 1;
+        const h = (bits >> 14 & 16383) + 1;
+        if (w > 0 && h > 0) return `${w} \xD7 ${h}`;
+      } else if (chunkHeader === "VP8 " && buffer.length >= 30) {
+        const w = buffer.readUInt16LE(26) & 16383;
+        const h = buffer.readUInt16LE(28) & 16383;
+        if (w > 0 && h > 0) return `${w} \xD7 ${h}`;
+      }
+    }
+    if (buffer[0] === 255 && buffer[1] === 216) {
+      let offset = 2;
+      while (offset + 9 < buffer.length) {
+        if (buffer[offset] !== 255) {
+          offset++;
+          continue;
+        }
+        const marker = buffer[offset + 1];
+        if (marker === 217 || marker === 218) break;
+        const segLen = buffer.readUInt16BE(offset + 2);
+        if (segLen < 2) break;
+        const isSof = marker >= 192 && marker <= 195 || marker >= 197 && marker <= 199 || marker >= 201 && marker <= 203 || marker >= 205 && marker <= 207;
+        if (isSof && offset + 8 < buffer.length) {
+          const h = buffer.readUInt16BE(offset + 5);
+          const w = buffer.readUInt16BE(offset + 7);
+          if (w > 0 && h > 0) return `${w} \xD7 ${h}`;
+        }
+        offset += 2 + segLen;
+      }
+    }
+  } catch {
+  }
+  return "Image";
+}
+function findMediaAssetUsage(asset, cms, products, collections, seoState) {
+  const url = normalizeMediaUrlForMatch(asset.url);
   if (!url) return [];
   const usages = [];
   for (const prod of products) {
-    if (prod.images?.some((img) => img === url || img.includes(asset.name))) {
+    const matchedFields = [];
+    if (prod.images?.some((img) => areMediaUrlsEquivalent(img, url, asset.name))) {
+      matchedFields.push("images");
+    }
+    if (prod.mediaItems?.some((m) => areMediaUrlsEquivalent(m?.url, url, asset.name))) {
+      matchedFields.push("media gallery");
+    }
+    if (prod.variants?.some((v) => areMediaUrlsEquivalent(v?.image, url, asset.name))) {
+      matchedFields.push("variants");
+    }
+    if (areMediaUrlsEquivalent(prod.seo?.ogImage, url, asset.name) || areMediaUrlsEquivalent(prod.seo?.twitterImage, url, asset.name)) {
+      matchedFields.push("SEO image");
+    }
+    if (matchedFields.length > 0) {
       usages.push({
         sourceType: "product",
         sourceId: prod.id,
         sourceName: prod.name,
-        field: "images"
+        field: Array.from(new Set(matchedFields)).join(", ")
       });
     }
   }
   for (const col of collections) {
-    if (col.image === url) {
+    if (areMediaUrlsEquivalent(col.image, url, asset.name)) {
       usages.push({
         sourceType: "category",
         sourceId: col.id,
@@ -5099,7 +5199,7 @@ function findMediaAssetUsage(asset, cms, products, collections) {
     }
   }
   for (const page of cms.pages) {
-    if (page.featuredImage === url || page.seo.ogImage === url || page.contentEn.includes(url) || page.contentBn.includes(url)) {
+    if (areMediaUrlsEquivalent(page.featuredImage, url, asset.name) || areMediaUrlsEquivalent(page.seo.ogImage, url, asset.name) || page.contentEn.includes(url) || page.contentBn.includes(url) || asset.url && (page.contentEn.includes(asset.url) || page.contentBn.includes(asset.url))) {
       usages.push({
         sourceType: "page",
         sourceId: page.id,
@@ -5109,7 +5209,7 @@ function findMediaAssetUsage(asset, cms, products, collections) {
     }
   }
   for (const ban of cms.heroBanners) {
-    if (ban.desktopImageUrl === url || ban.mobileImageUrl === url) {
+    if (areMediaUrlsEquivalent(ban.desktopImageUrl, url, asset.name) || areMediaUrlsEquivalent(ban.mobileImageUrl, url, asset.name)) {
       usages.push({
         sourceType: "banner",
         sourceId: ban.id,
@@ -5119,7 +5219,7 @@ function findMediaAssetUsage(asset, cms, products, collections) {
     }
   }
   for (const promo of cms.promotions) {
-    if (promo.bannerImageUrl === url) {
+    if (areMediaUrlsEquivalent(promo.bannerImageUrl, url, asset.name)) {
       usages.push({
         sourceType: "promotion",
         sourceId: promo.id,
@@ -5128,7 +5228,194 @@ function findMediaAssetUsage(asset, cms, products, collections) {
       });
     }
   }
+  if (seoState?.pagesMetadata) {
+    for (const meta of seoState.pagesMetadata) {
+      if (areMediaUrlsEquivalent(meta.ogImage, url, asset.name)) {
+        usages.push({
+          sourceType: "seo",
+          sourceId: meta.pageKey,
+          sourceName: meta.entityName || meta.path,
+          field: "SEO OG image"
+        });
+      }
+    }
+  }
   return usages;
+}
+function formatFileBytes(sizeBytes) {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return "250 KB";
+  return sizeBytes >= 1024 * 1024 ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
+}
+function inferMimeFromUrlOrExt(rawUrl) {
+  const clean = rawUrl.split("?")[0].toLowerCase();
+  if (clean.endsWith(".png")) return "image/png";
+  if (clean.endsWith(".webp")) return "image/webp";
+  if (clean.endsWith(".avif")) return "image/avif";
+  if (clean.endsWith(".svg")) return "image/svg+xml";
+  if (clean.endsWith(".gif")) return "image/gif";
+  if (clean.endsWith(".mp4")) return "video/mp4";
+  if (clean.endsWith(".pdf")) return "application/pdf";
+  return "image/jpeg";
+}
+function resolveLocalDiskAssetInfo(rawUrl) {
+  const clean = normalizeMediaUrlForMatch(rawUrl).split("?")[0];
+  let diskPath = null;
+  if (clean.startsWith("/api/cms-media/")) {
+    const fn = path2.basename(clean);
+    const candidate = path2.join(CMS_UPLOADS_DIR, fn);
+    if (fs2.existsSync(candidate)) diskPath = candidate;
+  } else if (clean.startsWith("/assets/aistudio/")) {
+    const fn = path2.basename(clean);
+    const rootDir = path2.resolve(CMS_MODULE_DIR, "..");
+    for (const base of [process.cwd(), rootDir]) {
+      for (const sub of ["public", "dist"]) {
+        const candidate = path2.join(base, sub, "assets", "aistudio", fn);
+        if (fs2.existsSync(candidate)) {
+          diskPath = candidate;
+          break;
+        }
+      }
+      if (diskPath) break;
+    }
+  }
+  if (!diskPath) return null;
+  try {
+    const buf = fs2.readFileSync(diskPath);
+    const mimeType = inferMimeFromUrlOrExt(clean);
+    const contentHash = crypto5.createHash("sha256").update(buf).digest("hex");
+    const dimensions = detectImageDimensionsFromBuffer(buf, mimeType);
+    return {
+      sizeBytes: buf.length,
+      sizeFormatted: formatFileBytes(buf.length),
+      mimeType,
+      dimensions,
+      contentHash
+    };
+  } catch {
+    return null;
+  }
+}
+function syncMediaUrlToLibrary(cms, params) {
+  const normalizedUrl = normalizeMediaUrlForMatch(params.url);
+  if (!normalizedUrl || normalizedUrl.startsWith("data:image/svg+xml")) {
+    return { asset: null, created: false };
+  }
+  const existing = cms.mediaAssets.find(
+    (m) => areMediaUrlsEquivalent(m.url, normalizedUrl) || params.contentHash && m.contentHash && m.contentHash === params.contentHash
+  );
+  if (existing) {
+    return { asset: existing, created: false };
+  }
+  const diskInfo = resolveLocalDiskAssetInfo(normalizedUrl);
+  const urlPath = normalizedUrl.split("?")[0];
+  const rawBaseName = path2.basename(urlPath) || "product-image.jpg";
+  const safeName = (params.name || rawBaseName || "product-image.jpg").slice(0, 120);
+  const mimeType = params.mimeType || diskInfo?.mimeType || inferMimeFromUrlOrExt(normalizedUrl);
+  const sizeBytes = params.sizeBytes ?? diskInfo?.sizeBytes ?? 0;
+  const sizeFormatted = params.sizeFormatted || diskInfo?.sizeFormatted || (sizeBytes > 0 ? formatFileBytes(sizeBytes) : "External CDN");
+  const dimensions = params.dimensions || diskInfo?.dimensions || "Image";
+  const asset = {
+    id: `med-${Date.now()}-${Math.floor(1e3 + Math.random() * 9e3)}`,
+    name: safeName,
+    url: normalizedUrl,
+    mimeType,
+    sizeBytes,
+    sizeFormatted,
+    dimensions,
+    folder: params.folder || "Product Images",
+    altText: (params.altText || params.title || safeName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ")).slice(0, 180),
+    title: (params.title || safeName).slice(0, 140),
+    description: (params.description || "").slice(0, 400),
+    optimized: true,
+    uploadedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    uploadedBy: params.actor || "AdminBX",
+    ...params.contentHash || diskInfo?.contentHash ? { contentHash: params.contentHash || diskInfo?.contentHash } : {},
+    focalPoint: { x: 50, y: 50 }
+  };
+  cms.mediaAssets.unshift(asset);
+  return { asset, created: true };
+}
+function syncProductMediaToLibrary(cms, product, actor = "AdminBX") {
+  let added = 0;
+  const seen = /* @__PURE__ */ new Set();
+  const candidates = [];
+  if (Array.isArray(product.mediaItems) && product.mediaItems.length > 0) {
+    const sortedMedia = [...product.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    for (const item of sortedMedia) {
+      if (item?.url) candidates.push({ url: item.url, mediaItemId: item.id });
+    }
+  } else if (Array.isArray(product.images)) {
+    for (const url of product.images) {
+      if (url) candidates.push({ url });
+    }
+  }
+  candidates.forEach((cand, idx) => {
+    const norm = normalizeMediaUrlForMatch(cand.url);
+    if (!norm || seen.has(norm)) return;
+    seen.add(norm);
+    const { asset, created } = syncMediaUrlToLibrary(cms, {
+      url: norm,
+      folder: "Product Images",
+      altText: `${product.name || "Product"} image ${idx + 1}`,
+      title: product.name ? `${product.name} (${idx + 1})` : void 0,
+      description: `Product image attached to "${product.name || product.id}"`,
+      actor
+    });
+    if (created) added++;
+    if (asset && Array.isArray(product.mediaItems)) {
+      const matchedItem = product.mediaItems.find((m) => areMediaUrlsEquivalent(m?.url, norm));
+      if (matchedItem && !matchedItem.mediaAssetId) {
+        matchedItem.mediaAssetId = asset.id;
+      }
+    }
+  });
+  return added;
+}
+function syncCollectionMediaToLibrary(cms, collection, actor = "AdminBX") {
+  if (!collection?.image) return false;
+  const { created } = syncMediaUrlToLibrary(cms, {
+    url: collection.image,
+    folder: "Category Images",
+    altText: `${collection.title || "Category"} image`,
+    title: collection.title ? `${collection.title} Category Logo` : void 0,
+    description: `Category/Collection logo for "${collection.title || collection.id}"`,
+    actor
+  });
+  return created;
+}
+function migrateExistingCatalogMediaToLibrary(cms, products, collections) {
+  let changed = false;
+  for (const asset of cms.mediaAssets) {
+    if (!asset.contentHash || !asset.sizeBytes || asset.dimensions === "Image") {
+      const info = resolveLocalDiskAssetInfo(asset.url);
+      if (info) {
+        if (!asset.contentHash && info.contentHash) {
+          asset.contentHash = info.contentHash;
+          changed = true;
+        }
+        if ((!asset.sizeBytes || asset.sizeBytes === 0) && info.sizeBytes) {
+          asset.sizeBytes = info.sizeBytes;
+          asset.sizeFormatted = info.sizeFormatted || asset.sizeFormatted;
+          changed = true;
+        }
+        if ((!asset.dimensions || asset.dimensions === "Image") && info.dimensions && info.dimensions !== "Image") {
+          asset.dimensions = info.dimensions;
+          changed = true;
+        }
+      }
+    }
+  }
+  for (const prod of products) {
+    if (syncProductMediaToLibrary(cms, prod, "System Migration") > 0) {
+      changed = true;
+    }
+  }
+  for (const col of collections) {
+    if (syncCollectionMediaToLibrary(cms, col, "System Migration")) {
+      changed = true;
+    }
+  }
+  return changed;
 }
 function saveUploadedCmsFile(params) {
   const ALLOWED_MIMES = {
@@ -5165,6 +5452,33 @@ function saveUploadedCmsFile(params) {
     }
     buffer = Buffer.from(cleanSvg, "utf8");
   }
+  const contentHash = crypto5.createHash("sha256").update(buffer).digest("hex");
+  const dimensions = detectImageDimensionsFromBuffer(buffer, normalizedMime);
+  const sizeBytes = buffer.length;
+  const sizeFormatted = formatFileBytes(sizeBytes);
+  if (Array.isArray(params.existingAssets)) {
+    const matched = params.existingAssets.find((a) => {
+      if (a.contentHash && a.contentHash === contentHash) {
+        const cleanUrl = normalizeMediaUrlForMatch(a.url).split("?")[0];
+        if (cleanUrl.startsWith("/api/cms-media/")) {
+          return fs2.existsSync(path2.join(CMS_UPLOADS_DIR, path2.basename(cleanUrl)));
+        }
+        return true;
+      }
+      return false;
+    });
+    if (matched) {
+      return {
+        ok: true,
+        publicUrl: normalizeMediaUrlForMatch(matched.url),
+        sizeBytes: matched.sizeBytes || sizeBytes,
+        sizeFormatted: matched.sizeFormatted || sizeFormatted,
+        dimensions: matched.dimensions && matched.dimensions !== "Image" ? matched.dimensions : dimensions,
+        contentHash,
+        reusedExistingAsset: matched
+      };
+    }
+  }
   if (!fs2.existsSync(CMS_UPLOADS_DIR)) {
     fs2.mkdirSync(CMS_UPLOADS_DIR, { recursive: true });
   }
@@ -5172,13 +5486,13 @@ function saveUploadedCmsFile(params) {
   const safeFilename = `${baseName}-${Date.now()}${ext}`;
   const fullPath = path2.join(CMS_UPLOADS_DIR, safeFilename);
   fs2.writeFileSync(fullPath, buffer);
-  const sizeBytes = buffer.length;
-  const sizeFormatted = sizeBytes >= 1024 * 1024 ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
   return {
     ok: true,
     publicUrl: `/api/cms-media/${safeFilename}`,
     sizeBytes,
-    sizeFormatted
+    sizeFormatted,
+    dimensions,
+    contentHash
   };
 }
 function getCmsUploadsDir() {
@@ -6180,7 +6494,7 @@ function extractDataUriImageToMedia(rawUrl, prefix = "asset") {
   const buf = Buffer.from(b64, "base64");
   if (!buf.length || buf.length > 10 * 1024 * 1024) return rawUrl;
   const safePrefix = String(prefix || "asset").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48) || "asset";
-  const hash = crypto5.createHash("sha256").update(buf).digest("hex").slice(0, 12);
+  const hash = crypto6.createHash("sha256").update(buf).digest("hex").slice(0, 12);
   const fileName = `${safePrefix}-${hash}.${ext}`;
   try {
     if (!fs3.existsSync(CMS_UPLOADS_DIR2)) {
@@ -7517,25 +7831,51 @@ function readDb() {
     if (Array.isArray(merged.custom_products)) {
       merged.custom_products = merged.custom_products.map((prod) => {
         let changed = false;
-        const nextImages = Array.isArray(prod.images) ? prod.images.map((img, idx) => {
-          const out = extractDataUriImageToMedia(img, `${prod.id || "prod"}-${idx}`);
+        const prodPrefix = `${prod.id || "prod"}`;
+        const rawImages = Array.isArray(prod.images) ? prod.images.map((img) => {
+          const out = extractDataUriImageToMedia(img, prodPrefix);
           if (out !== img) changed = true;
           return out;
-        }) : prod.images;
-        const nextMedia = Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m, idx) => {
-          const out = extractDataUriImageToMedia(m.url, `${prod.id || "prod"}-m-${idx}`);
+        }).filter((u) => typeof u === "string" && u.trim() !== "" && !u.trim().startsWith("data:image/svg+xml")) : prod.images;
+        const nextImages = Array.isArray(rawImages) ? Array.from(new Set(rawImages.map((u) => upgradeStorefrontImageUrl(u)))) : rawImages;
+        if (Array.isArray(prod.images) && Array.isArray(nextImages) && nextImages.length !== prod.images.length) {
+          changed = true;
+        }
+        const rawMedia = Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => {
+          const out = upgradeStorefrontImageUrl(extractDataUriImageToMedia(m.url, prodPrefix));
           if (out !== m.url) {
             changed = true;
             return { ...m, url: out };
           }
           return m;
-        }) : prod.mediaItems;
-        const nextVariants = Array.isArray(prod.variants) ? prod.variants.map((v, idx) => {
+        }).filter((m) => m && typeof m.url === "string" && m.url.trim() !== "" && !m.url.trim().startsWith("data:image/svg+xml")) : prod.mediaItems;
+        const nextMedia = Array.isArray(rawMedia) ? (() => {
+          const seenM = /* @__PURE__ */ new Set();
+          const deduped = [];
+          for (const m of [...rawMedia].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))) {
+            const u = upgradeStorefrontImageUrl(m.url);
+            if (!u || seenM.has(u)) {
+              changed = true;
+              continue;
+            }
+            seenM.add(u);
+            deduped.push({ ...m, url: u, position: deduped.length, isCover: deduped.length === 0 });
+          }
+          return deduped;
+        })() : rawMedia;
+        const authoritativeGallery = Array.isArray(nextMedia) && nextMedia.length > 0 ? nextMedia.map((m) => m.url) : Array.isArray(nextImages) ? nextImages : [];
+        const syncedImages = Array.isArray(nextMedia) && nextMedia.length > 0 ? nextMedia.map((m) => m.url) : nextImages;
+        if (Array.isArray(syncedImages) && Array.isArray(prod.images) && (syncedImages.length !== prod.images.length || syncedImages.some((u, idx) => u !== prod.images[idx]))) {
+          changed = true;
+        }
+        const gallerySet = new Set(authoritativeGallery);
+        const nextVariants = Array.isArray(prod.variants) ? prod.variants.map((v) => {
           if (!v?.image) return v;
-          const out = extractDataUriImageToMedia(v.image, `${prod.id || "prod"}-v-${idx}`);
-          if (out !== v.image) {
+          const out = upgradeStorefrontImageUrl(extractDataUriImageToMedia(v.image, prodPrefix));
+          const validImg = gallerySet.has(out) ? out : authoritativeGallery[0];
+          if (validImg !== v.image) {
             changed = true;
-            return { ...v, image: out };
+            return { ...v, image: validImg };
           }
           return v;
         }) : prod.variants;
@@ -7544,14 +7884,14 @@ function readDb() {
           const seoCopy = { ...nextSeo };
           let seoChanged = false;
           if (typeof seoCopy.ogImage === "string" && seoCopy.ogImage.trim()) {
-            const outOg = extractDataUriImageToMedia(seoCopy.ogImage, `${prod.id || "prod"}-og`);
+            const outOg = extractDataUriImageToMedia(seoCopy.ogImage, prodPrefix);
             if (outOg !== seoCopy.ogImage) {
               seoCopy.ogImage = outOg;
               seoChanged = true;
             }
           }
           if (typeof seoCopy.twitterImage === "string" && seoCopy.twitterImage.trim()) {
-            const outTw = extractDataUriImageToMedia(seoCopy.twitterImage, `${prod.id || "prod"}-tw`);
+            const outTw = extractDataUriImageToMedia(seoCopy.twitterImage, prodPrefix);
             if (outTw !== seoCopy.twitterImage) {
               seoCopy.twitterImage = outTw;
               seoChanged = true;
@@ -7566,7 +7906,7 @@ function readDb() {
         mediaExtracted = true;
         return {
           ...prod,
-          images: nextImages,
+          images: syncedImages,
           mediaItems: nextMedia,
           variants: nextVariants,
           seo: nextSeo
@@ -7585,7 +7925,12 @@ function readDb() {
     }
     const needsSeoDomainMigration = parsed.seo_marketing?.primarySiteUrl === "https://banglaxpress.com" || parsed.seo_marketing?.technicalSeo?.primarySiteUrl === "https://banglaxpress.com" || typeof parsed.seo_marketing?.primarySiteUrl === "string" && parsed.seo_marketing.primarySiteUrl.includes("www.banglaxpress.store") || typeof parsed.seo_marketing?.technicalSeo?.robotsTxt === "string" && parsed.seo_marketing.technicalSeo.robotsTxt.trim() !== merged.seo_marketing.technicalSeo.robotsTxt.trim();
     const cmsScheduledMutated = runCmsScheduler(merged.cms);
-    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || webpMediaMigrated || mediaExtracted || !parsed.cms) {
+    const catalogMediaMigrated = migrateExistingCatalogMediaToLibrary(
+      merged.cms,
+      merged.custom_products || [],
+      merged.collections || []
+    );
+    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || webpMediaMigrated || mediaExtracted || catalogMediaMigrated || !parsed.cms) {
       writeDb(merged);
     }
     inMemoryDbFallback = merged;
@@ -7791,7 +8136,7 @@ function buildBootstrapPayload(db, role) {
 }
 
 // server/adapters/aliexpressAdapter.ts
-import crypto7 from "crypto";
+import crypto8 from "crypto";
 
 // server/adapters/types.ts
 var SupplierIntegrationError = class extends Error {
@@ -7804,7 +8149,7 @@ var SupplierIntegrationError = class extends Error {
 };
 
 // server/adapters/partnerGatewayAdapter.ts
-import crypto6 from "crypto";
+import crypto7 from "crypto";
 var PLATFORM_META = {
   aliexpress: {
     name: "AliExpress",
@@ -8236,7 +8581,7 @@ function extractPartnerProductId(platform, input) {
 }
 function signPartnerPayload(appKey, appSecret, params) {
   const sorted = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join("");
-  return crypto6.createHmac("sha256", appSecret || appKey).update(sorted).digest("hex").toUpperCase();
+  return crypto7.createHmac("sha256", appSecret || appKey).update(sorted).digest("hex").toUpperCase();
 }
 function buildFallbackPartnerProduct(platform, extractedId) {
   const meta = PLATFORM_META[platform];
@@ -8511,7 +8856,7 @@ function signAliExpressRequest(params, appSecret, apiPath) {
   for (const key of sortedKeys) {
     baseString += `${key}${params[key]}`;
   }
-  return crypto7.createHmac("sha256", appSecret).update(baseString, "utf8").digest("hex").toUpperCase();
+  return crypto8.createHmac("sha256", appSecret).update(baseString, "utf8").digest("hex").toUpperCase();
 }
 function parsePriceNumber(raw) {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -12086,7 +12431,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
 import express from "express";
 import path4 from "path";
 import fs4 from "fs";
-import crypto8 from "crypto";
+import crypto9 from "crypto";
 var contactRateLimitMap = /* @__PURE__ */ new Map();
 var contactDuplicateHashMap = /* @__PURE__ */ new Map();
 var contactIdempotencyMap = /* @__PURE__ */ new Map();
@@ -12221,7 +12566,7 @@ function registerCmsRoutes(app, getRequestActor2) {
         error: "Message is too long. Maximum length is 3,000 characters."
       });
     }
-    const contentHash = crypto8.createHash("sha256").update(
+    const contentHash = crypto9.createHash("sha256").update(
       `${ip}|${phone.replace(/\D/g, "")}|${email.toLowerCase()}|${rawSubject.toLowerCase()}|${message.toLowerCase()}`
     ).digest("hex");
     for (const [k, v] of contactDuplicateHashMap.entries()) {
@@ -12900,6 +13245,34 @@ function registerCmsRoutes(app, getRequestActor2) {
       data: buildCmsAdminBootstrap(db.cms, db.collections, getDbProducts(db), db.seo_marketing)
     });
   });
+  app.get("/api/admin/cms/media", (req, res) => {
+    const db = readDb();
+    const folder = typeof req.query.folder === "string" ? req.query.folder.trim() : "";
+    const search = typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
+    const type = typeof req.query.type === "string" ? req.query.type.trim().toLowerCase() : "";
+    let assets = db.cms.mediaAssets || [];
+    if (folder && folder !== "all") {
+      assets = assets.filter((m) => m.folder === folder);
+    }
+    if (type === "image") {
+      assets = assets.filter((m) => m.mimeType.startsWith("image/"));
+    } else if (type === "video") {
+      assets = assets.filter((m) => m.mimeType.startsWith("video/"));
+    } else if (type === "pdf") {
+      assets = assets.filter((m) => m.mimeType === "application/pdf");
+    }
+    if (search) {
+      assets = assets.filter(
+        (m) => m.name.toLowerCase().includes(search) || m.altText.toLowerCase().includes(search) || m.title.toLowerCase().includes(search) || m.folder.toLowerCase().includes(search)
+      );
+    }
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      total: (db.cms.mediaAssets || []).length,
+      mediaAssets: assets
+    });
+  });
   app.post("/api/admin/cms/media/upload", (req, res) => {
     const { actor, caps } = getCmsActorAndRole(req);
     if (!caps.canManageMedia) {
@@ -12913,37 +13286,60 @@ function registerCmsRoutes(app, getRequestActor2) {
       return res.status(400).json({ ok: false, error: "No media payload provided." });
     }
     const db = readDb();
+    const returnedAssets = [];
     const createdAssets = [];
+    let reusedCount = 0;
     for (const f of files) {
       if (!f) continue;
       const folder = f.folder || "General Website Media";
-      let url = String(f.url || "").trim();
+      let url = normalizeMediaUrlForMatch(String(f.url || "").trim());
       let sizeBytes = Number(f.sizeBytes || 0);
-      let sizeFormatted = String(f.sizeFormatted || "250 KB");
+      let sizeFormatted = String(f.sizeFormatted || (sizeBytes > 0 ? `${Math.max(1, Math.round(sizeBytes / 1024))} KB` : "External CDN"));
       const mimeType = String(f.mimeType || "image/jpeg").toLowerCase();
+      let dimensions = String(f.dimensions || "").trim();
+      let contentHash;
       if (f.base64Data) {
         const saved = saveUploadedCmsFile({
           fileName: String(f.name || "upload.png"),
           mimeType,
-          base64Data: String(f.base64Data)
+          base64Data: String(f.base64Data),
+          existingAssets: db.cms.mediaAssets
         });
         if (saved.ok === false) {
           return res.status(400).json({ ok: false, error: saved.error });
         }
+        if (saved.reusedExistingAsset) {
+          returnedAssets.push(saved.reusedExistingAsset);
+          reusedCount++;
+          continue;
+        }
         url = saved.publicUrl;
         sizeBytes = saved.sizeBytes;
         sizeFormatted = saved.sizeFormatted;
+        contentHash = saved.contentHash;
+        if (!dimensions || dimensions === "Image" || dimensions === "1200 \xD7 1200") {
+          dimensions = saved.dimensions;
+        }
       } else if (!url) {
         return res.status(400).json({ ok: false, error: "Each media item requires base64Data or a valid URL." });
+      } else {
+        const existingByUrl = db.cms.mediaAssets.find(
+          (m) => normalizeMediaUrlForMatch(m.url) === url
+        );
+        if (existingByUrl) {
+          returnedAssets.push(existingByUrl);
+          reusedCount++;
+          continue;
+        }
       }
       const asset = {
-        id: `med-${Date.now()}-${Math.floor(Math.random() * 1e3)}`,
-        name: String(f.name || path4.basename(url) || "media-file").slice(0, 120),
+        id: `med-${Date.now()}-${Math.floor(1e3 + Math.random() * 9e3)}`,
+        name: String(f.name || path4.basename(url.split("?")[0]) || "media-file").slice(0, 120),
         url,
         mimeType,
         sizeBytes,
         sizeFormatted,
-        dimensions: String(f.dimensions || "1200 \xD7 1200"),
+        dimensions: dimensions || "Image",
         folder,
         altText: String(f.altText || f.title || f.name || "").slice(0, 180),
         title: String(f.title || f.name || "").slice(0, 140),
@@ -12951,22 +13347,28 @@ function registerCmsRoutes(app, getRequestActor2) {
         optimized: Boolean(f.optimized ?? true),
         uploadedAt: (/* @__PURE__ */ new Date()).toISOString(),
         uploadedBy: actor,
+        ...contentHash ? { contentHash } : {},
         focalPoint: f.focalPoint || { x: 50, y: 50 }
       };
       db.cms.mediaAssets.unshift(asset);
       createdAssets.push(asset);
+      returnedAssets.push(asset);
     }
-    appendCmsLog(db.cms, {
-      actor,
-      actorRole: caps.role,
-      module: "media",
-      action: `Uploaded ${createdAssets.length} media file(s)`,
-      details: createdAssets.map((a) => `${a.name} (${a.folder})`).join(", ")
-    });
-    writeDb(db);
+    if (createdAssets.length > 0) {
+      appendCmsLog(db.cms, {
+        actor,
+        actorRole: caps.role,
+        module: "media",
+        action: `Uploaded ${createdAssets.length} media file(s)`,
+        details: createdAssets.map((a) => `${a.name} (${a.folder})`).join(", ")
+      });
+      writeDb(db);
+    }
     return res.json({
       ok: true,
-      assets: createdAssets,
+      assets: returnedAssets,
+      createdCount: createdAssets.length,
+      reusedCount,
       data: buildCmsAdminBootstrap(db.cms, db.collections, getDbProducts(db), db.seo_marketing)
     });
   });
@@ -12988,21 +13390,67 @@ function registerCmsRoutes(app, getRequestActor2) {
       if (saved.ok === false) {
         return res.status(400).json({ ok: false, error: saved.error });
       }
-      const oldUrl = asset.url;
-      asset.url = saved.publicUrl;
+      const oldUrl = normalizeMediaUrlForMatch(asset.url);
+      const oldLegacyUrl = oldUrl.startsWith("/api/cms-media/") ? oldUrl.replace("/api/cms-media/", "/cms-media/") : oldUrl;
+      const newUrl = saved.publicUrl;
+      asset.url = newUrl;
       asset.sizeBytes = saved.sizeBytes;
       asset.sizeFormatted = saved.sizeFormatted;
       asset.mimeType = String(body.mimeType).toLowerCase();
+      asset.contentHash = saved.contentHash;
+      if (saved.dimensions && saved.dimensions !== "Image") {
+        asset.dimensions = saved.dimensions;
+      }
+      const matchesOld = (val) => {
+        const n = normalizeMediaUrlForMatch(val);
+        return Boolean(n && (n === oldUrl || n === oldLegacyUrl));
+      };
       db.cms.pages.forEach((p) => {
-        if (p.featuredImage === oldUrl) p.featuredImage = saved.publicUrl;
-        if (p.seo.ogImage === oldUrl) p.seo.ogImage = saved.publicUrl;
+        if (matchesOld(p.featuredImage)) p.featuredImage = newUrl;
+        if (matchesOld(p.seo.ogImage)) p.seo.ogImage = newUrl;
+        if (oldUrl && p.contentEn.includes(oldUrl)) p.contentEn = p.contentEn.split(oldUrl).join(newUrl);
+        if (oldLegacyUrl && p.contentEn.includes(oldLegacyUrl)) p.contentEn = p.contentEn.split(oldLegacyUrl).join(newUrl);
+        if (oldUrl && p.contentBn.includes(oldUrl)) p.contentBn = p.contentBn.split(oldUrl).join(newUrl);
+        if (oldLegacyUrl && p.contentBn.includes(oldLegacyUrl)) p.contentBn = p.contentBn.split(oldLegacyUrl).join(newUrl);
       });
       db.cms.heroBanners.forEach((b) => {
-        if (b.desktopImageUrl === oldUrl) b.desktopImageUrl = saved.publicUrl;
-        if (b.mobileImageUrl === oldUrl) b.mobileImageUrl = saved.publicUrl;
+        if (matchesOld(b.desktopImageUrl)) b.desktopImageUrl = newUrl;
+        if (matchesOld(b.mobileImageUrl)) b.mobileImageUrl = newUrl;
       });
+      db.cms.promotions.forEach((pr) => {
+        if (matchesOld(pr.bannerImageUrl)) pr.bannerImageUrl = newUrl;
+      });
+      db.collections.forEach((col) => {
+        if (matchesOld(col.image)) col.image = newUrl;
+      });
+      if (Array.isArray(db.custom_products)) {
+        db.custom_products.forEach((prod) => {
+          if (Array.isArray(prod.images)) {
+            prod.images = prod.images.map((img) => matchesOld(img) ? newUrl : img);
+          }
+          if (Array.isArray(prod.mediaItems)) {
+            prod.mediaItems = prod.mediaItems.map(
+              (m) => matchesOld(m.url) ? { ...m, url: newUrl, mediaAssetId: asset.id } : m
+            );
+          }
+          if (Array.isArray(prod.variants)) {
+            prod.variants = prod.variants.map(
+              (v) => v?.image && matchesOld(v.image) ? { ...v, image: newUrl } : v
+            );
+          }
+          if (prod.seo) {
+            if (matchesOld(prod.seo.ogImage)) prod.seo.ogImage = newUrl;
+            if (matchesOld(prod.seo.twitterImage)) prod.seo.twitterImage = newUrl;
+          }
+        });
+      }
+      if (db.seo_marketing?.pagesMetadata) {
+        db.seo_marketing.pagesMetadata.forEach((meta) => {
+          if (matchesOld(meta.ogImage)) meta.ogImage = newUrl;
+        });
+      }
     } else if (typeof body.url === "string" && body.url.trim()) {
-      asset.url = body.url.trim();
+      asset.url = normalizeMediaUrlForMatch(body.url.trim());
     }
     if (typeof body.name === "string" && body.name.trim()) asset.name = body.name.trim();
     if (typeof body.altText === "string") asset.altText = body.altText.trim();
@@ -13030,7 +13478,13 @@ function registerCmsRoutes(app, getRequestActor2) {
     const db = readDb();
     const asset = db.cms.mediaAssets.find((m) => m.id === req.params.id);
     if (!asset) return res.status(404).json({ ok: false, error: "Media asset not found." });
-    const usages = findMediaAssetUsage(asset, db.cms, getDbProducts(db), db.collections);
+    const usages = findMediaAssetUsage(
+      asset,
+      db.cms,
+      getDbProducts(db),
+      db.collections,
+      db.seo_marketing
+    );
     return res.json({ ok: true, usages });
   });
   app.delete("/api/admin/cms/media/:id", (req, res) => {
@@ -13045,7 +13499,13 @@ function registerCmsRoutes(app, getRequestActor2) {
     const idx = db.cms.mediaAssets.findIndex((m) => m.id === req.params.id);
     if (idx === -1) return res.status(404).json({ ok: false, error: "Media asset not found." });
     const asset = db.cms.mediaAssets[idx];
-    const usages = findMediaAssetUsage(asset, db.cms, getDbProducts(db), db.collections);
+    const usages = findMediaAssetUsage(
+      asset,
+      db.cms,
+      getDbProducts(db),
+      db.collections,
+      db.seo_marketing
+    );
     const forceDelete = req.query.force === "true" || req.body?.force === true;
     if (usages.length > 0 && !forceDelete) {
       return res.status(409).json({
@@ -13057,11 +13517,17 @@ function registerCmsRoutes(app, getRequestActor2) {
     }
     db.cms.mediaAssets.splice(idx, 1);
     if (asset.url.startsWith("/cms-media/") || asset.url.startsWith("/api/cms-media/")) {
-      const localPath = path4.join(getCmsUploadsDir(), path4.basename(asset.url));
-      if (fs4.existsSync(localPath)) {
-        try {
-          fs4.unlinkSync(localPath);
-        } catch {
+      const targetBase = path4.basename(asset.url.split("?")[0]);
+      const stillReferencedInLibrary = db.cms.mediaAssets.some(
+        (other) => path4.basename(other.url.split("?")[0]) === targetBase
+      );
+      if (!stillReferencedInLibrary) {
+        const localPath = path4.join(getCmsUploadsDir(), targetBase);
+        if (fs4.existsSync(localPath)) {
+          try {
+            fs4.unlinkSync(localPath);
+          } catch {
+          }
         }
       }
     }
@@ -13461,7 +13927,7 @@ function registerCmsRoutes(app, getRequestActor2) {
 }
 
 // server/customerRoutes.ts
-import crypto10 from "crypto";
+import crypto11 from "crypto";
 
 // src/utils/bulkPricing.ts
 function normalizeBulkTiers(tiers) {
@@ -13964,7 +14430,7 @@ async function sendCustomerAccountStatusEmail(params) {
 }
 
 // server/customerService.ts
-import crypto9 from "crypto";
+import crypto10 from "crypto";
 function normalizeBangladeshMobile(raw) {
   const cleaned = String(raw || "").trim().replace(/[\s\-()]/g, "");
   if (!cleaned) {
@@ -14031,8 +14497,8 @@ function validatePasswordStrength(password) {
   return { valid: true };
 }
 function hashPassword(password) {
-  const salt = crypto9.randomBytes(16).toString("hex");
-  const derived = crypto9.scryptSync(password, salt, 64).toString("hex");
+  const salt = crypto10.randomBytes(16).toString("hex");
+  const derived = crypto10.scryptSync(password, salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 function verifyPassword(password, storedHash) {
@@ -14042,30 +14508,30 @@ function verifyPassword(password, storedHash) {
   const [, salt, hexDigest] = parts;
   if (!salt || !hexDigest) return false;
   try {
-    const derived = crypto9.scryptSync(password, salt, 64);
+    const derived = crypto10.scryptSync(password, salt, 64);
     const storedBuf = Buffer.from(hexDigest, "hex");
     if (derived.length !== storedBuf.length) return false;
-    return crypto9.timingSafeEqual(derived, storedBuf);
+    return crypto10.timingSafeEqual(derived, storedBuf);
   } catch {
     return false;
   }
 }
 function hashTokenOrOtp(raw) {
-  return crypto9.createHash("sha256").update(String(raw || "")).digest("hex");
+  return crypto10.createHash("sha256").update(String(raw || "")).digest("hex");
 }
 function generateOpaqueToken(bytes = 32) {
-  return crypto9.randomBytes(bytes).toString("base64url");
+  return crypto10.randomBytes(bytes).toString("base64url");
 }
 function generateNumericOtp(digits = 6) {
   const min = Math.pow(10, digits - 1);
   const max = Math.pow(10, digits) - 1;
-  return String(crypto9.randomInt(min, max + 1));
+  return String(crypto10.randomInt(min, max + 1));
 }
 function generatePermanentCustomerId(db) {
   let candidate = "";
   do {
-    const num = 1e4 + crypto9.randomInt(0, 9e4);
-    const suffix = crypto9.randomBytes(2).toString("hex").toUpperCase();
+    const num = 1e4 + crypto10.randomInt(0, 9e4);
+    const suffix = crypto10.randomBytes(2).toString("hex").toUpperCase();
     candidate = `BX-C-${num}${suffix}`;
   } while (db.customers.some((c) => c.id === candidate));
   return candidate;
@@ -14099,7 +14565,7 @@ function toPublicCustomerProfile(rec) {
 }
 function appendCustomerActivity(db, entry) {
   db.customer_activity_logs.unshift({
-    id: `cact-${Date.now()}-${crypto9.randomBytes(3).toString("hex")}`,
+    id: `cact-${Date.now()}-${crypto10.randomBytes(3).toString("hex")}`,
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     ...entry
   });
@@ -14109,7 +14575,7 @@ function appendCustomerActivity(db, entry) {
 }
 function appendCustomerAdminAudit(db, entry) {
   db.customer_audit_logs.unshift({
-    id: `caud-${Date.now()}-${crypto9.randomBytes(3).toString("hex")}`,
+    id: `caud-${Date.now()}-${crypto10.randomBytes(3).toString("hex")}`,
     timestamp: (/* @__PURE__ */ new Date()).toISOString(),
     ...entry
   });
@@ -14631,7 +15097,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const rawVerifyToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: emailCheck.email,
@@ -14647,7 +15113,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = 7 * 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -14770,7 +15236,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = rememberMe ? 30 * 24 * 3600 : 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -14881,7 +15347,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const rawToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: customer.email,
@@ -15089,7 +15555,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -15453,7 +15919,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const label = body.label === "Office" || body.label === "Other" ? body.label : "Home";
     db.customer_addresses.unshift({
-      id: `addr-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `addr-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId,
       label,
       fullName,
@@ -15597,7 +16063,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     }
     const label = stripHeaderInjection(sanitizePlainText(body.label || "", 60), 60) || `${String(type).toUpperCase()} Option`;
     db.customer_payment_options.unshift({
-      id: `pm-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `pm-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId,
       type,
       label,
@@ -15952,7 +16418,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       }
     ];
     db.customer_cancellations.unshift({
-      id: `can-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `can-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId,
       orderId: order.id,
       reason,
@@ -16001,7 +16467,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     db.customer_returns.unshift({
-      id: `ret-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `ret-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId,
       orderId,
       reason,
@@ -16062,7 +16528,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       });
     }
     db.customer_reviews.unshift({
-      id: `rev-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `rev-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId,
       customerName: customer.fullName,
       orderId,
@@ -16499,7 +16965,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -16556,7 +17022,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       return res.status(404).json({ ok: false, error: "Customer not found." });
     }
     db.customer_admin_notes.unshift({
-      id: `cnote-${Date.now()}-${crypto10.randomBytes(2).toString("hex")}`,
+      id: `cnote-${Date.now()}-${crypto11.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       adminId: actor,
       adminName: actor,
@@ -18798,6 +19264,7 @@ async function startServer() {
       status: "success",
       details: `Collection ID: ${newCollection.id}`
     });
+    syncCollectionMediaToLibrary(db.cms, newCollection, actor);
     invalidateSitemapCache();
     writeDb(db);
     return res.status(201).json({
@@ -18998,6 +19465,7 @@ async function startServer() {
       status: "success",
       details: `Collection ID: ${updated.id}`
     });
+    syncCollectionMediaToLibrary(db.cms, updated, actor);
     invalidateSitemapCache();
     writeDb(db);
     return res.json({
@@ -19385,15 +19853,62 @@ async function startServer() {
   });
   const sanitizeProductMedia = (prod) => {
     const prefix = `prod-${prod.id || "item"}`;
-    const nextImages = Array.isArray(prod.images) ? prod.images.map((u) => extractDataUriImageToMedia(u, prefix)).filter(Boolean) : prod.images;
-    const nextMediaItems = Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => ({
+    const cleanImg = (u) => {
+      if (!u || typeof u !== "string") return "";
+      const trimmed = u.trim();
+      if (!trimmed || trimmed.startsWith("data:image/svg+xml")) return "";
+      return upgradeStorefrontImageUrl(extractDataUriImageToMedia(trimmed, prefix));
+    };
+    const nextMediaItemsRaw = Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => ({
       ...m,
-      url: extractDataUriImageToMedia(m.url, prefix)
-    })) : prod.mediaItems;
+      url: cleanImg(m?.url)
+    })).filter((m) => Boolean(m.url)) : prod.mediaItems;
+    let nextMediaItems = nextMediaItemsRaw;
+    if (Array.isArray(nextMediaItemsRaw)) {
+      const seen = /* @__PURE__ */ new Set();
+      const sorted = [...nextMediaItemsRaw].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      const deduped = [];
+      for (const m of sorted) {
+        if (seen.has(m.url)) continue;
+        seen.add(m.url);
+        deduped.push({
+          ...m,
+          position: deduped.length,
+          isCover: deduped.length === 0
+        });
+      }
+      nextMediaItems = deduped;
+    }
+    const rawImages = Array.isArray(prod.images) ? Array.from(new Set(prod.images.map((u) => cleanImg(u)).filter(Boolean))) : [];
+    const nextImages = Array.isArray(nextMediaItems) ? nextMediaItems.map((m) => m.url) : rawImages;
+    const validImageSet = new Set(nextImages);
+    const nextVariants = Array.isArray(prod.variants) ? prod.variants.map((v) => {
+      if (!v?.image) return v;
+      const cleaned = cleanImg(v.image);
+      return {
+        ...v,
+        image: cleaned && validImageSet.has(cleaned) ? cleaned : nextImages[0]
+      };
+    }) : prod.variants;
+    let nextSeo = prod.seo;
+    if (nextSeo && typeof nextSeo === "object") {
+      const seoCopy = { ...nextSeo };
+      if (typeof seoCopy.ogImage === "string" && seoCopy.ogImage.trim()) {
+        const cleanedOg = cleanImg(seoCopy.ogImage);
+        seoCopy.ogImage = cleanedOg && validImageSet.has(cleanedOg) ? cleanedOg : nextImages[0] || "";
+      }
+      if (typeof seoCopy.twitterImage === "string" && seoCopy.twitterImage.trim()) {
+        const cleanedTw = cleanImg(seoCopy.twitterImage);
+        seoCopy.twitterImage = cleanedTw && validImageSet.has(cleanedTw) ? cleanedTw : nextImages[0] || "";
+      }
+      nextSeo = seoCopy;
+    }
     return {
       ...prod,
       images: nextImages,
-      mediaItems: nextMediaItems
+      mediaItems: nextMediaItems,
+      variants: nextVariants,
+      seo: nextSeo
     };
   };
   const buildHomepageProductSummary = (prod) => ({
@@ -19410,11 +19925,11 @@ async function startServer() {
     rating: prod.rating,
     reviewCount: prod.reviewCount,
     images: (() => {
-      const candidates = [
-        ...Array.isArray(prod.images) ? prod.images : [],
-        ...Array.isArray(prod.mediaItems) ? prod.mediaItems.map((m) => m?.url) : []
-      ].filter((u) => typeof u === "string" && u.trim().length > 0).map((u) => upgradeStorefrontImageUrl(u));
-      return Array.from(new Set(candidates)).slice(0, 3);
+      const sourceList = Array.isArray(prod.mediaItems) && prod.mediaItems.length > 0 ? [...prod.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m) => m?.url) : Array.isArray(prod.images) ? prod.images : [];
+      const candidates = sourceList.filter(
+        (u) => typeof u === "string" && u.trim().length > 0 && !u.trim().startsWith("data:image/svg+xml")
+      ).map((u) => upgradeStorefrontImageUrl(u));
+      return Array.from(new Set(candidates));
     })(),
     inStock: prod.inStock,
     stockCount: prod.stockCount,
@@ -19503,7 +20018,7 @@ async function startServer() {
     res.setHeader("X-BX-Version", String(payload.version));
     res.setHeader(
       "Cache-Control",
-      "public, max-age=0, s-maxage=15, must-revalidate, stale-while-revalidate=30"
+      "public, max-age=0, must-revalidate"
     );
     res.setHeader("Vary", "Accept-Encoding");
     if (req.headers["if-none-match"] === etag) {
@@ -19740,8 +20255,11 @@ async function startServer() {
         "Synced product handle"
       );
       nextProducts.push(urlOutcome.product);
+      syncProductMediaToLibrary(db.cms, urlOutcome.product, actor);
     }
     db.custom_products = nextProducts;
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
     writeDb(db);
     return res.json({
@@ -19804,8 +20322,8 @@ async function startServer() {
       createdAt: incomingProduct.createdAt || existingProd?.createdAt || now,
       updatedAt: now
     });
-    if (Array.isArray(productToSave.mediaItems) && productToSave.mediaItems.length > 0) {
-      const sortedMedia = [...productToSave.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m, pos) => ({ ...m, position: pos, isCover: pos === 0 }));
+    if (Array.isArray(productToSave.mediaItems)) {
+      const sortedMedia = [...productToSave.mediaItems].filter((m) => m && typeof m.url === "string" && m.url.trim() !== "" && !m.url.trim().startsWith("data:image/svg+xml")).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m, pos) => ({ ...m, position: pos, isCover: pos === 0 }));
       productToSave.mediaItems = sortedMedia;
       productToSave.images = sortedMedia.map((m) => m.url);
     }
@@ -19828,6 +20346,9 @@ async function startServer() {
     if (typeof productToSave.stockCount === "number" && Number.isFinite(productToSave.stockCount)) {
       db.product_stock_ledger[productToSave.id] = Math.max(0, Math.floor(productToSave.stockCount));
     }
+    syncProductMediaToLibrary(db.cms, productToSave, actor);
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
     writeDb(db);
     return res.json({
@@ -19863,6 +20384,8 @@ async function startServer() {
   app.delete("/api/products/reset", (_req, res) => {
     const db = readDb();
     delete db.custom_products;
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
     writeDb(db);
     return res.json({ ok: true });
@@ -19871,6 +20394,8 @@ async function startServer() {
     const db = readDb();
     if (Array.isArray(db.custom_products)) {
       db.custom_products = db.custom_products.filter((p) => p.id !== req.params.id);
+      cachedBootstrapByScope.homepage = null;
+      cachedBootstrapByScope.full = null;
       invalidateSitemapCache();
       writeDb(db);
     }
@@ -20630,7 +21155,8 @@ async function startServer() {
           pageTitle = matchedProd.seo?.title || `${matchedProd.name} | ${storeName}`;
           pageDesc = matchedProd.seo?.description || matchedProd.shortDescription || `${matchedProd.name} \u2014 Price \u09F3${matchedProd.price} at ${storeName}. Cash on Delivery across Bangladesh.`;
           ogType = "product";
-          const coverImg = upgradeStorefrontImageUrl(matchedProd.images?.[0] || "");
+          const authoritativeImgs = Array.isArray(matchedProd.mediaItems) && matchedProd.mediaItems.length > 0 ? [...matchedProd.mediaItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m) => upgradeStorefrontImageUrl(m.url)).filter(Boolean) : (matchedProd.images || []).map((u) => upgradeStorefrontImageUrl(u)).filter((u) => Boolean(u) && !u.startsWith("data:image/svg+xml"));
+          const coverImg = authoritativeImgs[0] || "";
           if (coverImg) {
             ogImage = toAbsUrl(coverImg);
             preloadImageHref = coverImg;
@@ -20653,7 +21179,7 @@ async function startServer() {
             "@context": "https://schema.org",
             "@type": "Product",
             name: matchedProd.name,
-            image: (matchedProd.images || []).map(toAbsUrl),
+            image: authoritativeImgs.map(toAbsUrl),
             description: pageDesc,
             sku: matchedProd.sku || matchedProd.id,
             brand: { "@type": "Brand", name: matchedProd.brand || storeName },

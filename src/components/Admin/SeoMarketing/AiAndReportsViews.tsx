@@ -28,6 +28,7 @@ import type {
   SeoMarketingSubmenuTab
 } from '../../../types/seoMarketing';
 import { formatSyncTime, triggerPrintReport } from './shared';
+import { adminFetch } from '../../../utils/adminAuth';
 
 // ============================================================
 // MODULE 11: AI PERFORMANCE RECOMMENDATIONS ASSISTANT
@@ -67,7 +68,7 @@ export const AiRecommendationsView: React.FC<AiRecommendationsViewProps> = ({
     try {
       const activeOrders = orders.filter((o) => o.status !== 'cancelled');
       const totalRevenueBDT = activeOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
-      const res = await fetch('/api/admin/seo-marketing/ai/recommendations', {
+      const res = await adminFetch('/api/admin/seo-marketing/ai/recommendations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -98,7 +99,7 @@ export const AiRecommendationsView: React.FC<AiRecommendationsViewProps> = ({
 
   const handleUpdateStatus = async (id: string, status: 'approved' | 'dismissed') => {
     try {
-      const res = await fetch(`/api/admin/seo-marketing/ai/recommendations/${id}/status`, {
+      const res = await adminFetch(`/api/admin/seo-marketing/ai/recommendations/${id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status })
@@ -326,7 +327,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
   const handleSaveReportsAndAlerts = async () => {
     setIsSavingReports(true);
     try {
-      const res = await fetch('/api/admin/seo-marketing/reports-alerts', {
+      const res = await adminFetch('/api/admin/seo-marketing/reports-alerts', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -362,7 +363,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
   const handleSaveIntegration = async (provider: IntegrationProviderId) => {
     setIsBusyProvider(provider);
     try {
-      const res = await fetch(`/api/admin/seo-marketing/integrations/${provider}/connect`, {
+      const res = await adminFetch(`/api/admin/seo-marketing/integrations/${provider}/connect`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(intForm)
@@ -382,7 +383,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
   const handleTestIntegration = async (provider: IntegrationProviderId) => {
     setIsBusyProvider(provider);
     try {
-      const res = await fetch(`/api/admin/seo-marketing/integrations/${provider}/test`, {
+      const res = await adminFetch(`/api/admin/seo-marketing/integrations/${provider}/test`, {
         method: 'POST'
       });
       const json = await res.json();
@@ -398,7 +399,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
   const handleDisconnectIntegration = async (provider: IntegrationProviderId) => {
     setIsBusyProvider(provider);
     try {
-      const res = await fetch(`/api/admin/seo-marketing/integrations/${provider}/disconnect`, {
+      const res = await adminFetch(`/api/admin/seo-marketing/integrations/${provider}/disconnect`, {
         method: 'POST'
       });
       const json = await res.json();
@@ -411,9 +412,27 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
     }
   };
 
+  const handleDownloadCsvReport = async (reportType: 'seo_audit' | 'aeo_audit') => {
+    try {
+      const res = await adminFetch(`/api/admin/seo-marketing/reports/export?type=${reportType}`);
+      if (!res.ok) throw new Error('Export failed');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `banglaxpress-${reportType}-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      showToast(err?.message || 'Could not download CSV report.');
+    }
+  };
+
   const handleStartGoogleOAuth = async (provider: 'ga4' | 'gsc') => {
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/seo-marketing/integrations/google/oauth-url?provider=${provider}`
       );
       const json = await res.json();
@@ -539,20 +558,22 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
             <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-3">
               <h2 className="text-sm font-bold text-gray-900">Instant Report Downloads (CSV & PDF)</h2>
               <div className="flex flex-wrap gap-2">
-                <a
-                  href="/api/admin/seo-marketing/reports/export?type=seo_audit"
-                  className="px-3.5 py-2 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5"
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadCsvReport('seo_audit')}
+                  className="px-3.5 py-2 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileDown className="w-3.5 h-3.5" />
                   <span>Export Full SEO Audit (CSV)</span>
-                </a>
-                <a
-                  href="/api/admin/seo-marketing/reports/export?type=aeo_audit"
-                  className="px-3.5 py-2 rounded-lg bg-white border border-gray-300 hover:bg-gray-50 text-gray-800 text-xs font-bold inline-flex items-center gap-1.5"
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadCsvReport('aeo_audit')}
+                  className="px-3.5 py-2 rounded-lg bg-white border border-gray-300 hover:bg-gray-50 text-gray-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileDown className="w-3.5 h-3.5" />
                   <span>Export AEO Readiness (CSV)</span>
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={triggerPrintReport}

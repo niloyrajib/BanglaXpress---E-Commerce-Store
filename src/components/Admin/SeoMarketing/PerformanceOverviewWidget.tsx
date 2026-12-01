@@ -19,6 +19,7 @@ import type {
   SeoMarketingSubmenuTab
 } from '../../../types/seoMarketing';
 import { formatSyncTime, ScoreBadge } from './shared';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface PerformanceOverviewWidgetProps {
   bootstrap: SeoMarketingBootstrapPayload;
@@ -117,7 +118,7 @@ export const PerformanceOverviewWidget: React.FC<PerformanceOverviewWidgetProps>
           url: homepageUrl,
           refresh: forceRefresh ? 'true' : 'false'
         }).toString();
-        const res = await fetch(`/api/admin/seo-marketing/performance-overview?${qs}`);
+        const res = await adminFetch(`/api/admin/seo-marketing/performance-overview?${qs}`);
         const json = await res.json();
         if (json?.data) {
           onBootstrapUpdated(json.data);

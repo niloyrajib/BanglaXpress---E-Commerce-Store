@@ -18,6 +18,7 @@ import type {
   SeoMarketingBootstrapPayload
 } from '../../../types/seoMarketing';
 import { ScoreBadge } from './shared';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface AeoManagerViewProps {
   bootstrap: SeoMarketingBootstrapPayload;
@@ -83,7 +84,7 @@ export const AeoManagerView: React.FC<AeoManagerViewProps> = ({
   const handleSaveEntity = async () => {
     setIsSavingEntity(true);
     try {
-      const res = await fetch('/api/admin/seo-marketing/aeo/entity', {
+      const res = await adminFetch('/api/admin/seo-marketing/aeo/entity', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -109,7 +110,7 @@ export const AeoManagerView: React.FC<AeoManagerViewProps> = ({
     if (!pageDraft) return;
     setIsSavingPage(true);
     try {
-      const res = await fetch('/api/admin/seo-marketing/aeo/page', {
+      const res = await adminFetch('/api/admin/seo-marketing/aeo/page', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(pageDraft)

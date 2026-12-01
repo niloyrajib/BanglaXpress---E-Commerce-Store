@@ -120,11 +120,9 @@ export const ShopifySEOGeneratorView: React.FC<ShopifySEOGeneratorViewProps> = (
 
   // Reset to default
   const handleReset = () => {
-    if (confirm('Are you sure you want to reset SEO tags to initial default values?')) {
-      const def = DEFAULT_THEME_CONFIG.seo || currentSEO;
-      setFormData(def);
-      showToast('Reset to default SEO configuration');
-    }
+    const def = DEFAULT_THEME_CONFIG.seo || currentSEO;
+    setFormData(def);
+    showToast('Reset to default SEO configuration');
   };
 
   // Save changes

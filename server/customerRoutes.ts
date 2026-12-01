@@ -7,10 +7,12 @@ import { PRODUCTS, STORE_SETTINGS, VALID_COUPONS } from '../src/data/mockData.ts
 import { calculateItemBulkPricing } from '../src/utils/bulkPricing.ts';
 import { validateDeliveryZoneConsistency } from '../src/utils/deliveryZone.ts';
 import {
+  appendAuditLog,
   readDb,
   writeDb,
   type CustomerDbRecord
 } from './db.ts';
+import { resolveAdminSession } from './adminAuth.ts';
 import {
   getEmailTransportStatus,
   sanitizePlainText,
@@ -1847,12 +1849,28 @@ export function registerCustomerRoutes(app: Express, getRequestActor: GetActorFn
           : Math.min(computedSubtotal, matchedCoupon.amount);
     }
 
-    const isFreeDelivery = computedSubtotal >= STORE_SETTINGS.freeDeliveryThreshold;
+    const freeThreshold =
+      typeof db.store_settings?.freeShippingThreshold === 'number' &&
+      db.store_settings.freeShippingThreshold >= 0
+        ? db.store_settings.freeShippingThreshold
+        : STORE_SETTINGS.freeDeliveryThreshold;
+    const insideDhakaFee =
+      typeof db.store_settings?.deliveryInsideDhaka === 'number' &&
+      db.store_settings.deliveryInsideDhaka >= 0
+        ? db.store_settings.deliveryInsideDhaka
+        : STORE_SETTINGS.deliveryInsideDhaka;
+    const outsideDhakaFee =
+      typeof db.store_settings?.deliveryOutsideDhaka === 'number' &&
+      db.store_settings.deliveryOutsideDhaka >= 0
+        ? db.store_settings.deliveryOutsideDhaka
+        : STORE_SETTINGS.deliveryOutsideDhaka;
+
+    const isFreeDelivery = computedSubtotal >= freeThreshold;
     const computedDeliveryCharge = isFreeDelivery
       ? 0
       : cityDivision === 'Inside Dhaka'
-      ? STORE_SETTINGS.deliveryInsideDhaka
-      : STORE_SETTINGS.deliveryOutsideDhaka;
+      ? insideDhakaFee
+      : outsideDhakaFee;
 
     const computedTotal = Math.max(0, computedSubtotal - computedDiscount + computedDeliveryCharge);
 
@@ -2170,7 +2188,8 @@ export function registerCustomerRoutes(app: Express, getRequestActor: GetActorFn
     const db = readDb();
     res.setHeader('Cache-Control', 'no-store');
 
-    if (req.header('x-admin-role')) {
+    const adminSess = resolveAdminSession(req);
+    if (adminSess) {
       const { role, permissions } = getRequestActor(req);
       if (role !== 'super_admin' && role !== 'order_manager' && role !== 'finance_manager' && role !== 'product_manager') {
         return res.status(403).json({
@@ -2200,6 +2219,13 @@ export function registerCustomerRoutes(app: Express, getRequestActor: GetActorFn
   });
 
   app.patch('/api/admin/orders/:id/status', (req, res) => {
+    const { permissions } = getRequestActor(req);
+    if (!permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update order statuses.`
+      });
+    }
     const orderId = String(req.params.id || '');
     const newStatus = String(req.body?.status || '') as OrderStatus;
     const validStatuses: OrderStatus[] = [
@@ -2231,6 +2257,301 @@ export function registerCustomerRoutes(app: Express, getRequestActor: GetActorFn
     }
     writeDb(db);
     return res.json({ ok: true, updated: true, order });
+  });
+
+  app.put('/api/admin/orders/:id', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to update orders.`
+      });
+    }
+    const orderId = String(req.params.id || '').trim();
+    const db = readDb();
+    const orderIndex = db.store_orders.findIndex((o) => o.id === orderId);
+    if (orderIndex < 0) {
+      return res.status(404).json({ ok: false, error: 'Order not found.' });
+    }
+
+    const existing = db.store_orders[orderIndex];
+    const body = (req.body || {}) as Partial<Order> & {
+      courierName?: string;
+      trackingNumber?: string;
+      archived?: boolean;
+      tags?: string[];
+      notes?: string;
+    };
+
+    const validStatuses: OrderStatus[] = [
+      'pending',
+      'confirmed',
+      'processing',
+      'shipped',
+      'delivered',
+      'cancelled'
+    ];
+    const nextStatus =
+      body.status !== undefined ? (String(body.status) as OrderStatus) : existing.status;
+    if (!validStatuses.includes(nextStatus)) {
+      return res.status(400).json({ ok: false, error: 'Invalid order status.' });
+    }
+
+    const validPayStatuses = ['unpaid', 'paid', 'partial'] as const;
+    const nextPayStatus =
+      body.paymentStatus !== undefined
+        ? (String(body.paymentStatus) as Order['paymentStatus'])
+        : existing.paymentStatus;
+    if (!validPayStatuses.includes(nextPayStatus as 'unpaid' | 'paid' | 'partial')) {
+      return res.status(400).json({ ok: false, error: 'Invalid payment status.' });
+    }
+
+    const wasCancelled = existing.status === 'cancelled';
+    const isNowCancelled = nextStatus === 'cancelled';
+
+    // Reconcile stock ledger if cancellation state changed
+    if (!wasCancelled && isNowCancelled && !db.restored_order_stock_ids.includes(existing.id)) {
+      for (const item of existing.items || []) {
+        const qty = Math.max(0, Number(item.quantity) || 0);
+        if (!qty || !item.productId) continue;
+        const prodIdx = Array.isArray(db.custom_products)
+          ? db.custom_products.findIndex((p) => p.id === item.productId)
+          : -1;
+        const currentStock =
+          typeof db.product_stock_ledger[item.productId] === 'number'
+            ? db.product_stock_ledger[item.productId]
+            : Number(prodIdx >= 0 ? db.custom_products![prodIdx].stockCount ?? 0 : 0);
+        const nextStock = currentStock + qty;
+        db.product_stock_ledger[item.productId] = nextStock;
+        if (prodIdx >= 0 && db.custom_products) {
+          db.custom_products[prodIdx] = {
+            ...db.custom_products[prodIdx],
+            stockCount: nextStock,
+            inStock: nextStock > 0
+          };
+        }
+      }
+      db.restored_order_stock_ids.push(existing.id);
+    } else if (wasCancelled && !isNowCancelled) {
+      db.restored_order_stock_ids = db.restored_order_stock_ids.filter((id) => id !== existing.id);
+      for (const item of existing.items || []) {
+        const qty = Math.max(0, Number(item.quantity) || 0);
+        if (!qty || !item.productId) continue;
+        const prodIdx = Array.isArray(db.custom_products)
+          ? db.custom_products.findIndex((p) => p.id === item.productId)
+          : -1;
+        const currentStock =
+          typeof db.product_stock_ledger[item.productId] === 'number'
+            ? db.product_stock_ledger[item.productId]
+            : Number(prodIdx >= 0 ? db.custom_products![prodIdx].stockCount ?? 0 : 0);
+        const nextStock = Math.max(0, currentStock - qty);
+        db.product_stock_ledger[item.productId] = nextStock;
+        if (prodIdx >= 0 && db.custom_products) {
+          db.custom_products[prodIdx] = {
+            ...db.custom_products[prodIdx],
+            stockCount: nextStock,
+            inStock: nextStock > 0
+          };
+        }
+      }
+    }
+
+    const updatedOrder: Order = {
+      ...existing,
+      status: nextStatus,
+      paymentStatus: nextPayStatus,
+      courierName:
+        body.courierName !== undefined
+          ? sanitizePlainText(String(body.courierName), 80)
+          : existing.courierName,
+      trackingNumber:
+        body.trackingNumber !== undefined
+          ? sanitizePlainText(String(body.trackingNumber), 120)
+          : existing.trackingNumber,
+      archived: body.archived !== undefined ? Boolean(body.archived) : existing.archived,
+      tags: Array.isArray(body.tags)
+        ? body.tags.map((t) => sanitizePlainText(String(t), 40)).filter(Boolean)
+        : existing.tags,
+      notes:
+        body.notes !== undefined ? sanitizePlainText(String(body.notes), 1000) : existing.notes,
+      timeline: Array.isArray(body.timeline)
+        ? body.timeline
+        : Array.isArray(existing.timeline)
+        ? existing.timeline.map((step) =>
+            step.status === nextStatus ? { ...step, completed: true, timestamp: 'Updated Just Now' } : step
+          )
+        : existing.timeline,
+      deliveredAt:
+        nextStatus === 'delivered' && !existing.deliveredAt
+          ? new Date().toISOString()
+          : existing.deliveredAt
+    };
+
+    db.store_orders[orderIndex] = updatedOrder;
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Updated order ${orderId}`,
+      category: 'order',
+      status: 'success',
+      details: `status=${updatedOrder.status}, paymentStatus=${updatedOrder.paymentStatus}, courier=${updatedOrder.courierName || '-'}, tracking=${updatedOrder.trackingNumber || '-'}`
+    });
+    writeDb(db);
+    return res.json({ ok: true, order: updatedOrder });
+  });
+
+  // POS Sale Endpoint: Creates real store order and atomically deducts inventory
+  app.post('/api/admin/pos/orders', (req, res) => {
+    const { actor, role, permissions } = getRequestActor(req);
+    if (!permissions.canManageOrders && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to complete POS sales.`
+      });
+    }
+
+    const body = (req.body || {}) as {
+      customerName?: string;
+      phone?: string;
+      paymentMethod?: 'cash' | 'bkash' | 'nagad' | 'cod';
+      discount?: number;
+      notes?: string;
+      items?: Array<{ productId: string; quantity: number; color?: string; size?: string }>;
+    };
+
+    if (!Array.isArray(body.items) || body.items.length === 0) {
+      return res.status(400).json({ ok: false, error: 'POS cart cannot be empty.' });
+    }
+
+    const db = readDb();
+    const catalog: Product[] =
+      Array.isArray(db.custom_products) && db.custom_products.length > 0 ? db.custom_products : PRODUCTS;
+
+    const qtyByProduct = new Map<string, number>();
+    const validatedItems: OrderItem[] = [];
+    let subtotal = 0;
+
+    for (const rawItem of body.items) {
+      const productId = sanitizePlainText(String(rawItem?.productId || ''), 80).trim();
+      const qty = Math.floor(Number(rawItem?.quantity));
+      if (!productId || !Number.isFinite(qty) || qty < 1 || qty > 500) {
+        return res.status(400).json({ ok: false, error: 'Invalid POS item quantity or product ID.' });
+      }
+      const prod = catalog.find((p) => p.id === productId);
+      if (!prod) {
+        return res.status(404).json({ ok: false, error: `Product "${productId}" not found.` });
+      }
+      const unitPrice = Math.max(0, Number(prod.price) || 0);
+      subtotal += unitPrice * qty;
+      validatedItems.push({
+        productId: prod.id,
+        name: prod.name,
+        image: prod.images?.[0] || '',
+        price: unitPrice,
+        quantity: qty,
+        color: rawItem.color ? sanitizePlainText(String(rawItem.color), 60) : undefined,
+        size: rawItem.size ? sanitizePlainText(String(rawItem.size), 60) : undefined
+      });
+      qtyByProduct.set(prod.id, (qtyByProduct.get(prod.id) || 0) + qty);
+    }
+
+    for (const [productId, totalQty] of qtyByProduct.entries()) {
+      const prod = catalog.find((p) => p.id === productId)!;
+      const effectiveStock =
+        typeof db.product_stock_ledger[productId] === 'number'
+          ? db.product_stock_ledger[productId]
+          : Number(prod.stockCount ?? 25);
+      if (!prod.continueSellingWhenOutOfStock && effectiveStock < totalQty) {
+        return res.status(409).json({
+          ok: false,
+          error: `Insufficient stock for "${prod.name}". Only ${effectiveStock} unit(s) available.`
+        });
+      }
+    }
+
+    const discount = Math.min(subtotal, Math.max(0, Math.round(Number(body.discount) || 0)));
+    const total = Math.max(0, subtotal - discount);
+    const nowIso = new Date().toISOString();
+    const orderPrefix = db.store_settings?.orderPrefix || 'BX-';
+    const cleanOrderId = `${orderPrefix}POS-${Date.now().toString().slice(-6)}`;
+    const rawMethod = body.paymentMethod === 'bkash' || body.paymentMethod === 'nagad' ? body.paymentMethod : 'cod';
+
+    const phoneInput = sanitizePlainText(String(body.phone || '01700000000'), 24).trim();
+    const customerName = sanitizePlainText(String(body.customerName || 'Walk-in POS Customer'), 80).trim() || 'Walk-in POS Customer';
+
+    const newPosOrder: Order = {
+      id: cleanOrderId,
+      createdAt: nowIso,
+      customerName,
+      phone: phoneInput,
+      address: 'In-Store / Counter Pickup (POS)',
+      cityDivision: 'Inside Dhaka',
+      district: 'Dhaka',
+      items: validatedItems,
+      subtotal,
+      discount,
+      deliveryCharge: 0,
+      total,
+      paymentMethod: rawMethod,
+      paymentStatus: 'paid',
+      status: 'delivered',
+      deliveredAt: nowIso,
+      salesChannel: 'Point of Sale (POS)',
+      notes: body.notes
+        ? sanitizePlainText(body.notes, 300)
+        : `POS Counter Sale (${body.paymentMethod === 'cash' ? 'Cash' : rawMethod.toUpperCase()})`,
+      customerType: 'guest',
+      timeline: [
+        { status: 'pending', title: 'POS Checkout Started', label: 'POS Checkout Started', description: 'POS order created at counter', completed: true, timestamp: 'POS Counter' },
+        { status: 'confirmed', title: 'Payment Received', label: 'Payment Received', description: 'Payment collected at counter', completed: true, timestamp: 'POS Counter' },
+        { status: 'processing', title: 'Packed at Counter', label: 'Packed at Counter', description: 'Items verified and packaged', completed: true, timestamp: 'POS Counter' },
+        { status: 'shipped', title: 'Handed Over', label: 'Handed Over', description: 'Direct counter hand-off', completed: true, timestamp: 'POS Counter' },
+        { status: 'delivered', title: 'Completed (In-Store)', label: 'Completed (In-Store)', description: 'Customer received purchase', completed: true, timestamp: nowIso }
+      ]
+    };
+
+    const updatedStockByProductId: Record<string, number> = {};
+    for (const [productId, totalQty] of qtyByProduct.entries()) {
+      const prodIdx = Array.isArray(db.custom_products)
+        ? db.custom_products.findIndex((p) => p.id === productId)
+        : -1;
+      const baseProd = prodIdx >= 0 ? db.custom_products![prodIdx] : catalog.find((p) => p.id === productId);
+      const currentStock =
+        typeof db.product_stock_ledger[productId] === 'number'
+          ? db.product_stock_ledger[productId]
+          : Number(baseProd?.stockCount ?? 25);
+      const nextStock = Math.max(0, currentStock - totalQty);
+      db.product_stock_ledger[productId] = nextStock;
+      updatedStockByProductId[productId] = nextStock;
+      if (prodIdx >= 0 && db.custom_products) {
+        db.custom_products[prodIdx] = {
+          ...db.custom_products[prodIdx],
+          stockCount: nextStock,
+          inStock: nextStock > 0,
+          soldCount: (db.custom_products[prodIdx].soldCount || 0) + totalQty
+        };
+      }
+    }
+
+    if (!db.processed_order_stock_ids.includes(newPosOrder.id)) {
+      db.processed_order_stock_ids.push(newPosOrder.id);
+    }
+    db.store_orders.unshift(newPosOrder);
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Completed POS sale ${newPosOrder.id}`,
+      category: 'order',
+      status: 'success',
+      details: `Total ৳${newPosOrder.total}, items: ${validatedItems.length}, payment: ${body.paymentMethod || 'cash'}`
+    });
+    writeDb(db);
+
+    return res.status(201).json({
+      ok: true,
+      order: newPosOrder,
+      updatedStockByProductId
+    });
   });
 
   // =========================================================================

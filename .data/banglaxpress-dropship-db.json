@@ -470,12 +470,12 @@
       "connectionStatus": "connected",
       "authStatus": "oauth_token_active",
       "integrationProviderMode": "official_api",
-      "lastSyncAt": "2026-11-29T09:09:06.647Z",
+      "lastSyncAt": "2026-12-01T09:31:00.045Z",
       "lastTestedAt": "2026-11-14T18:43:10.429Z",
       "lastError": null,
       "syncInterval": "6h",
       "autoSyncEnabled": true,
-      "nextScheduledSyncAt": "2026-11-29T15:09:06.647Z",
+      "nextScheduledSyncAt": "2026-12-01T15:31:00.045Z",
       "importedProductsCount": 0,
       "activeProductsCount": 0,
       "supplierOrdersCount": 0,
@@ -731,6 +731,34 @@
   "supplier_inventory_history": [],
   "supplier_sync_logs": [
     {
+      "id": "sync-1796117460045-935",
+      "supplierId": "1688",
+      "trigger": "scheduled",
+      "status": "success",
+      "productsChecked": 0,
+      "productsUpdated": 0,
+      "unavailableDetected": 0,
+      "errorCount": 0,
+      "durationMs": 1,
+      "message": "No imported products queued for this supplier yet.",
+      "startedAt": "2026-12-01T09:31:00.044Z",
+      "finishedAt": "2026-12-01T09:31:00.045Z"
+    },
+    {
+      "id": "sync-1796053906574-893",
+      "supplierId": "1688",
+      "trigger": "scheduled",
+      "status": "success",
+      "productsChecked": 0,
+      "productsUpdated": 0,
+      "unavailableDetected": 0,
+      "errorCount": 0,
+      "durationMs": 1,
+      "message": "No imported products queued for this supplier yet.",
+      "startedAt": "2026-11-30T15:51:46.573Z",
+      "finishedAt": "2026-11-30T15:51:46.574Z"
+    },
+    {
       "id": "sync-1795943346647-142",
       "supplierId": "1688",
       "trigger": "scheduled",
@@ -897,6 +925,38 @@
     }
   ],
   "integration_logs": [
+    {
+      "id": "log-1796127180371-42",
+      "timestamp": "2026-12-01T12:13:00.371Z",
+      "actor": "AdminBX (Super Admin)",
+      "actorRole": "super_admin",
+      "action": "Completed POS sale BX-POS-180370",
+      "category": "order",
+      "status": "success",
+      "details": "Total ৳899, items: 1, payment: cash"
+    },
+    {
+      "id": "log-1796117460046-429",
+      "timestamp": "2026-12-01T09:31:00.046Z",
+      "actor": "Sync Scheduler",
+      "actorRole": "inventory_manager",
+      "supplierId": "1688",
+      "action": "Scheduled price & stock sync (success)",
+      "category": "sync",
+      "status": "success",
+      "details": "No imported products queued for this supplier yet."
+    },
+    {
+      "id": "log-1796053906574-384",
+      "timestamp": "2026-11-30T15:51:46.574Z",
+      "actor": "Sync Scheduler",
+      "actorRole": "inventory_manager",
+      "supplierId": "1688",
+      "action": "Scheduled price & stock sync (success)",
+      "category": "sync",
+      "status": "success",
+      "details": "No imported products queued for this supplier yet."
+    },
     {
       "id": "log-1795943346647-802",
       "timestamp": "2026-11-29T09:09:06.647Z",
@@ -1580,7 +1640,7 @@
       "title": "Gadgets & Electric Accessories",
       "slug": "gadgets-electric-accessories",
       "description": "Curated smart gadgets and electric accessories for modern living.",
-      "productsCount": 22,
+      "productsCount": 0,
       "conditions": "Product category is equal to Gadgets",
       "conditionField": "Product category",
       "conditionOperator": "is equal to",
@@ -1605,12 +1665,14 @@
       "title": "Computer & IT Accessories",
       "slug": "computer-it-accessories",
       "description": "Keyboards, mice, stands, and hubs for home and office setups.",
-      "productsCount": 2,
+      "productsCount": 1,
       "conditions": "Product category is equal to Computer",
       "conditionField": "Product category",
       "conditionOperator": "is equal to",
       "conditionValue": "Computer",
-      "productIds": [],
+      "productIds": [
+        "prod-e2e-gallery-check"
+      ],
       "excludedProductIds": [],
       "image": "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=600&auto=format&fit=crop&q=80",
       "badgeLogoText": "BANGLA XPRESS COMPUTER",
@@ -1630,12 +1692,14 @@
       "title": "Electronics",
       "slug": "electronics",
       "description": "Top-rated consumer electronics and smart home gear.",
-      "productsCount": 4,
+      "productsCount": 1,
       "conditions": "Product category is equal to Electronics",
       "conditionField": "Product category",
       "conditionOperator": "is equal to",
       "conditionValue": "Electronics",
-      "productIds": [],
+      "productIds": [
+        "verify-media-sync-temp-prod"
+      ],
       "excludedProductIds": [],
       "image": "https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=600&auto=format&fit=crop&q=80",
       "badgeLogoText": "BANGLA XPRESS ELECTRONICS",
@@ -1655,7 +1719,7 @@
       "title": "Best Sellers",
       "slug": "best-sellers",
       "description": "Most popular items loved by BanglaXpress shoppers nationwide.",
-      "productsCount": 3,
+      "productsCount": 0,
       "conditions": "Total sold count > 100",
       "productIds": [],
       "excludedProductIds": [],
@@ -1677,7 +1741,7 @@
       "title": "Health & Fitness",
       "slug": "health-fitness",
       "description": "Personal care, grooming, and fitness essentials.",
-      "productsCount": 3,
+      "productsCount": 0,
       "conditions": "Product category is equal to Health",
       "conditionField": "Product category",
       "conditionOperator": "is equal to",
@@ -1702,7 +1766,7 @@
       "title": "Kitchen Accessories",
       "slug": "kitchen-accessories",
       "description": "Time-saving kitchen appliances and culinary tools.",
-      "productsCount": 4,
+      "productsCount": 0,
       "conditions": "Product category is equal to Kitchen",
       "conditionField": "Product category",
       "conditionOperator": "is equal to",
@@ -1727,7 +1791,7 @@
       "title": "Men's Caps",
       "slug": "mens-caps",
       "description": "Premium snapbacks, baseball caps, and fashion headwear.",
-      "productsCount": 5,
+      "productsCount": 0,
       "conditions": "Product tag is equal to cap",
       "conditionField": "Product tag",
       "conditionOperator": "is equal to",
@@ -1752,7 +1816,7 @@
       "title": "Home page",
       "slug": "home-page",
       "description": "Featured storefront collection displayed on the home page.",
-      "productsCount": 8,
+      "productsCount": 0,
       "conditions": "Manually managed collection",
       "productIds": [],
       "excludedProductIds": [],
@@ -2054,9 +2118,14 @@
     "acc-powerbank": 28,
     "trimmer-vgr": 34,
     "qa-test-sku": 50,
-    "qa-order-sku": 20
+    "qa-order-sku": 20,
+    "verify-media-sync-temp-prod": 5,
+    "prod-e2e-gallery-check": 5,
+    "prod-shopify-stand-881": 4
   },
-  "processed_order_stock_ids": [],
+  "processed_order_stock_ids": [
+    "BX-POS-180370"
+  ],
   "restored_order_stock_ids": [
     "ORD-QA-1794662215085",
     "ORD-QA-1794662433368"
@@ -3863,7 +3932,907 @@
         "updatedAt": "2026-11-20T12:13:44.517Z"
       }
     ],
+    "mediaFolders": [
+      {
+        "id": "fld-product-images",
+        "name": "Product Images",
+        "slug": "product-images",
+        "isSystem": true,
+        "createdAt": "2026-12-01T12:08:38.056Z",
+        "updatedAt": "2026-12-01T12:08:38.056Z"
+      },
+      {
+        "id": "fld-category-images",
+        "name": "Category Images",
+        "slug": "category-images",
+        "isSystem": true,
+        "createdAt": "2026-12-01T12:08:38.056Z",
+        "updatedAt": "2026-12-01T12:08:38.056Z"
+      },
+      {
+        "id": "fld-hero-banners",
+        "name": "Hero Banners",
+        "slug": "hero-banners",
+        "isSystem": true,
+        "createdAt": "2026-12-01T12:08:38.056Z",
+        "updatedAt": "2026-12-01T12:08:38.056Z"
+      },
+      {
+        "id": "fld-promotional-images",
+        "name": "Promotional Images",
+        "slug": "promotional-images",
+        "isSystem": true,
+        "createdAt": "2026-12-01T12:08:38.056Z",
+        "updatedAt": "2026-12-01T12:08:38.056Z"
+      },
+      {
+        "id": "fld-blog-images",
+        "name": "Blog Images",
+        "slug": "blog-images",
+        "isSystem": true,
+        "createdAt": "2026-12-01T12:08:38.056Z",
+        "updatedAt": "2026-12-01T12:08:38.056Z"
+      },
+      {
+        "id": "fld-policy-documents",
+        "name": "Policy Documents",
+        "slug": "policy-documents",
+        "isSystem": true,
+        "createdAt": "2026-12-01T12:08:38.056Z",
+        "updatedAt": "2026-12-01T12:08:38.056Z"
+      },
+      {
+        "id": "fld-general-website-media",
+        "name": "General Website Media",
+        "slug": "general-website-media",
+        "isSystem": true,
+        "createdAt": "2026-12-01T12:08:38.056Z",
+        "updatedAt": "2026-12-01T12:08:38.056Z"
+      }
+    ],
     "mediaAssets": [
+      {
+        "id": "med-1796067547053-3570",
+        "name": "u-5.png",
+        "url": "https://cdn.example.com/u-5.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 5",
+        "title": "E2E Test WGP Mini UPS (5)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:07.053Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796067547053-6069",
+        "name": "u-4.png",
+        "url": "https://cdn.example.com/u-4.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 4",
+        "title": "E2E Test WGP Mini UPS (4)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:07.053Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796067547053-7622",
+        "name": "u-3.png",
+        "url": "https://cdn.example.com/u-3.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 3",
+        "title": "E2E Test WGP Mini UPS (3)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:07.053Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796067547053-8957",
+        "name": "u-2.png",
+        "url": "https://cdn.example.com/u-2.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 2",
+        "title": "E2E Test WGP Mini UPS (2)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:07.053Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796067547053-8824",
+        "name": "u-1.png",
+        "url": "https://cdn.example.com/u-1.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 1",
+        "title": "E2E Test WGP Mini UPS (1)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:07.053Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796067546910-3494",
+        "name": "img-c.png",
+        "url": "https://cdn.example.com/img-c.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 3",
+        "title": "E2E Test WGP Mini UPS (3)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:06.910Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796067546910-3034",
+        "name": "img-b.png",
+        "url": "https://cdn.example.com/img-b.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 2",
+        "title": "E2E Test WGP Mini UPS (2)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:06.910Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796067546909-8424",
+        "name": "img-a.png",
+        "url": "https://cdn.example.com/img-a.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 1",
+        "title": "E2E Test WGP Mini UPS (1)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:06.909Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796067546817-9170",
+        "name": "wgp-1.png",
+        "url": "https://cdn.example.com/wgp-1.png",
+        "mimeType": "image/png",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "E2E Test WGP Mini UPS image 1",
+        "title": "E2E Test WGP Mini UPS (1)",
+        "description": "Product image attached to \"E2E Test WGP Mini UPS\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T19:39:06.817Z",
+        "uploadedBy": "AdminBX",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401148-7808",
+        "name": "photo-1505740420928-5e560c06d30e",
+        "url": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Category Images",
+        "altText": "Home page image",
+        "title": "Home page Category Logo",
+        "description": "Category/Collection logo for \"Home page\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.148Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401148-8931",
+        "name": "photo-1588850561407-ed78c282e89b",
+        "url": "https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=600&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Category Images",
+        "altText": "Men's Caps image",
+        "title": "Men's Caps Category Logo",
+        "description": "Category/Collection logo for \"Men's Caps\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.148Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401148-5458",
+        "name": "photo-1556910103-1c02745aae4d",
+        "url": "https://images.unsplash.com/photo-1556910103-1c02745aae4d?w=600&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Category Images",
+        "altText": "Kitchen Accessories image",
+        "title": "Kitchen Accessories Category Logo",
+        "description": "Category/Collection logo for \"Kitchen Accessories\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.148Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401147-5575",
+        "name": "photo-1571019614242-c5c5dee9f50b",
+        "url": "https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=600&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Category Images",
+        "altText": "Health & Fitness image",
+        "title": "Health & Fitness Category Logo",
+        "description": "Category/Collection logo for \"Health & Fitness\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.147Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401147-4913",
+        "name": "photo-1523275335684-37898b6baf30",
+        "url": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Category Images",
+        "altText": "Best Sellers image",
+        "title": "Best Sellers Category Logo",
+        "description": "Category/Collection logo for \"Best Sellers\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.147Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401147-4179",
+        "name": "photo-1550009158-9ebf69173e03",
+        "url": "https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=600&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Category Images",
+        "altText": "Electronics image",
+        "title": "Electronics Category Logo",
+        "description": "Category/Collection logo for \"Electronics\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.147Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401147-1369",
+        "name": "photo-1527864550417-7fd91fc51a46",
+        "url": "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=600&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Category Images",
+        "altText": "Computer & IT Accessories image",
+        "title": "Computer & IT Accessories Category Logo",
+        "description": "Category/Collection logo for \"Computer & IT Accessories\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.147Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401147-5288",
+        "name": "BanglaXpress_Smart_Gadget_Picks_03628193.webp",
+        "url": "/assets/aistudio/BanglaXpress_Smart_Gadget_Picks_03628193.webp",
+        "mimeType": "image/webp",
+        "sizeBytes": 33522,
+        "sizeFormatted": "33 KB",
+        "dimensions": "400 × 400",
+        "folder": "Category Images",
+        "altText": "Gadgets & Electric Accessories image",
+        "title": "Gadgets & Electric Accessories Category Logo",
+        "description": "Category/Collection logo for \"Gadgets & Electric Accessories\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.147Z",
+        "uploadedBy": "System Migration",
+        "contentHash": "3805afbc1239d642d133ab9d4d51b23677221ef5de44fe5bfff30a90980d7f78",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401147-6553",
+        "name": "col-1794673271869-a03b81112d1e.jpg",
+        "url": "/api/cms-media/col-1794673271869-a03b81112d1e.jpg",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 136144,
+        "sizeFormatted": "133 KB",
+        "dimensions": "800 × 800",
+        "folder": "Category Images",
+        "altText": "Home Decor image",
+        "title": "Home Decor Category Logo",
+        "description": "Category/Collection logo for \"Home Decor\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.147Z",
+        "uploadedBy": "System Migration",
+        "contentHash": "a03b81112d1ec0cd0b7933fe827e611555f6e9096691221dfc0de1c75a57b51b",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-8188",
+        "name": "photo-1584438784894-089d6a62b8fa",
+        "url": "https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Portable USB Rechargeable Bladeless Hanging Neck Fan image 2",
+        "title": "Portable USB Rechargeable Bladeless Hanging Neck Fan (2)",
+        "description": "Product image attached to \"Portable USB Rechargeable Bladeless Hanging Neck Fan\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-8554",
+        "name": "photo-1584269600464-37b1b58a9fe7",
+        "url": "https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "DSP 8-in-1 Multifunction Digital Touchscreen Air Fryer 5.5L image 2",
+        "title": "DSP 8-in-1 Multifunction Digital Touchscreen Air Fryer 5.5L (2)",
+        "description": "Product image attached to \"DSP 8-in-1 Multifunction Digital Touchscreen Air Fryer 5.5L\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-2898",
+        "name": "photo-1615663245857-ac93bb7c39e7",
+        "url": "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Meetion MT-K9300 RGB Backlit Gaming Keyboard and Optical Mouse Combo image 2",
+        "title": "Meetion MT-K9300 RGB Backlit Gaming Keyboard and Optical Mouse Combo (2)",
+        "description": "Product image attached to \"Meetion MT-K9300 RGB Backlit Gaming Keyboard and Optical Mouse Combo\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-2174",
+        "name": "photo-1587829741301-dc798b83add3",
+        "url": "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Meetion MT-K9300 RGB Backlit Gaming Keyboard and Optical Mouse Combo image 1",
+        "title": "Meetion MT-K9300 RGB Backlit Gaming Keyboard and Optical Mouse Combo (1)",
+        "description": "Product image attached to \"Meetion MT-K9300 RGB Backlit Gaming Keyboard and Optical Mouse Combo\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-9062",
+        "name": "photo-1543783207-ec64e4d95325",
+        "url": "https://images.unsplash.com/photo-1543783207-ec64e4d95325?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Astronaut Galaxy Starry Night Light Laser Projector with Remote image 2",
+        "title": "Astronaut Galaxy Starry Night Light Laser Projector with Remote (2)",
+        "description": "Product image attached to \"Astronaut Galaxy Starry Night Light Laser Projector with Remote\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-9372",
+        "name": "photo-1517404215738-15263e9f9178",
+        "url": "https://images.unsplash.com/photo-1517404215738-15263e9f9178?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Astronaut Galaxy Starry Night Light Laser Projector with Remote image 1",
+        "title": "Astronaut Galaxy Starry Night Light Laser Projector with Remote (1)",
+        "description": "Product image attached to \"Astronaut Galaxy Starry Night Light Laser Projector with Remote\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-1449",
+        "name": "photo-1517256064527-09c73fc73e38",
+        "url": "https://images.unsplash.com/photo-1517256064527-09c73fc73e38?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Stainless Steel Double-Wall Electric Hot Water Kettle 2.0L image 2",
+        "title": "Stainless Steel Double-Wall Electric Hot Water Kettle 2.0L (2)",
+        "description": "Product image attached to \"Stainless Steel Double-Wall Electric Hot Water Kettle 2.0L\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-6458",
+        "name": "photo-1556911220-e15b29be8c8f",
+        "url": "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Stainless Steel Double-Wall Electric Hot Water Kettle 2.0L image 1",
+        "title": "Stainless Steel Double-Wall Electric Hot Water Kettle 2.0L (1)",
+        "description": "Product image attached to \"Stainless Steel Double-Wall Electric Hot Water Kettle 2.0L\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-5520",
+        "name": "photo-1598488035139-bdbb2231ce04",
+        "url": "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "K8 Wireless Lavalier Dual Clip-on Microphone for Smartphone & PC image 2",
+        "title": "K8 Wireless Lavalier Dual Clip-on Microphone for Smartphone & PC (2)",
+        "description": "Product image attached to \"K8 Wireless Lavalier Dual Clip-on Microphone for Smartphone & PC\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-4414",
+        "name": "photo-1575428652377-a2d80e2277fc",
+        "url": "https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Premium New York Yankees 3D Embroidered Structured Baseball Cap image 2",
+        "title": "Premium New York Yankees 3D Embroidered Structured Baseball Cap (2)",
+        "description": "Product image attached to \"Premium New York Yankees 3D Embroidered Structured Baseball Cap\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-8713",
+        "name": "photo-1588850561407-ed78c282e89b",
+        "url": "https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Premium New York Yankees 3D Embroidered Structured Baseball Cap image 1",
+        "title": "Premium New York Yankees 3D Embroidered Structured Baseball Cap (1)",
+        "description": "Product image attached to \"Premium New York Yankees 3D Embroidered Structured Baseball Cap\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-7941",
+        "name": "photo-1503951914875-452162b0f3f1",
+        "url": "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Vintage T9 Professional Cordless Hair & Beard Trimmer with Dragon Carving image 2",
+        "title": "Vintage T9 Professional Cordless Hair & Beard Trimmer with Dragon Carving (2)",
+        "description": "Product image attached to \"Vintage T9 Professional Cordless Hair & Beard Trimmer with Dragon Carving\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-5980",
+        "name": "photo-1621607512214-68297480165e",
+        "url": "https://images.unsplash.com/photo-1621607512214-68297480165e?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Vintage T9 Professional Cordless Hair & Beard Trimmer with Dragon Carving image 1",
+        "title": "Vintage T9 Professional Cordless Hair & Beard Trimmer with Dragon Carving (1)",
+        "description": "Product image attached to \"Vintage T9 Professional Cordless Hair & Beard Trimmer with Dragon Carving\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-7125",
+        "name": "photo-1544816155-12df9643f363",
+        "url": "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Remax RPP-292 20000mAh 22.5W Fast Charging Power Bank with Digital Display image 2",
+        "title": "Remax RPP-292 20000mAh 22.5W Fast Charging Power Bank with Digital Display (2)",
+        "description": "Product image attached to \"Remax RPP-292 20000mAh 22.5W Fast Charging Power Bank with Digital Display\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-2867",
+        "name": "photo-1609592424368-23f261905ea5",
+        "url": "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Baseus 65W GaN5 Pro 3-Port Fast Wall Charger with 100W Cable image 2",
+        "title": "Baseus 65W GaN5 Pro 3-Port Fast Wall Charger with 100W Cable (2)",
+        "description": "Product image attached to \"Baseus 65W GaN5 Pro 3-Port Fast Wall Charger with 100W Cable\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-4062",
+        "name": "photo-1583863788434-e58a36330cf0",
+        "url": "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Baseus 65W GaN5 Pro 3-Port Fast Wall Charger with 100W Cable image 1",
+        "title": "Baseus 65W GaN5 Pro 3-Port Fast Wall Charger with 100W Cable (1)",
+        "description": "Product image attached to \"Baseus 65W GaN5 Pro 3-Port Fast Wall Charger with 100W Cable\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401146-8680",
+        "name": "photo-1606220588913-b3aacb4d2f46",
+        "url": "https://images.unsplash.com/photo-1606220588913-b3aacb4d2f46?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Lenovo LP40 Pro True Wireless Stereo Bluetooth Earbuds (TWS) image 2",
+        "title": "Lenovo LP40 Pro True Wireless Stereo Bluetooth Earbuds (TWS) (2)",
+        "description": "Product image attached to \"Lenovo LP40 Pro True Wireless Stereo Bluetooth Earbuds (TWS)\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.146Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401145-8705",
+        "name": "photo-1590658268037-6bf12165a8df",
+        "url": "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Lenovo LP40 Pro True Wireless Stereo Bluetooth Earbuds (TWS) image 1",
+        "title": "Lenovo LP40 Pro True Wireless Stereo Bluetooth Earbuds (TWS) (1)",
+        "description": "Product image attached to \"Lenovo LP40 Pro True Wireless Stereo Bluetooth Earbuds (TWS)\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.145Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401145-8922",
+        "name": "photo-1523275335684-37898b6baf30",
+        "url": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display image 3",
+        "title": "T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display (3)",
+        "description": "Product image attached to \"T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.145Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401145-7235",
+        "name": "photo-1508685096489-7aacd43bd3b1",
+        "url": "https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display image 2",
+        "title": "T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display (2)",
+        "description": "Product image attached to \"T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.145Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401145-8483",
+        "name": "photo-1579586337278-3befd40fd17a",
+        "url": "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display image 1",
+        "title": "T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display (1)",
+        "description": "Product image attached to \"T900 Ultra 2 Bluetooth Calling Smartwatch with 2.09\" HD Display\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.145Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401145-2986",
+        "name": "photo-1544244015-0df4b3ffc6b0",
+        "url": "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand image 3",
+        "title": "Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand (3)",
+        "description": "Product image attached to \"Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.145Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401145-8948",
+        "name": "photo-1588872657578-7efd1f1555ed",
+        "url": "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand image 2",
+        "title": "Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand (2)",
+        "description": "Product image attached to \"Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.145Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "med-1796054401145-9478",
+        "name": "photo-1527443224154-c4a3942d3acf",
+        "url": "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 0,
+        "sizeFormatted": "External CDN",
+        "dimensions": "Image",
+        "folder": "Product Images",
+        "altText": "Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand image 1",
+        "title": "Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand (1)",
+        "description": "Product image attached to \"Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand\"",
+        "optimized": true,
+        "uploadedAt": "2026-11-30T16:00:01.145Z",
+        "uploadedBy": "System Migration",
+        "focalPoint": {
+          "x": 50,
+          "y": 50
+        }
+      },
       {
         "id": "med-printer",
         "name": "BX-miniThermalBluetoothPrinter.png",
@@ -3962,7 +4931,8 @@
         "description": "Primary BanglaXpress storefront hero banner",
         "optimized": true,
         "uploadedAt": "2026-11-20T12:13:44.517Z",
-        "uploadedBy": "AdminBX"
+        "uploadedBy": "AdminBX",
+        "contentHash": "d5764ee940919040658d80db8125f5b3c2e1f63d3d9f20081fe1b2ce68d09040"
       },
       {
         "id": "med-6",
@@ -3994,7 +4964,8 @@
         "description": "Secondary BanglaXpress storefront & policy hero banner",
         "optimized": true,
         "uploadedAt": "2026-11-24T19:42:56.679Z",
-        "uploadedBy": "AdminBX"
+        "uploadedBy": "AdminBX",
+        "contentHash": "88e6fac4ccd58ab26f0eccb131110f05c572b110ffe9ec7712ef13050bc42078"
       },
       {
         "id": "med-h3",
@@ -4010,7 +4981,8 @@
         "description": "Third BanglaXpress storefront & policy hero banner",
         "optimized": true,
         "uploadedAt": "2026-11-24T19:42:56.679Z",
-        "uploadedBy": "AdminBX"
+        "uploadedBy": "AdminBX",
+        "contentHash": "5d2e2132b1ebe72bcb5700354b50d63ece0749bb0c9768642a76afe37b5ea047"
       }
     ],
     "heroBanners": [
@@ -4277,6 +5249,42 @@
     },
     "activityLogs": [
       {
+        "id": "cms-log-1796054424792-663",
+        "timestamp": "2026-11-30T16:00:24.792Z",
+        "actor": "AdminBX",
+        "actorRole": "super_admin",
+        "module": "media",
+        "action": "Deleted media \"verify-e2e-upload.png\"",
+        "details": "Unused asset deleted"
+      },
+      {
+        "id": "cms-log-1796054424720-275",
+        "timestamp": "2026-11-30T16:00:24.720Z",
+        "actor": "AdminBX",
+        "actorRole": "super_admin",
+        "module": "media",
+        "action": "Uploaded 1 media file(s)",
+        "details": "verify-e2e-upload.png (Product Images)"
+      },
+      {
+        "id": "cms-log-1796054401348-932",
+        "timestamp": "2026-11-30T16:00:01.348Z",
+        "actor": "AdminBX",
+        "actorRole": "super_admin",
+        "module": "media",
+        "action": "Deleted media \"verify-sync-test.png\"",
+        "details": "Unused asset deleted"
+      },
+      {
+        "id": "cms-log-1796054401227-955",
+        "timestamp": "2026-11-30T16:00:01.227Z",
+        "actor": "AdminBX",
+        "actorRole": "super_admin",
+        "module": "media",
+        "action": "Uploaded 1 media file(s)",
+        "details": "verify-sync-test.png (Product Images)"
+      },
+      {
         "id": "cms-log-1795539963750-411",
         "timestamp": "2026-11-24T17:06:03.750Z",
         "actor": "Muhammad Rajib",
@@ -4467,6 +5475,541 @@
       }
     ]
   },
+  "footer_config": {
+    "socialLinks": [
+      {
+        "id": "social-facebook",
+        "platform": "Facebook",
+        "url": "https://www.facebook.com/banglaxpress",
+        "icon": "facebook",
+        "enabled": true,
+        "order": 0
+      },
+      {
+        "id": "social-youtube",
+        "platform": "YouTube",
+        "url": "https://www.youtube.com/@banglaxpress",
+        "icon": "youtube",
+        "enabled": true,
+        "order": 1
+      },
+      {
+        "id": "social-instagram",
+        "platform": "Instagram",
+        "url": "https://www.instagram.com/banglaxpress",
+        "icon": "instagram",
+        "enabled": true,
+        "order": 2
+      }
+    ]
+  },
+  "theme_config": {},
+  "store_settings": {
+    "storeName": "BanglaXpress",
+    "storeLegalName": "BanglaXpress Commerce Ltd.",
+    "storeEmail": "support@banglaxpress.store",
+    "storePhone": "+8801938812599",
+    "whatsappNumber": "+8801938812599",
+    "storeAddress": "Banasree Project, East Rampura, Dhaka-1219, Bangladesh",
+    "storeDomain": "banglaxpress.store",
+    "timezone": "Asia/Dhaka (GMT+6)",
+    "currency": "BDT (৳)",
+    "orderPrefix": "BX-",
+    "planName": "BanglaXpress Enterprise Plan",
+    "planPrice": "$29/month (৳3,500 BDT)",
+    "autoFulfill": false,
+    "lowStockThreshold": 10,
+    "taxIncludedInPrice": true,
+    "taxVatRate": 5,
+    "taxBinNumber": "",
+    "deliveryInsideDhaka": 60,
+    "deliveryOutsideDhaka": 120,
+    "freeShippingThreshold": 3000,
+    "estimatedDeliveryDhaka": "24 - 48 Hours",
+    "estimatedDeliveryNationwide": "48 - 72 Hours",
+    "codEnabled": true,
+    "codMaxLimit": 50000,
+    "checkoutRequiresEmail": false,
+    "checkoutRequiresAddress": true,
+    "abandonedRecoveryHours": 4,
+    "bkashEnabled": true,
+    "bkashMerchantNo": "01700-123456",
+    "bkashAppKeyEncrypted": "",
+    "bkashSandbox": false,
+    "nagadEnabled": true,
+    "nagadMerchantNo": "01800-654321",
+    "nagadMerchantId": "",
+    "nagadSandbox": false,
+    "sslEnabled": false,
+    "sslStoreId": "",
+    "sslSandbox": false,
+    "customGateways": [],
+    "smsProvider": "SSLWireless SMS",
+    "smsSenderId": "BanglaXpress",
+    "smsApiTokenEncrypted": "",
+    "storefrontTokenEncrypted": "",
+    "adminApiKeyEncrypted": "",
+    "webhookSecretEncrypted": "",
+    "emailNotifyNewOrder": true,
+    "smsNotifyOrderConfirm": true,
+    "smsNotifyShipped": true,
+    "senderName": "BanglaXpress Support",
+    "senderEmail": "support@banglaxpress.store",
+    "locations": [
+      {
+        "id": "loc-dhk",
+        "name": "Dhaka Central Fulfillment Hub",
+        "address": "Banasree Project, East Rampura, Dhaka-1219",
+        "type": "Primary Warehouse",
+        "active": true
+      }
+    ],
+    "refundPolicy": "BanglaXpress এ পণ্য পাওয়ার পর কোনো সমস্যা বা ত্রুটি থাকলে ৭ দিনের মধ্যে সম্পূর্ণ ফ্রি রিপ্লেসমেন্ট পাবেন। ইনভয়েস এবং অরিজিনাল প্যাকেজিং সহ আমাদের হটলাইনে যোগাযোগ করুন।",
+    "privacyPolicy": "আপনার ব্যক্তিগত তথ্য (নাম, ফোন নম্বর এবং ডেলিভারি ঠিকানা) সম্পূর্ণ সুরক্ষিত রাখা হয় এবং শুধুমাত্র ডেলিভারি ও অর্ডার কনফার্মেশনের কাজে ব্যবহৃত হয়।",
+    "termsPolicy": "BanglaXpress থেকে অর্ডার করার পূর্বে পণ্যের বিবরণ ও ডেলিভারি চার্জ যাচাই করে নিন।",
+    "shippingPolicy": "ঢাকা শহরের মধ্যে ২৪-৪৮ ঘণ্টা এবং ঢাকার বাইরে ৪৮-৭২ ঘণ্টার মধ্যে হোম ডেলিভারি করা হয়।",
+    "updatedAt": "2026-12-01T12:08:38.048Z"
+  },
+  "vendor_payment_configs": {
+    "rules": [
+      {
+        "vendorName": "Merrono",
+        "bkashEnabled": true,
+        "nagadEnabled": true,
+        "codEnabled": true,
+        "updatedAt": "2026-12-01T12:08:38.048Z"
+      },
+      {
+        "vendorName": "Apple",
+        "bkashEnabled": true,
+        "nagadEnabled": false,
+        "codEnabled": true,
+        "updatedAt": "2026-12-01T12:08:38.048Z"
+      },
+      {
+        "vendorName": "Samsung",
+        "bkashEnabled": true,
+        "nagadEnabled": true,
+        "codEnabled": true,
+        "updatedAt": "2026-12-01T12:08:38.048Z"
+      },
+      {
+        "vendorName": "Xiaomi",
+        "bkashEnabled": true,
+        "nagadEnabled": true,
+        "codEnabled": true,
+        "updatedAt": "2026-12-01T12:08:38.048Z"
+      },
+      {
+        "vendorName": "Anker",
+        "bkashEnabled": true,
+        "nagadEnabled": true,
+        "codEnabled": true,
+        "updatedAt": "2026-12-01T12:08:38.048Z"
+      },
+      {
+        "vendorName": "Baseus",
+        "bkashEnabled": true,
+        "nagadEnabled": true,
+        "codEnabled": true,
+        "updatedAt": "2026-12-01T12:08:38.048Z"
+      }
+    ],
+    "customVendors": [],
+    "updatedAt": "2026-12-01T12:08:38.048Z"
+  },
+  "store_markets": [
+    {
+      "id": "mkt-bd",
+      "name": "Bangladesh (Primary)",
+      "flag": "🇧🇩",
+      "currency": "BDT (৳)",
+      "rate": "1.00",
+      "languages": [
+        "English",
+        "বাংলা (Bengali)"
+      ],
+      "shippingZone": "Dhaka Metro + 64 Districts",
+      "status": "active",
+      "primary": true,
+      "domain": "banglaxpress.store",
+      "taxRate": 5,
+      "updatedAt": "2026-12-01T12:08:38.048Z"
+    },
+    {
+      "id": "mkt-intl",
+      "name": "International / Expats",
+      "flag": "🌍",
+      "currency": "USD ($)",
+      "rate": "1 USD = 125 BDT",
+      "languages": [
+        "English"
+      ],
+      "shippingZone": "Middle East, UK, USA (Gift Delivery to BD)",
+      "status": "active",
+      "primary": false,
+      "domain": "banglaxpress.store",
+      "taxRate": 0,
+      "updatedAt": "2026-12-01T12:08:38.048Z"
+    }
+  ],
+  "installed_apps": [
+    {
+      "id": "app-steadfast",
+      "name": "Steadfast Courier BD",
+      "category": "Shipping & Courier",
+      "description": "Automated parcel booking, consignment tracking & COD settlement in Bangladesh.",
+      "developer": "Steadfast Ltd.",
+      "connected": false,
+      "endpointUrl": "https://portal.packzy.com/api/v1",
+      "fields": [
+        {
+          "key": "apiKey",
+          "label": "API Key",
+          "type": "password",
+          "value": "",
+          "placeholder": "Enter Steadfast API Key"
+        },
+        {
+          "key": "secretKey",
+          "label": "Secret Key",
+          "type": "password",
+          "value": "",
+          "placeholder": "Enter Steadfast Secret Key"
+        },
+        {
+          "key": "autoSend",
+          "label": "Auto Send Confirmed Orders",
+          "type": "toggle",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "app-pathao",
+      "name": "Pathao Courier API",
+      "category": "Shipping & Courier",
+      "description": "Express same-day & next-day delivery across Dhaka & major districts.",
+      "developer": "Pathao Logistics",
+      "connected": false,
+      "endpointUrl": "https://api-hermes.pathao.com",
+      "fields": [
+        {
+          "key": "clientId",
+          "label": "Client ID",
+          "type": "text",
+          "value": "",
+          "placeholder": "Pathao Client ID"
+        },
+        {
+          "key": "clientSecret",
+          "label": "Client Secret",
+          "type": "password",
+          "value": "",
+          "placeholder": "Pathao Client Secret"
+        },
+        {
+          "key": "storeId",
+          "label": "Default Store ID",
+          "type": "text",
+          "value": "",
+          "placeholder": "Merchant Store ID"
+        }
+      ]
+    },
+    {
+      "id": "app-redx",
+      "name": "RedX Logistics BD",
+      "category": "Shipping & Courier",
+      "description": "Nationwide 64-district doorstep parcel delivery & return management.",
+      "developer": "RedX BD",
+      "connected": false,
+      "endpointUrl": "https://openapi.redx.com.bd/v1.0.0-beta",
+      "fields": [
+        {
+          "key": "accessToken",
+          "label": "Bearer Access Token",
+          "type": "password",
+          "value": "",
+          "placeholder": "RedX JWT Token"
+        }
+      ]
+    },
+    {
+      "id": "app-meta-pixel",
+      "name": "Facebook Pixel & CAPI",
+      "category": "Marketing & Analytics",
+      "description": "Server-side Conversions API (CAPI) & Purchase event deduplication.",
+      "developer": "Meta Platforms",
+      "connected": false,
+      "endpointUrl": "https://graph.facebook.com",
+      "fields": [
+        {
+          "key": "pixelId",
+          "label": "Meta Pixel ID",
+          "type": "text",
+          "value": "",
+          "placeholder": "e.g. 123456789012345"
+        },
+        {
+          "key": "capiToken",
+          "label": "Conversions API Token",
+          "type": "password",
+          "value": "",
+          "placeholder": "EAAB..."
+        }
+      ]
+    },
+    {
+      "id": "app-sslwireless",
+      "name": "SSLWireless SMS Alert",
+      "category": "Notifications",
+      "description": "Send Bangla & English OTP, order confirmation & delivery SMS to buyers.",
+      "developer": "SSL Wireless",
+      "connected": false,
+      "endpointUrl": "https://smsplus.sslwireless.com/api/v3/send-sms",
+      "fields": [
+        {
+          "key": "sid",
+          "label": "Sender Masking SID",
+          "type": "text",
+          "value": "BanglaXpress",
+          "placeholder": "Sender SID"
+        },
+        {
+          "key": "apiToken",
+          "label": "API Token",
+          "type": "password",
+          "value": "",
+          "placeholder": "SSLWireless API Token"
+        }
+      ]
+    },
+    {
+      "id": "app-bkash-pgw",
+      "name": "bKash Tokenized Checkout",
+      "category": "Payment Gateway",
+      "description": "Direct bKash Merchant API tokenized payment & instant refund sync.",
+      "developer": "bKash Limited",
+      "connected": false,
+      "endpointUrl": "https://tokenized.pay.bka.sh/v1.2.0-beta",
+      "fields": [
+        {
+          "key": "appKey",
+          "label": "bKash App Key",
+          "type": "password",
+          "value": "",
+          "placeholder": "App Key"
+        },
+        {
+          "key": "appSecret",
+          "label": "bKash App Secret",
+          "type": "password",
+          "value": "",
+          "placeholder": "App Secret"
+        },
+        {
+          "key": "username",
+          "label": "Merchant Username",
+          "type": "text",
+          "value": "",
+          "placeholder": "Merchant Username"
+        }
+      ]
+    }
+  ],
+  "billing_config": {
+    "planName": "BanglaXpress Enterprise Plan",
+    "billingCycle": "Monthly ($29/mo)",
+    "billingCurrency": "BDT (৳)",
+    "billingAddress": {
+      "company": "BanglaXpress Commerce Ltd.",
+      "street": "Banasree Project, East Rampura",
+      "city": "Dhaka-1219",
+      "postalCode": "1219",
+      "country": "Bangladesh",
+      "binNumber": ""
+    },
+    "paymentMethods": [],
+    "bills": [],
+    "updatedAt": "2026-12-01T12:08:38.048Z"
+  },
+  "courier_configs": [
+    {
+      "id": "steadfast",
+      "name": "Steadfast Courier",
+      "enabled": false,
+      "isSandbox": false,
+      "webhookSecretEncrypted": "",
+      "fields": {
+        "baseUrl": "https://portal.packzy.com/api/v1"
+      },
+      "encryptedFields": {
+        "apiKey": "",
+        "secretKey": ""
+      },
+      "lastTestStatus": null,
+      "updatedAt": "2026-12-01T12:08:38.048Z"
+    },
+    {
+      "id": "pathao",
+      "name": "Pathao Courier",
+      "enabled": false,
+      "isSandbox": false,
+      "webhookSecretEncrypted": "",
+      "fields": {
+        "baseUrl": "https://api-hermes.pathao.com",
+        "storeId": "",
+        "username": "",
+        "defaultDeliveryType": "48"
+      },
+      "encryptedFields": {
+        "clientId": "",
+        "clientSecret": "",
+        "password": ""
+      },
+      "lastTestStatus": null,
+      "updatedAt": "2026-12-01T12:08:38.048Z"
+    },
+    {
+      "id": "redx",
+      "name": "RedX Express",
+      "enabled": false,
+      "isSandbox": false,
+      "webhookSecretEncrypted": "",
+      "fields": {
+        "baseUrl": "https://openapi.redx.com.bd/v1.0.0-beta",
+        "pickupStoreId": ""
+      },
+      "encryptedFields": {
+        "apiToken": ""
+      },
+      "lastTestStatus": null,
+      "updatedAt": "2026-12-01T12:08:38.048Z"
+    },
+    {
+      "id": "carrybee",
+      "name": "CarryBee",
+      "enabled": false,
+      "isSandbox": false,
+      "webhookSecretEncrypted": "",
+      "fields": {
+        "baseUrl": "https://api.carrybee.com.bd/v1",
+        "storeId": ""
+      },
+      "encryptedFields": {
+        "apiKey": "",
+        "secretKey": ""
+      },
+      "lastTestStatus": null,
+      "updatedAt": "2026-12-01T12:08:38.048Z"
+    }
+  ],
+  "courier_documents": {
+    "shippingLabel": {
+      "storeName": "BanglaXpress",
+      "storePhone": "+8801938812599",
+      "storeAddress": "Banasree Project, East Rampura, Dhaka-1219",
+      "logoDataUrl": "",
+      "showBarcode": true,
+      "showCodAmount": true,
+      "showWeight": true,
+      "footerNote": "Thank you for shopping with BanglaXpress!"
+    },
+    "invoice": {
+      "storeName": "BanglaXpress",
+      "tagline": "Shop More, Live Better",
+      "phone": "+8801938812599",
+      "email": "support@banglaxpress.store",
+      "address": "Banasree Project, East Rampura, Dhaka-1219, Bangladesh",
+      "binNumber": "",
+      "logoDataUrl": "",
+      "watermarkText": "PAID",
+      "termsAndConditions": "7 days easy replacement warranty applies on eligible manufacturing defects."
+    },
+    "updatedAt": "2026-12-01T12:08:38.048Z"
+  },
+  "admin_accounts": [
+    {
+      "id": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "passwordHash": "0d5388334841eeaafef263520b93a680:bc715e9938a194ee5a1c963ebc3094c3a081de81bdb23bffab654767dc56dab3da6f0845a6de8e426536d855a7ae65f8c6b13b392e5fda50d6888a9edf61d4fd",
+      "createdAt": "2026-12-01T12:19:35.819Z",
+      "updatedAt": "2026-12-01T12:19:35.819Z",
+      "lastLoginAt": "2026-12-01T12:19:39.673Z"
+    }
+  ],
+  "admin_sessions": [
+    {
+      "tokenHash": "a1f2cda0f9321257833fb2c1a092f6b9885936e1ee061901054643e5d6e769d7",
+      "adminId": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-01T12:19:39.674Z",
+      "expiresAt": "2026-12-08T12:19:39.674Z",
+      "lastActiveAt": "2026-12-01T12:19:39.674Z"
+    },
+    {
+      "tokenHash": "51a42cd203cc4e87743ebd9cc3f3aa811d7ca163a089e2f06e4bcf6e8be8de53",
+      "adminId": "adm-mx4nmcsn",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-01T12:13:00.346Z",
+      "expiresAt": "2026-12-08T12:13:00.346Z",
+      "lastActiveAt": "2026-12-01T12:13:00.346Z"
+    },
+    {
+      "tokenHash": "53aac6c9af2718aa96e27485128f012ae8553658226e176b36d918260b33419e",
+      "adminId": "adm-mx4nmcsn",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-01T12:12:47.824Z",
+      "expiresAt": "2026-12-08T12:12:47.824Z",
+      "lastActiveAt": "2026-12-01T12:12:47.824Z"
+    },
+    {
+      "tokenHash": "f0a0d1ec5cbebc7a51fd4f649c85f7cede3088b5f31b99f74017a7ee0741634d",
+      "adminId": "adm-mx4nmcsn",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-01T12:11:06.153Z",
+      "expiresAt": "2026-12-08T12:11:06.153Z",
+      "lastActiveAt": "2026-12-01T12:11:06.153Z"
+    },
+    {
+      "tokenHash": "baab56b3a087ed93d0466a0945bdb096843e0eff84390c5a1ccc626830d30c80",
+      "adminId": "adm-mx4nmcsn",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-01T12:10:48.425Z",
+      "expiresAt": "2026-12-08T12:10:48.425Z",
+      "lastActiveAt": "2026-12-01T12:10:48.425Z"
+    },
+    {
+      "tokenHash": "1a78272bb274431b4ea3bcf7422126bfb7ab4ba61229dc38a1ad5d26f66b6ea8",
+      "adminId": "adm-mx4nmcsn",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-01T12:09:26.198Z",
+      "expiresAt": "2026-12-08T12:09:26.198Z",
+      "lastActiveAt": "2026-12-01T12:09:26.198Z"
+    }
+  ],
   "custom_products": [
     {
       "id": "prod-shopify-stand-881",
@@ -4486,8 +6029,8 @@
         "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=800&auto=format&fit=crop&q=80"
       ],
       "inStock": true,
-      "stockCount": 5,
-      "soldCount": 42,
+      "stockCount": 4,
+      "soldCount": 43,
       "isFlashDeal": true,
       "flashDealEnd": "2026-10-20T23:59:59",
       "isFeatured": true,
@@ -5427,5 +6970,78 @@
   "customer_activity_logs": [],
   "customer_admin_notes": [],
   "customer_audit_logs": [],
-  "store_orders": []
+  "store_orders": [
+    {
+      "id": "BX-POS-180370",
+      "createdAt": "2026-12-01T12:13:00.370Z",
+      "customerName": "Counter Test Buyer",
+      "phone": "01711000000",
+      "address": "In-Store / Counter Pickup (POS)",
+      "cityDivision": "Inside Dhaka",
+      "district": "Dhaka",
+      "items": [
+        {
+          "productId": "prod-shopify-stand-881",
+          "name": "Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+          "image": "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80",
+          "price": 899,
+          "quantity": 1
+        }
+      ],
+      "subtotal": 899,
+      "discount": 0,
+      "deliveryCharge": 0,
+      "total": 899,
+      "paymentMethod": "cod",
+      "paymentStatus": "paid",
+      "status": "delivered",
+      "deliveredAt": "2026-12-01T12:13:00.370Z",
+      "salesChannel": "Point of Sale (POS)",
+      "notes": "E2E automated verification test sale",
+      "customerType": "guest",
+      "timeline": [
+        {
+          "status": "pending",
+          "title": "POS Checkout Started",
+          "label": "POS Checkout Started",
+          "description": "POS order created at counter",
+          "completed": true,
+          "timestamp": "POS Counter"
+        },
+        {
+          "status": "confirmed",
+          "title": "Payment Received",
+          "label": "Payment Received",
+          "description": "Payment collected at counter",
+          "completed": true,
+          "timestamp": "POS Counter"
+        },
+        {
+          "status": "processing",
+          "title": "Packed at Counter",
+          "label": "Packed at Counter",
+          "description": "Items verified and packaged",
+          "completed": true,
+          "timestamp": "POS Counter"
+        },
+        {
+          "status": "shipped",
+          "title": "Handed Over",
+          "label": "Handed Over",
+          "description": "Direct counter hand-off",
+          "completed": true,
+          "timestamp": "POS Counter"
+        },
+        {
+          "status": "delivered",
+          "title": "Completed (In-Store)",
+          "label": "Completed (In-Store)",
+          "description": "Customer received purchase",
+          "completed": true,
+          "timestamp": "2026-12-01T12:13:00.370Z"
+        }
+      ]
+    }
+  ],
+  "orders": []
 }

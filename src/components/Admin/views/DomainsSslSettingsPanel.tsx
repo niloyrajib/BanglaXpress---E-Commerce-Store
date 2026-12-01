@@ -26,6 +26,7 @@ import type {
   StoreDomainRecord
 } from '../../../types';
 import { setConfiguredPrimaryDomain } from '../../../utils/productUrl';
+import { adminFetch } from '../../../utils/adminAuth';
 
 export interface DomainsSslPanelHandle {
   saveDomainSettings: () => Promise<boolean>;
@@ -217,12 +218,7 @@ export const DomainsSslSettingsPanel = forwardRef<
   const fetchConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/domains', {
-        headers: {
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
-        }
-      });
+      const res = await adminFetch('/api/admin/domains');
       const data = await res.json();
       if (!res.ok || !data?.config) {
         throw new Error(data?.error || 'Failed to load domain configuration.');
@@ -255,12 +251,10 @@ export const DomainsSslSettingsPanel = forwardRef<
   const handleSaveSettings = useCallback(async (): Promise<boolean> => {
     setSavingSettings(true);
     try {
-      const res = await fetch('/api/admin/domains/settings', {
+      const res = await adminFetch('/api/admin/domains/settings', {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           enforceHttps,
@@ -320,12 +314,10 @@ export const DomainsSslSettingsPanel = forwardRef<
     setAddingDomain(true);
     setBanner(null);
     try {
-      const res = await fetch('/api/admin/domains', {
+      const res = await adminFetch('/api/admin/domains', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           domain: newDomainInput.trim(),
@@ -364,12 +356,8 @@ export const DomainsSslSettingsPanel = forwardRef<
     setSelectedDomainId(domainRec.id);
     setBanner(null);
     try {
-      const res = await fetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}/check-dns`, {
-        method: 'POST',
-        headers: {
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
-        }
+      const res = await adminFetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}/check-dns`, {
+        method: 'POST'
       });
       const data = await res.json();
       if (!res.ok || !data?.config) {
@@ -417,12 +405,8 @@ export const DomainsSslSettingsPanel = forwardRef<
     setSelectedDomainId(domainRec.id);
     setBanner(null);
     try {
-      const res = await fetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}/verify`, {
-        method: 'POST',
-        headers: {
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
-        }
+      const res = await adminFetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}/verify`, {
+        method: 'POST'
       });
       const data = await res.json();
       if (!res.ok || !data?.config) {
@@ -451,12 +435,10 @@ export const DomainsSslSettingsPanel = forwardRef<
     setSelectedDomainId(domainRec.id);
     setBanner(null);
     try {
-      const res = await fetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}/check-ssl`, {
+      const res = await adminFetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}/check-ssl`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ requestProvision })
       });
@@ -503,12 +485,8 @@ export const DomainsSslSettingsPanel = forwardRef<
     setSettingPrimaryId(domainRec.id);
     setBanner(null);
     try {
-      const res = await fetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}/set-primary`, {
-        method: 'POST',
-        headers: {
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
-        }
+      const res = await adminFetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}/set-primary`, {
+        method: 'POST'
       });
       const data = await res.json();
       if (data?.config) {
@@ -548,12 +526,10 @@ export const DomainsSslSettingsPanel = forwardRef<
   ) => {
     setUpdatingRedirectId(domainRec.id);
     try {
-      const res = await fetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}`, {
+      const res = await adminFetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}`, {
         method: 'PATCH',
         headers: {
-          'Content-Type': 'application/json',
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ redirectToPrimary, redirectType })
       });
@@ -580,12 +556,8 @@ export const DomainsSslSettingsPanel = forwardRef<
     setDeletingId(domainRec.id);
     setBanner(null);
     try {
-      const res = await fetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}`, {
-        method: 'DELETE',
-        headers: {
-          'x-admin-role': 'super_admin',
-          'x-admin-user': 'AdminBX'
-        }
+      const res = await adminFetch(`/api/admin/domains/${encodeURIComponent(domainRec.id)}`, {
+        method: 'DELETE'
       });
       const data = await res.json();
       if (!res.ok || !data?.config) {

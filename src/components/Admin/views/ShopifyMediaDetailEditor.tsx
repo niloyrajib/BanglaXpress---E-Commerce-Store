@@ -68,6 +68,7 @@ export const ShopifyMediaDetailEditor: React.FC<ShopifyMediaDetailEditorProps> =
   const [focalPoint, setFocalPoint] = useState<{ x: number; y: number } | null>(
     media.focalPoint || { x: 50, y: 50 }
   );
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Active editor tool modal/drawer
   const [activeTool, setActiveTool] = useState<ActiveTool>('none');
@@ -238,14 +239,63 @@ export const ShopifyMediaDetailEditor: React.FC<ShopifyMediaDetailEditorProps> =
   };
 
   // Save all changes
-  const handleSaveAll = () => {
+  const handleSaveAll = async () => {
+    let finalUrl = imageUrl;
+    let finalDim = dimensions;
+    let finalSize = fileSize;
+
+    if (rotation !== 0 || flipH || flipV || bgColor !== 'transparent' || canvasRef.current || resizeWidth !== 1254) {
+      try {
+        const offCanvas = document.createElement('canvas');
+        const targetW = resizeWidth || 800;
+        const targetH = resizeHeight || 800;
+        offCanvas.width = targetW;
+        offCanvas.height = targetH;
+        const ctx = offCanvas.getContext('2d');
+        if (ctx) {
+          if (bgColor && bgColor !== 'transparent') {
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, targetW, targetH);
+          }
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          await new Promise<void>((resolve) => {
+            img.onload = () => resolve();
+            img.onerror = () => resolve();
+            img.src = imageUrl;
+          });
+          if (img.width > 0) {
+            ctx.save();
+            ctx.translate(targetW / 2, targetH / 2);
+            if (rotation !== 0) ctx.rotate((rotation * Math.PI) / 180);
+            if (flipH || flipV) ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+            ctx.drawImage(img, -targetW / 2, -targetH / 2, targetW, targetH);
+            ctx.restore();
+          }
+          if (canvasRef.current) {
+            ctx.drawImage(canvasRef.current, 0, 0, targetW, targetH);
+          }
+          try {
+            finalUrl = offCanvas.toDataURL('image/png');
+            finalDim = `${targetW} × ${targetH}`;
+            const approxKb = Math.round((finalUrl.length * 0.75) / 1024);
+            finalSize = approxKb > 1024 ? `${(approxKb / 1024).toFixed(2)} MB` : `${approxKb} KB`;
+          } catch {
+            // Tainted canvas fallback
+          }
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
     const updated: MediaItem = {
       ...media,
       name: name.trim() || media.name,
       altText,
-      dimensions,
-      size: fileSize,
-      url: imageUrl,
+      dimensions: finalDim,
+      size: finalSize,
+      url: finalUrl,
       focalPoint: focalPoint || undefined
     };
 
@@ -1006,18 +1056,33 @@ export const ShopifyMediaDetailEditor: React.FC<ShopifyMediaDetailEditorProps> =
           {/* Footer Delete Action */}
           {onDelete && (
             <div className="p-4 border-t border-[#24272a] bg-[#111315]">
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirm(`Are you sure you want to delete "${name}"?`)) {
-                    onDelete(media.id);
-                  }
-                }}
-                className="w-full py-2 rounded-lg border border-rose-900/60 text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete file</span>
-              </button>
+              {confirmDelete ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onDelete(media.id)}
+                    className="flex-1 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 rounded-lg text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="w-full py-2 rounded-lg border border-rose-900/60 text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete file</span>
+                </button>
+              )}
             </div>
           )}
         </aside>

@@ -37,15 +37,17 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   lang = 'bn'
 }) => {
   const [hydratedProduct, setHydratedProduct] = useState<Product | null>(null);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   useEffect(() => {
     setHydratedProduct(null);
-    if (!incomingProduct || !incomingProduct._isSummary) return;
+    setActiveImageIndex(0);
+    if (!incomingProduct) return;
     let cancelled = false;
     const qs = new URLSearchParams({
       slug: incomingProduct.seo?.handle || incomingProduct.slug || incomingProduct.id,
       category: incomingProduct.category || ''
     });
-    fetch('/api/products/resolve?' + qs.toString(), { cache: 'no-cache' })
+    fetch('/api/products/resolve?' + qs.toString(), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data?.ok && data.product && data.product.id === incomingProduct.id) {
@@ -56,7 +58,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [incomingProduct]);
+  }, [incomingProduct?.id, incomingProduct?.updatedAt]);
 
   if (!incomingProduct) return null;
   const product =
@@ -64,8 +66,6 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
       ? hydratedProduct
       : incomingProduct;
   const t = TRANSLATIONS[lang];
-
-  const [activeImageIndex, setActiveImageIndex] = useState(0);
 
   const hasColorOption = product.options !== undefined
     ? product.options.some((o) => {
@@ -287,7 +287,9 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             <div className="md:col-span-5 flex flex-col gap-3">
               {(() => {
                 const qvImages = resolveProductImageCandidates(product);
-                const qvDisplay = qvImages[activeImageIndex] || qvImages[0] || PRODUCT_PLACEHOLDER_SVG;
+                const hasRealQvImages = qvImages.length > 0;
+                const safeIdx = hasRealQvImages && activeImageIndex < qvImages.length ? activeImageIndex : 0;
+                const qvDisplay = hasRealQvImages ? qvImages[safeIdx] : PRODUCT_PLACEHOLDER_SVG;
                 return (
                   <>
                     {/* Active Image */}
@@ -304,15 +306,15 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                       </span>
                     </div>
 
-                    {/* Thumbnails */}
-                    {qvImages.length > 1 && (
+                    {/* Thumbnails (1 thumbnail for 1 image, N for N images, none for placeholder) */}
+                    {hasRealQvImages && qvImages.length >= 1 && (
                       <div className="flex gap-2.5 overflow-x-auto pb-1">
                         {qvImages.map((img, idx) => (
                           <button
                             key={idx}
                             onClick={() => setActiveImageIndex(idx)}
                             className={`w-16 h-16 rounded-xl overflow-hidden border-2 flex-shrink-0 transition-all ${
-                              activeImageIndex === idx ? 'border-rose-600 ring-2 ring-rose-200' : 'border-gray-200 hover:border-gray-300'
+                              safeIdx === idx ? 'border-rose-600 ring-2 ring-rose-200' : 'border-gray-200 hover:border-gray-300'
                             }`}
                           >
                             <img

@@ -2049,21 +2049,19 @@ export async function runLivePageSpeedInsights(
     setCachedValue(cacheKey, result, 10 * 60 * 1000); // 10 min cache
     return result;
   } catch (err: any) {
-    // Without a configured PSI API key, gracefully provide demo Core Web Vitals for UI preview
-    if (!apiKey) {
-      return createDemoPageSpeedReport(cleanUrl);
-    }
     return {
       urlAnalyzed: cleanUrl,
       fetchedAt: new Date().toISOString(),
       source: 'google_pagespeed_insights_v5',
-      usedApiKey: true,
+      usedApiKey: Boolean(apiKey),
       isDemo: false,
       mobile: null,
       desktop: null,
       error:
         err?.name === 'AbortError'
           ? 'Google PageSpeed Insights request timed out after 35 seconds. Try again or verify your PageSpeed API key in Integrations.'
+          : !apiKey
+          ? err?.message || 'Google PageSpeed Insights public quota failed or rate-limited. Configure a PageSpeed API key in Integrations or retry shortly.'
           : err?.message || 'Unable to fetch live PageSpeed Insights report for this URL.'
     };
   }
@@ -3290,7 +3288,7 @@ export function buildSeoMarketingBootstrap(
   const effectivePageSpeed =
     state.latestPageSpeed && (state.latestPageSpeed.mobile || state.latestPageSpeed.desktop)
       ? state.latestPageSpeed
-      : createDemoPageSpeedReport(siteUrl);
+      : null;
 
   return {
     primarySiteUrl: siteUrl,

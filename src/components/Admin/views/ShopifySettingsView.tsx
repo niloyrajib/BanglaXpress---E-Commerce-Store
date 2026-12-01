@@ -61,6 +61,7 @@ import { ShopifyVendorPaymentsView } from './ShopifyVendorPaymentsView';
 import { ShopifyBillingView } from './ShopifyBillingView';
 import { DomainsSslSettingsPanel, DomainsSslPanelHandle } from './DomainsSslSettingsPanel';
 import { getConfiguredPrimaryDomain } from '../../../utils/productUrl';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface ShopifySettingsViewProps {
   showToast?: (message: string) => void;
@@ -257,12 +258,13 @@ export type SettingsNavTab =
   | 'api_tokens';
 
 export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
-  showToast = (msg: string) => alert(msg),
+  showToast = (_msg: string) => {},
   products = []
 }) => {
   // Navigation & Search State
   const [activeTab, setActiveTab] = useState<SettingsNavTab>('general');
   const [navSearchQuery, setNavSearchQuery] = useState('');
+  const [confirmDeleteGwId, setConfirmDeleteGwId] = useState<string | null>(null);
   const domainsPanelRef = useRef<DomainsSslPanelHandle | null>(null);
 
   // 1. General Store Details
@@ -363,6 +365,65 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
     }
     return DEFAULT_CUSTOM_GATEWAYS;
   });
+
+  useEffect(() => {
+    let active = true;
+    adminFetch('/api/admin/store-settings')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active || !data?.ok || !data.settings) return;
+        const s = data.settings;
+        if (s.storeName) setStoreName(s.storeName);
+        if (s.storeEmail) setStoreEmail(s.storeEmail);
+        if (s.storePhone) setPhone(s.storePhone);
+        if (s.storeAddress) setAddress(s.storeAddress);
+        if (s.deliveryInsideDhaka !== undefined) setDhakaRate(s.deliveryInsideDhaka);
+        if (s.deliveryOutsideDhaka !== undefined) setOutsideDhakaRate(s.deliveryOutsideDhaka);
+        if (s.freeShippingThreshold !== undefined) setFreeShippingThreshold(s.freeShippingThreshold);
+        if (s.estimatedDeliveryDhaka) setDhakaDeliveryDays(s.estimatedDeliveryDhaka);
+        if (s.estimatedDeliveryNationwide) setOutsideDeliveryDays(s.estimatedDeliveryNationwide);
+        if (s.codEnabled !== undefined) setCodEnabled(s.codEnabled);
+        if (s.bkashEnabled !== undefined) setBkashEnabled(s.bkashEnabled);
+        if (s.nagadEnabled !== undefined) setNagadEnabled(s.nagadEnabled);
+        if (s.sslEnabled !== undefined) setSslEnabled(s.sslEnabled);
+        if (s.refundPolicy) setRefundPolicy(s.refundPolicy);
+        if (s.privacyPolicy) setPrivacyPolicy(s.privacyPolicy);
+        if (s.termsPolicy) setTermsOfService(s.termsPolicy);
+        if (s.shippingPolicy) setShippingPolicy(s.shippingPolicy);
+        if (Array.isArray(s.customGateways)) {
+          setCustomGateways(
+            s.customGateways.map((g: any) => ({
+              id: g.id,
+              name: g.name,
+              provider: g.name,
+              category: (g.type || 'mfs') as any,
+              mode: g.sandboxMode ? 'sandbox' : 'live',
+              enabled: Boolean(g.enabled),
+              iconBg: g.logoColor || '#0057B8',
+              iconText: g.name.slice(0, 2).toUpperCase(),
+              merchantId: g.accountNumber || '',
+              apiKey: g.apiKey || '••••••••',
+              apiSecret: '••••••••',
+              endpointUrl: g.endpointUrl || '',
+              webhookUrl: g.webhookUrl || '',
+              currency: 'BDT (৳)',
+              checkoutInstructions: g.instructions || '',
+              testStatus: 'Connected',
+              createdAt: new Date().toISOString().split('T')[0]
+            }))
+          );
+        }
+        if (data.mediaTotalBytes) {
+          const mb = (data.mediaTotalBytes / (1024 * 1024)).toFixed(1);
+          setCdnStorageUsed(`${mb} MB`);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -620,23 +681,41 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
     }, 1100);
   };
 
-  const handleTestCustomGatewayInModal = () => {
+  const handleTestCustomGatewayInModal = async () => {
     if (!formEndpointUrl.trim()) {
       showToast('অনুগ্রহ করে API Endpoint URL প্রদান করুন');
       return;
     }
     setIsTestingGateway(true);
     setGatewayTestResult(null);
-    setTimeout(() => {
-      setIsTestingGateway(false);
+    try {
+      const res = await adminFetch('/api/admin/store-settings/test-endpoint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpointUrl: formEndpointUrl.trim() })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || `HTTP ${res.status} connection test failed`);
+      }
       setGatewayTestResult({
         success: true,
-        message: 'API Handshake Successful (200 OK)',
-        latency: `${Math.floor(90 + Math.random() * 60)}ms`,
+        message: data.message || `API Handshake Successful (${data.status} OK)`,
+        latency: `${data.latencyMs || 100}ms`,
         timestamp: new Date().toLocaleTimeString()
       });
-      showToast('API সংযোগ সফল! রেসপন্স কোড 200 OK পাওয়া গিয়েছে।');
-    }, 1100);
+      showToast(data.message || 'API সংযোগ সফল!');
+    } catch (err: any) {
+      setGatewayTestResult({
+        success: false,
+        message: err?.message || 'Connection failed',
+        latency: 'timeout',
+        timestamp: new Date().toLocaleTimeString()
+      });
+      showToast(err?.message || 'API সংযোগ ব্যর্থ হয়েছে');
+    } finally {
+      setIsTestingGateway(false);
+    }
   };
 
   const handleOpenCreateModal = () => {
@@ -773,11 +852,10 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
     setIsCreateMethodModalOpen(false);
   };
 
-  const handleDeleteCustomGateway = (gwId: string, gwName: string) => {
-    if (confirm(`আপনি কি নিশ্চিত যে "${gwName}" পেমেন্ট মেথডটি ডিলিট করতে চান?`)) {
-      setCustomGateways((prev) => prev.filter((g) => g.id !== gwId));
-      showToast(`"${gwName}" পেমেন্ট মেথডটি ডিলিট করা হয়েছে`);
-    }
+  const handleDeleteCustomGateway = (gwId: string, _gwName: string) => {
+    setCustomGateways((prev) => prev.filter((g) => g.id !== gwId));
+    setConfirmDeleteGwId(null);
+    showToast(`পেমেন্ট মেথডটি ডিলিট করা হয়েছে`);
   };
 
   const handleToggleGatewayStatus = (gwId: string) => {
@@ -796,7 +874,56 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
       await domainsPanelRef.current.saveDomainSettings();
       return;
     }
-    showToast('সবগুলো সেটিংস এবং ব্যাকএন্ড ফিচার সফলভাবে সেভ করা হয়েছে!');
+    try {
+      const res = await adminFetch('/api/admin/store-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeName,
+          storeEmail,
+          storePhone: phone,
+          storeAddress: address,
+          deliveryInsideDhaka: dhakaRate,
+          deliveryOutsideDhaka: outsideDhakaRate,
+          freeShippingThreshold,
+          estimatedDeliveryDhaka: dhakaDeliveryDays,
+          estimatedDeliveryNationwide: outsideDeliveryDays,
+          codEnabled,
+          bkashEnabled,
+          nagadEnabled,
+          sslEnabled,
+          customGateways: customGateways.map((g) => ({
+            id: g.id,
+            name: g.name,
+            type: g.category,
+            enabled: g.enabled,
+            sandboxMode: g.mode === 'sandbox',
+            accountNumber: g.merchantId,
+            instructions: g.checkoutInstructions,
+            endpointUrl: g.endpointUrl,
+            webhookUrl: g.webhookUrl,
+            apiKey: g.apiKey,
+            apiSecret: g.apiSecret,
+            feePercent: 0,
+            logoColor: g.iconBg
+          })),
+          refundPolicy,
+          privacyPolicy,
+          termsPolicy: termsOfService,
+          shippingPolicy
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Failed to save store settings.');
+      }
+      try {
+        window.dispatchEvent(new Event('bx_store_config_updated'));
+      } catch {}
+      showToast('সবগুলো সেটিংস এবং ব্যাকএন্ড ফিচার সফলভাবে ডাটাবেসে সেভ করা হয়েছে!');
+    } catch (err: any) {
+      showToast(err?.message || 'সেটিংস সেভ করতে সমস্যা হয়েছে।');
+    }
   };
 
   // Blacklist Management
@@ -1652,14 +1779,33 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCustomGateway(gw.id, gw.name)}
-                          className="p-1.5 hover:bg-red-50 text-red-600 rounded-lg transition-colors cursor-pointer"
-                          title="Delete Gateway"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {confirmDeleteGwId === gw.id ? (
+                          <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 p-1 rounded-lg">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCustomGateway(gw.id, gw.name)}
+                              className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteGwId(null)}
+                              className="px-2 py-0.5 bg-white border border-gray-300 text-gray-700 rounded text-[10px]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteGwId(gw.id)}
+                            className="p-1.5 hover:bg-red-50 text-red-600 rounded-lg transition-colors cursor-pointer"
+                            title="Delete Gateway"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}

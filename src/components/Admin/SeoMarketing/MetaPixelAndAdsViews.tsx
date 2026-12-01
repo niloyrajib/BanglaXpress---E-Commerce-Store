@@ -37,6 +37,7 @@ import {
   formatSyncTime,
   triggerPrintReport
 } from './shared';
+import { adminFetch } from '../../../utils/adminAuth';
 
 const STANDARD_EVENTS: MetaStandardEventName[] = [
   'PageView',
@@ -77,7 +78,7 @@ export const MetaPixelView: React.FC<MetaPixelViewProps> = ({
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const res = await fetch('/api/admin/seo-marketing/meta-pixel/config', {
+      const res = await adminFetch('/api/admin/seo-marketing/meta-pixel/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -100,7 +101,7 @@ export const MetaPixelView: React.FC<MetaPixelViewProps> = ({
   const handleSendTestEvent = async () => {
     setIsTesting(true);
     try {
-      const res = await fetch('/api/admin/seo-marketing/meta-pixel/test-event', {
+      const res = await adminFetch('/api/admin/seo-marketing/meta-pixel/test-event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ eventName: testEventType })

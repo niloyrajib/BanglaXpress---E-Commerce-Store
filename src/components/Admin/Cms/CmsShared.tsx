@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Archive, EyeOff, FileEdit, X } from 'lucide-react';
 import type { CmsPageStatus, CmsRoleId } from '../../../types/cms';
+import { adminFetch } from '../../../utils/adminAuth';
 
 export interface CmsApiResponse<T = any> {
   ok: boolean;
@@ -25,7 +26,7 @@ export async function cmsApiFetch<T = any>(
   }
   headers.set('x-cms-role', role);
 
-  const res = await fetch(url, {
+  const res = await adminFetch(url, {
     ...options,
     headers
   });
@@ -51,9 +52,11 @@ export async function cmsApiFetch<T = any>(
   };
 }
 
+export const BX_CMS_UPDATED_EVENT = 'bx_cms_updated';
+
 export function notifyCmsStorefrontUpdated() {
   try {
-    window.dispatchEvent(new Event('bx_cms_updated'));
+    window.dispatchEvent(new Event(BX_CMS_UPDATED_EVENT));
   } catch {
     // ignore
   }

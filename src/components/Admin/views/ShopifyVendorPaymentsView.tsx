@@ -20,12 +20,13 @@ import {
 } from 'lucide-react';
 import { Product, VendorPaymentConfig } from '../../../types';
 import {
+  fetchAdminVendorPayments,
   getVendorPaymentConfigs,
-  saveVendorPaymentConfigs,
+  syncVendorPaymentConfigsToServer,
+  resetVendorPaymentConfigsOnServer,
   upsertVendorPaymentConfig,
   deleteVendorPaymentConfig,
   extractAllVendors,
-  DEFAULT_VENDOR_PAYMENT_RULES,
   VENDOR_PAYMENT_RULES_EVENT
 } from '../../../utils/vendorPayments';
 import { STORE_SETTINGS } from '../../../data/mockData';
@@ -39,26 +40,38 @@ export const ShopifyVendorPaymentsView: React.FC<ShopifyVendorPaymentsViewProps>
   products,
   showToast
 }) => {
-  const [configs, setConfigs] = useState<VendorPaymentConfig[]>([]);
-  const [allVendors, setAllVendors] = useState<string[]>([]);
+  const [configs, setConfigs] = useState<VendorPaymentConfig[]>(() => getVendorPaymentConfigs());
+  const [customVendors, setCustomVendors] = useState<string[]>([]);
+  const [allVendors, setAllVendors] = useState<string[]>(() => extractAllVendors(products));
   const [editingConfig, setEditingConfig] = useState<VendorPaymentConfig | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedVendorForAdd, setSelectedVendorForAdd] = useState('');
   const [customVendorInput, setCustomVendorInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Load configs
-  const loadRules = () => {
-    const loaded = getVendorPaymentConfigs();
-    setConfigs(loaded);
-    setAllVendors(extractAllVendors(products));
-  };
-
   useEffect(() => {
-    loadRules();
-    const handleUpdate = () => loadRules();
+    let active = true;
+    fetchAdminVendorPayments()
+      .then(({ rules, customVendors: cv }) => {
+        if (!active) return;
+        setConfigs(rules);
+        setCustomVendors(cv);
+        setAllVendors(extractAllVendors(products, cv));
+      })
+      .catch(() => {
+        if (!active) return;
+        setConfigs(getVendorPaymentConfigs());
+        setAllVendors(extractAllVendors(products));
+      });
+    const handleUpdate = () => {
+      setConfigs(getVendorPaymentConfigs());
+      setAllVendors(extractAllVendors(products));
+    };
     window.addEventListener(VENDOR_PAYMENT_RULES_EVENT, handleUpdate);
-    return () => window.removeEventListener(VENDOR_PAYMENT_RULES_EVENT, handleUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(VENDOR_PAYMENT_RULES_EVENT, handleUpdate);
+    };
   }, [products]);
 
   const handleToggleMethod = (method: string) => {
@@ -66,7 +79,6 @@ export const ShopifyVendorPaymentsView: React.FC<ShopifyVendorPaymentsViewProps>
     const currentMethods = editingConfig.allowedPaymentMethods || [];
     let updated: string[];
     if (currentMethods.includes(method)) {
-      // Must keep at least one payment method enabled
       if (currentMethods.length <= 1) {
         if (showToast) showToast('অন্তত একটি পেমেন্ট পদ্ধতি সক্রিয় রাখতে হবে!');
         return;
@@ -79,14 +91,13 @@ export const ShopifyVendorPaymentsView: React.FC<ShopifyVendorPaymentsViewProps>
     setEditingConfig({
       ...editingConfig,
       allowedPaymentMethods: updated,
-      // If default method is no longer allowed, pick first allowed
       defaultPaymentMethod: updated.includes(editingConfig.defaultPaymentMethod || '')
         ? editingConfig.defaultPaymentMethod
         : updated[0]
     });
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingConfig) return;
 
@@ -95,14 +106,22 @@ export const ShopifyVendorPaymentsView: React.FC<ShopifyVendorPaymentsViewProps>
       return;
     }
 
-    upsertVendorPaymentConfig(editingConfig);
+    const updatedList = upsertVendorPaymentConfig(editingConfig);
+    setConfigs(updatedList);
+    try {
+      const synced = await syncVendorPaymentConfigsToServer(updatedList, customVendors);
+      setConfigs(synced.rules);
+    } catch {
+      if (showToast) showToast('সার্ভারে ভেন্ডর রুল সেভ করতে সমস্যা হয়েছে।');
+      return;
+    }
     setEditingConfig(null);
     if (showToast) {
-      showToast(`ভেন্ডর "${editingConfig.vendor}"-এর পেমেন্ট রুল সফলভাবে সংরক্ষিত হয়েছে!`);
+      showToast(`ভেন্ডর "${editingConfig.vendor}"-এর পেমেন্ট রুল ডাটাবেসে সংরক্ষিত হয়েছে!`);
     }
   };
 
-  const handleCreateNewRule = (e: React.FormEvent) => {
+  const handleCreateNewRule = async (e: React.FormEvent) => {
     e.preventDefault();
     const vendorName = customVendorInput.trim() || selectedVendorForAdd.trim();
     if (!vendorName) {
@@ -121,28 +140,51 @@ export const ShopifyVendorPaymentsView: React.FC<ShopifyVendorPaymentsViewProps>
       isActive: true
     };
 
-    upsertVendorPaymentConfig(newRule);
+    const nextCustomVendors = customVendors.includes(vendorName)
+      ? customVendors
+      : [...customVendors, vendorName];
+    const updatedList = upsertVendorPaymentConfig(newRule);
+    setConfigs(updatedList);
+    setCustomVendors(nextCustomVendors);
+    try {
+      await syncVendorPaymentConfigsToServer(updatedList, nextCustomVendors);
+    } catch {
+      if (showToast) showToast('নতুন ভেন্ডর রুল সার্ভারে সেভ করতে সমস্যা হয়েছে।');
+      return;
+    }
     setIsAddModalOpen(false);
     setSelectedVendorForAdd('');
     setCustomVendorInput('');
     setEditingConfig(newRule);
     if (showToast) {
-      showToast(`নতুন ভেন্ডর "${vendorName}" পেমেন্ট রুল তৈরি হয়েছে। এখন কাস্টমাইজ করুন!`);
+      showToast(`নতুন ভেন্ডর "${vendorName}" পেমেন্ট রুল তৈরি ও সেভ হয়েছে।`);
     }
   };
 
-  const handleDeleteRule = (vendor: string) => {
+  const handleDeleteRule = async (vendor: string) => {
     if (vendor.toLowerCase() === 'default') {
       if (showToast) showToast('ডিফল্ট রুল মুছে ফেলা যাবে না!');
       return;
     }
-    deleteVendorPaymentConfig(vendor);
-    if (showToast) showToast(`"${vendor}" রুল মুছে ফেলা হয়েছে।`);
+    const updatedList = deleteVendorPaymentConfig(vendor);
+    setConfigs(updatedList);
+    try {
+      await syncVendorPaymentConfigsToServer(updatedList, customVendors);
+      if (showToast) showToast(`"${vendor}" রুল ডাটাবেস থেকে মুছে ফেলা হয়েছে।`);
+    } catch {
+      if (showToast) showToast('রুল মুছে ফেলতে সমস্যা হয়েছে।');
+    }
   };
 
-  const handleResetDefaults = () => {
-    saveVendorPaymentConfigs(DEFAULT_VENDOR_PAYMENT_RULES);
-    if (showToast) showToast('ভেন্ডর পেমেন্ট রুল ডিফল্ট অবস্থায় রিস্টোর হয়েছে!');
+  const handleResetDefaults = async () => {
+    try {
+      const defaults = await resetVendorPaymentConfigsOnServer();
+      setConfigs(defaults);
+      setCustomVendors([]);
+      if (showToast) showToast('ভেন্ডর পেমেন্ট রুল ডিফল্ট অবস্থায় রিস্টোর ও সেভ হয়েছে!');
+    } catch {
+      if (showToast) showToast('ডিফল্ট রুল রিস্টোর করতে সমস্যা হয়েছে।');
+    }
   };
 
   const filteredConfigs = configs.filter((c) =>

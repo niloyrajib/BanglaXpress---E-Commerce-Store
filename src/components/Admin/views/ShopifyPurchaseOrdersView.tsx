@@ -14,6 +14,7 @@ import {
   X
 } from 'lucide-react';
 import { Product } from '../../../types';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface ShopifyPurchaseOrdersViewProps {
   products: Product[];
@@ -131,7 +132,7 @@ export const ShopifyPurchaseOrdersView: React.FC<ShopifyPurchaseOrdersViewProps>
   // Sync with backend database
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/admin/purchase-orders')
+    adminFetch('/api/admin/purchase-orders')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (isMounted && data?.ok && Array.isArray(data.purchaseOrders) && data.purchaseOrders.length > 0) {
@@ -194,7 +195,7 @@ export const ShopifyPurchaseOrdersView: React.FC<ShopifyPurchaseOrdersViewProps>
         ]
       };
 
-      const res = await fetch('/api/admin/purchase-orders', {
+      const res = await adminFetch('/api/admin/purchase-orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -229,7 +230,7 @@ export const ShopifyPurchaseOrdersView: React.FC<ShopifyPurchaseOrdersViewProps>
     if (po.status === 'Received' || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const res = await fetch(`/api/admin/purchase-orders/${encodeURIComponent(po.id)}/receive`, {
+      const res = await adminFetch(`/api/admin/purchase-orders/${encodeURIComponent(po.id)}/receive`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });

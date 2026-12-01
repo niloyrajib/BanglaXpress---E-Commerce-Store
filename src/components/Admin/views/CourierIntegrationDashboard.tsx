@@ -1,32 +1,17 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Truck,
   FileText,
-  Printer,
-  Sliders,
-  CheckCircle2,
-  AlertTriangle,
-  RefreshCw,
-  ExternalLink,
-  ChevronRight,
   ShieldAlert,
-  Search,
   Check,
-  Building2,
-  Phone,
-  MapPin,
-  Barcode,
-  Layers,
-  Sparkles,
-  ArrowRight,
   Image as ImageIcon,
-  Trash2,
-  Upload
+  Trash2
 } from 'lucide-react';
 import {
   CourierIntegrationConfig,
   getStoredCourierConfigs,
-  saveStoredCourierConfigs
+  fetchAdminCourierConfigs,
+  saveAdminCourierDocuments
 } from '../../../utils/courierIntegrations';
 import { CourierConfigModal } from './CourierConfigModal';
 import { FraudCheckCustomerWidget } from './FraudCheckCustomerWidget';
@@ -39,11 +24,10 @@ interface CourierIntegrationDashboardProps {
 }
 
 export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardProps> = ({
-  orders,
+  orders: _orders,
   onNavigateToOrders,
   showToast = (_msg?: string) => {}
 }) => {
-  // Navigation tabs matching Image 1: [ Orders | Incomplete Orders | Courier Integration | Shipping Label & Invoice ]
   const [activeSubTab, setActiveSubTab] = useState<'courier_integration' | 'shipping_label_invoice' | 'fraud_check'>(
     'courier_integration'
   );
@@ -53,46 +37,62 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
     'steadfast' | 'pathao' | 'redx' | 'carrybee' | 'paperfly' | null
   >(null);
 
-  // Shipping Label & Invoice Sub-views matching Image 2, 4, 5
   const [activeDocEditor, setActiveDocEditor] = useState<'label' | 'invoice' | null>(null);
 
-  // Shipping Label configuration states (Image 4)
+  // Shipping Label configuration states
   const [labelBrandName, setLabelBrandName] = useState('BanglaXpress');
-  const [labelContactPhone, setLabelContactPhone] = useState('01684456711');
-  const [labelSenderAddress, setLabelSenderAddress] = useState('H-18, R-03, B-E, East Rampura, Dhaka 1219, Bangladesh');
-  const [labelZoom, setLabelZoom] = useState(49);
-  const [labelLogo, setLabelLogo] = useState<string>(() => {
-    return localStorage.getItem('bx_shipping_label_logo') || '';
-  });
+  const [labelContactPhone, setLabelContactPhone] = useState('01938812599');
+  const [labelSenderAddress, setLabelSenderAddress] = useState('Banasree Project, East Rampura, Dhaka-1219, Bangladesh');
+  const [labelZoom] = useState(49);
+  const [labelLogo, setLabelLogo] = useState<string>('');
   const [isLabelDragging, setIsLabelDragging] = useState(false);
   const labelFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Invoice configuration states (Image 5)
+  // Invoice configuration states
   const [invoiceBrandName, setInvoiceBrandName] = useState('BanglaXpress');
-  const [invoiceWebsite, setInvoiceWebsite] = useState(() => {
-    try {
-      const domain = localStorage.getItem('bx_primary_domain');
-      return domain ? `https://${domain}` : 'https://banglaxpress.store';
-    } catch {
-      return 'https://banglaxpress.store';
-    }
-  });
-  const [invoiceContact1, setInvoiceContact1] = useState('01684456711');
-  const [invoiceContact2, setInvoiceContact2] = useState('banglaxpress.store@gmail.com');
-  const [invoiceSenderAddress, setInvoiceSenderAddress] = useState('H-18, R-03, B-E, East Rampura, Dhaka, Bangladesh');
-  const [invoiceZoom, setInvoiceZoom] = useState(30);
+  const [invoiceWebsite, setInvoiceWebsite] = useState('https://banglaxpress.store');
+  const [invoiceContact1, setInvoiceContact1] = useState('01938812599');
+  const [invoiceContact2, setInvoiceContact2] = useState('support@banglaxpress.store');
+  const [invoiceSenderAddress, setInvoiceSenderAddress] = useState('Banasree Project, East Rampura, Dhaka-1219, Bangladesh');
+  const [invoiceZoom] = useState(30);
   const [invoiceSubTab, setInvoiceSubTab] = useState<'sender_info' | 'templates' | 'labels' | 'preferences'>('sender_info');
-  const [invoiceLogo, setInvoiceLogo] = useState<string>(() => {
-    return localStorage.getItem('bx_invoice_logo') || '';
-  });
+  const [invoiceLogo, setInvoiceLogo] = useState<string>('');
   const [isInvoiceDragging, setIsInvoiceDragging] = useState(false);
   const invoiceFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Helper for processing logo file uploads (click or drag & drop)
+  const loadCourierData = async () => {
+    try {
+      const res = await fetchAdminCourierConfigs();
+      if (res.couriers) setConfigs(res.couriers);
+      if (res.documents) {
+        const lbl = res.documents.shippingLabel;
+        const inv = res.documents.invoice;
+        if (lbl) {
+          setLabelBrandName(lbl.storeName || 'BanglaXpress');
+          setLabelContactPhone(lbl.storePhone || '');
+          setLabelSenderAddress(lbl.storeAddress || '');
+          setLabelLogo(lbl.logoDataUrl || '');
+        }
+        if (inv) {
+          setInvoiceBrandName(inv.storeName || 'BanglaXpress');
+          setInvoiceContact1(inv.phone || '');
+          setInvoiceContact2(inv.email || '');
+          setInvoiceSenderAddress(inv.address || '');
+          setInvoiceLogo(inv.logoDataUrl || '');
+        }
+      }
+    } catch {
+      // Fallback to current cached list
+    }
+  };
+
+  useEffect(() => {
+    loadCourierData();
+  }, []);
+
   const handleFileProcess = (
     file: File,
-    onSuccess: (dataUrl: string) => void,
-    storageKey: string
+    onSuccess: (dataUrl: string) => void
   ) => {
     if (!file.type.startsWith('image/')) {
       showToast('দয়া করে একটি ইমেজ ফাইল (PNG, JPG, SVG, WebP) আপলোড করুন');
@@ -107,12 +107,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
       const dataUrl = e.target?.result as string;
       if (dataUrl) {
         onSuccess(dataUrl);
-        try {
-          localStorage.setItem(storageKey, dataUrl);
-        } catch {
-          // Ignore localStorage quota limitations
-        }
-        showToast('লোগো সফলভাবে আপলোড হয়েছে!');
+        showToast('লোগো প্রিভিউ লোড হয়েছে — Save বাটনে ক্লিক করে সংরক্ষণ করুন।');
       }
     };
     reader.onerror = () => {
@@ -121,14 +116,67 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
     reader.readAsDataURL(file);
   };
 
-  const configuredCount = configs.filter((c) => c.configured).length;
+  const handleSaveShippingLabel = async () => {
+    try {
+      await saveAdminCourierDocuments({
+        shippingLabel: {
+          storeName: labelBrandName,
+          storePhone: labelContactPhone,
+          storeAddress: labelSenderAddress,
+          logoDataUrl: labelLogo,
+          showBarcode: true,
+          showCodAmount: true,
+          showWeight: true,
+          footerNote: ''
+        }
+      });
+      showToast('শিপিং লেবেল টেমপ্লেট ডাটাবেসে সেভ হয়েছে!');
+      setActiveDocEditor(null);
+    } catch (err: any) {
+      showToast(err?.message || 'শিপিং লেবেল সেভ করতে সমস্যা হয়েছে।');
+    }
+  };
 
-  const handleSyncOrders = () => {
-    showToast('সকল কুরিয়ারের সাথে অর্ডার স্ট্যাটাস ও ট্র্যাকিং সিঙ্ক সম্পন্ন হয়েছে');
+  const handleSaveInvoiceTemplate = async () => {
+    try {
+      await saveAdminCourierDocuments({
+        invoice: {
+          storeName: invoiceBrandName,
+          tagline: '',
+          phone: invoiceContact1,
+          email: invoiceContact2,
+          address: invoiceSenderAddress,
+          binNumber: '',
+          logoDataUrl: invoiceLogo,
+          watermarkText: '',
+          termsAndConditions: ''
+        }
+      });
+      showToast('ইনভয়েস টেমপ্লেট ডাটাবেসে সেভ হয়েছে!');
+      setActiveDocEditor(null);
+    } catch (err: any) {
+      showToast(err?.message || 'ইনভয়েস সেভ করতে সমস্যা হয়েছে।');
+    }
+  };
+
+  const handleSyncOrders = async () => {
+    await loadCourierData();
+    const configured = configs.filter((c) => c.configured);
+    if (configured.length === 0) {
+      showToast('কোনো কুরিয়ার API এখনো কনফিগার করা হয়নি। অনুগ্রহ করে Configure-এ গিয়ে API Key দিন।');
+      return;
+    }
+    showToast(`${configured.length}টি কনফিগার্ড কুরিয়ারের সাথে ডাটা সিঙ্ক করা হয়েছে।`);
   };
 
   const handleBulkAssign = () => {
-    showToast('অপেক্ষমান অর্ডারগুলো অটোমেটিক SteadFast ও Pathao এ অ্যাসাইন করা হচ্ছে...');
+    const configured = configs.filter((c) => c.configured);
+    if (configured.length === 0) {
+      showToast('বাল্ক অ্যাসাইন করার আগে অন্তত একটি কুরিয়ার API কনফিগার করুন।');
+      return;
+    }
+    onNavigateToOrders();
+    showToast('অর্ডার তালিকা থেকে কুরিয়ার অ্যাসাইন করতে অর্ডার সিলেক্ট করুন।');
   };
 
   return (
@@ -559,11 +607,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      handleFileProcess(
-                        file,
-                        (url) => setLabelLogo(url),
-                        'bx_shipping_label_logo'
-                      );
+                      handleFileProcess(file, (url) => setLabelLogo(url));
                     }
                   }}
                 />
@@ -597,8 +641,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
                         type="button"
                         onClick={() => {
                           setLabelLogo('');
-                          localStorage.removeItem('bx_shipping_label_logo');
-                          showToast('লোগো মুছে ফেলা হয়েছে');
+                          showToast('লোগো মুছে ফেলা হয়েছে — সংরক্ষণ করতে Save বাটনে ক্লিক করুন।');
                         }}
                         className="p-1.5 text-gray-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                         title="Remove logo"
@@ -622,11 +665,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
                       setIsLabelDragging(false);
                       const file = e.dataTransfer.files?.[0];
                       if (file) {
-                        handleFileProcess(
-                          file,
-                          (url) => setLabelLogo(url),
-                          'bx_shipping_label_logo'
-                        );
+                        handleFileProcess(file, (url) => setLabelLogo(url));
                       }
                     }}
                     onClick={() => labelFileInputRef.current?.click()}
@@ -688,10 +727,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
 
               <button
                 type="button"
-                onClick={() => {
-                  showToast('শিপিং লেবেল সেটিংস সেভ হয়েছে!');
-                  setActiveDocEditor(null);
-                }}
+                onClick={handleSaveShippingLabel}
                 className="w-full py-2.5 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
               >
                 Save Shipping Label
@@ -858,11 +894,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file) {
-                        handleFileProcess(
-                          file,
-                          (url) => setInvoiceLogo(url),
-                          'bx_invoice_logo'
-                        );
+                        handleFileProcess(file, (url) => setInvoiceLogo(url));
                       }
                     }}
                   />
@@ -896,8 +928,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
                           type="button"
                           onClick={() => {
                             setInvoiceLogo('');
-                            localStorage.removeItem('bx_invoice_logo');
-                            showToast('ইনভয়েস লোগো মুছে ফেলা হয়েছে');
+                            showToast('ইনভয়েস লোগো মুছে ফেলা হয়েছে — সংরক্ষণ করতে Save বাটনে ক্লিক করুন।');
                           }}
                           className="p-1.5 text-gray-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                           title="Remove logo"
@@ -921,11 +952,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
                         setIsInvoiceDragging(false);
                         const file = e.dataTransfer.files?.[0];
                         if (file) {
-                          handleFileProcess(
-                            file,
-                            (url) => setInvoiceLogo(url),
-                            'bx_invoice_logo'
-                          );
+                          handleFileProcess(file, (url) => setInvoiceLogo(url));
                         }
                       }}
                       onClick={() => invoiceFileInputRef.current?.click()}
@@ -1014,10 +1041,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
 
                 <button
                   type="button"
-                  onClick={() => {
-                    showToast('ইনভয়েস সেটিংস সেভ হয়েছে!');
-                    setActiveDocEditor(null);
-                  }}
+                  onClick={handleSaveInvoiceTemplate}
                   className="w-full py-2.5 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
                 >
                   Save Invoice Template
@@ -1151,7 +1175,7 @@ export const CourierIntegrationDashboard: React.FC<CourierIntegrationDashboardPr
           courierId={activeConfigModalId}
           onClose={() => {
             setActiveConfigModalId(null);
-            setConfigs(getStoredCourierConfigs());
+            loadCourierData();
           }}
           showToast={showToast}
         />

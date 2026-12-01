@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import type { CmsAdminBootstrapPayload, CmsRoleCapabilities, CmsRoleId } from '../../../types/cms';
 import type { MediaItem } from './ShopifyMediaDetailEditor';
-import { cmsApiFetch, formatCmsDate } from '../Cms/CmsShared';
+import { BX_CMS_UPDATED_EVENT, cmsApiFetch, formatCmsDate } from '../Cms/CmsShared';
 import { CmsPagesManager } from '../Cms/CmsPagesManager';
 import { CmsMediaLibrary } from '../Cms/CmsMediaLibrary';
 import { CmsNavigationManager } from '../Cms/CmsNavigationManager';
@@ -95,6 +95,14 @@ export const ShopifyContentView: React.FC<ShopifyContentViewProps> = ({
 
   useEffect(() => {
     loadBootstrap();
+  }, [loadBootstrap]);
+
+  useEffect(() => {
+    const handleCmsUpdated = () => {
+      loadBootstrap();
+    };
+    window.addEventListener(BX_CMS_UPDATED_EVENT, handleCmsUpdated);
+    return () => window.removeEventListener(BX_CMS_UPDATED_EVENT, handleCmsUpdated);
   }, [loadBootstrap]);
 
   const capabilities: CmsRoleCapabilities =
@@ -417,6 +425,7 @@ export const ShopifyContentView: React.FC<ShopifyContentViewProps> = ({
 
           {activeSection === 'media' && (
             <CmsMediaLibrary
+              mediaFolders={bootstrap.mediaFolders}
               mediaAssets={bootstrap.mediaAssets}
               role={activeRole}
               capabilities={capabilities}

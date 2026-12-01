@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { Product } from '../../../types';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface ShopifyTransfersViewProps {
   products: Product[];
@@ -127,7 +128,7 @@ export const ShopifyTransfersView: React.FC<ShopifyTransfersViewProps> = ({
   // Sync with backend database
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/admin/transfers')
+    adminFetch('/api/admin/transfers')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (isMounted && data?.ok && Array.isArray(data.transfers) && data.transfers.length > 0) {
@@ -204,7 +205,7 @@ export const ShopifyTransfersView: React.FC<ShopifyTransfersViewProps> = ({
         ]
       };
 
-      const res = await fetch('/api/admin/transfers', {
+      const res = await adminFetch('/api/admin/transfers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -239,7 +240,7 @@ export const ShopifyTransfersView: React.FC<ShopifyTransfersViewProps> = ({
     if (tr.status === 'Received' || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const res = await fetch(`/api/admin/transfers/${encodeURIComponent(tr.id)}/receive`, {
+      const res = await adminFetch(`/api/admin/transfers/${encodeURIComponent(tr.id)}/receive`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });

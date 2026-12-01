@@ -16,6 +16,7 @@ import { VALID_COUPONS } from './data/storeConfig';
 import { Product, CartItem, Order, Coupon, OrderStatus, ThemeConfig, Category } from './types';
 import { DEFAULT_THEME_CONFIG, DEFAULT_DYNAMIC_SECTIONS } from './data/defaultThemeConfig';
 import { DEFAULT_CMS_PUBLIC_FALLBACK } from './data/defaultCmsFallback';
+import { normalizeAndValidateSocialLinks } from './utils/footerSocialLinks';
 import {
   applyCollectionOrPageSEOMetaTags,
   applySEOMetaTags,
@@ -43,6 +44,7 @@ import {
   PRIVATE_UTILITY_ROUTES,
   type StorefrontBootstrapPayload
 } from './utils/routeClassifier';
+import { hydrateVendorPaymentRulesFromServer } from './utils/vendorPayments';
 import {
   ORDERS_STORAGE_KEY,
   initializeSeenOrderIds,
@@ -71,44 +73,69 @@ import {
   syncStoreCoupons,
   toggleCustomerWishlist
 } from './utils/customerApi';
+import {
+  adminFetch,
+  BX_ADMIN_AUTHENTICATED_EVENT,
+  getAdminProfile
+} from './utils/adminAuth';
+import {
+  attemptOncePerSessionReload,
+  ErrorBoundary,
+  isDynamicChunkLoadError
+} from './components/ErrorBoundary';
 
-const ProductDetailPage = React.lazy(() =>
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  loader: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(async () => {
+    try {
+      return await loader();
+    } catch (err) {
+      if (isDynamicChunkLoadError(err) && attemptOncePerSessionReload()) {
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw err;
+    }
+  });
+}
+
+const ProductDetailPage = lazyWithRetry(() =>
   import('./components/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
 );
-const CollectionPage = React.lazy(() =>
+const CollectionPage = lazyWithRetry(() =>
   import('./components/CollectionPage').then((m) => ({ default: m.CollectionPage }))
 );
-const CmsPublicPageView = React.lazy(() =>
+const CmsPublicPageView = lazyWithRetry(() =>
   import('./components/CmsPublicPageView').then((m) => ({ default: m.CmsPublicPageView }))
 );
-const ProductQuickViewModal = React.lazy(() =>
+const ProductQuickViewModal = lazyWithRetry(() =>
   import('./components/ProductQuickViewModal').then((m) => ({ default: m.ProductQuickViewModal }))
 );
-const ProductCompareModal = React.lazy(() =>
+const ProductCompareModal = lazyWithRetry(() =>
   import('./components/ProductCompareModal').then((m) => ({ default: m.ProductCompareModal }))
 );
-const CartDrawer = React.lazy(() =>
+const CartDrawer = lazyWithRetry(() =>
   import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
 );
-const WishlistDrawer = React.lazy(() =>
+const WishlistDrawer = lazyWithRetry(() =>
   import('./components/WishlistDrawer').then((m) => ({ default: m.WishlistDrawer }))
 );
-const FastCheckoutModal = React.lazy(() =>
+const FastCheckoutModal = lazyWithRetry(() =>
   import('./components/FastCheckoutModal').then((m) => ({ default: m.FastCheckoutModal }))
 );
-const OrderConfirmationModal = React.lazy(() =>
+const OrderConfirmationModal = lazyWithRetry(() =>
   import('./components/OrderConfirmationModal').then((m) => ({ default: m.OrderConfirmationModal }))
 );
-const OrderTrackingModal = React.lazy(() =>
+const OrderTrackingModal = lazyWithRetry(() =>
   import('./components/OrderTrackingModal').then((m) => ({ default: m.OrderTrackingModal }))
 );
-const CustomerAccountModal = React.lazy(() =>
+const CustomerAccountModal = lazyWithRetry(() =>
   import('./components/CustomerAccountModal').then((m) => ({ default: m.CustomerAccountModal }))
 );
-const AdminPanelModal = React.lazy(() =>
+const AdminPanelModal = lazyWithRetry(() =>
   import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
 );
-const MobileDrawer = React.lazy(() =>
+const MobileDrawer = lazyWithRetry(() =>
   import('./components/MobileDrawer').then((m) => ({ default: m.MobileDrawer }))
 );
 const FeatureGridSection = React.lazy(() =>
@@ -579,6 +606,20 @@ export default function App() {
             themeChanged = true;
           }
 
+          const ssrFooter = boot.ssr?.footerConfig;
+          if (ssrFooter && typeof ssrFooter === 'object') {
+            parsed.footer = {
+              ...DEFAULT_THEME_CONFIG.footer,
+              ...(parsed.footer || {}),
+              ...ssrFooter,
+              socialLinks: Array.isArray(ssrFooter.socialLinks)
+                ? ssrFooter.socialLinks
+                : Array.isArray(parsed.footer?.socialLinks)
+                ? parsed.footer.socialLinks
+                : DEFAULT_THEME_CONFIG.footer.socialLinks
+            };
+          }
+
           if (themeChanged) {
             try {
               localStorage.setItem('bx_theme_config', JSON.stringify(parsed));
@@ -593,20 +634,25 @@ export default function App() {
     } catch (e) {
       console.error('Failed to load theme config:', e);
     }
+    if (
+      (boot.ssr?.themeConfig && Object.keys(boot.ssr.themeConfig).length > 0) ||
+      (boot.ssr?.footerConfig && typeof boot.ssr.footerConfig === 'object')
+    ) {
+      const srvTheme = (boot.ssr?.themeConfig || {}) as Partial<ThemeConfig>;
+      return {
+        ...DEFAULT_THEME_CONFIG,
+        ...srvTheme,
+        footer: {
+          ...DEFAULT_THEME_CONFIG.footer,
+          ...(srvTheme.footer || {}),
+          ...(boot.ssr?.footerConfig || {})
+        }
+      };
+    }
     return DEFAULT_THEME_CONFIG;
   });
 
-  const handleSaveTheme = (rawUpdatedTheme: ThemeConfig) => {
-    const updatedTheme: ThemeConfig = rawUpdatedTheme.categoriesSection?.items
-      ? {
-          ...rawUpdatedTheme,
-          categoriesSection: {
-            ...rawUpdatedTheme.categoriesSection,
-            items: deduplicateCategories(rawUpdatedTheme.categoriesSection.items)
-          }
-        }
-      : rawUpdatedTheme;
-    setTheme(updatedTheme);
+  const persistThemeToLocalStorage = React.useCallback((updatedTheme: ThemeConfig) => {
     try {
       localStorage.setItem('bx_theme_config', JSON.stringify(updatedTheme));
     } catch {
@@ -629,6 +675,93 @@ export default function App() {
         // ignore quota overflow
       }
     }
+  }, []);
+
+  const handlePersistFooter = React.useCallback(
+    async (
+      footerPayload: ThemeConfig['footer']
+    ): Promise<{ ok: boolean; error?: string; footerConfig?: ThemeConfig['footer'] }> => {
+      try {
+        const profile = getAdminProfile();
+        const res = await adminFetch('/api/admin/footer-settings', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-user': profile?.displayName || profile?.username || 'AdminBX'
+          },
+          body: JSON.stringify({ footerConfig: footerPayload })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          return {
+            ok: false,
+            error: data?.error || 'Failed to persist footer settings to server.'
+          };
+        }
+        const serverFooter = {
+          ...(theme.footer || DEFAULT_THEME_CONFIG.footer),
+          ...footerPayload,
+          ...(data.footerConfig || {})
+        };
+        const nextTheme: ThemeConfig = {
+          ...theme,
+          footer: serverFooter
+        };
+        setTheme(nextTheme);
+        persistThemeToLocalStorage(nextTheme);
+        window.dispatchEvent(new Event('bx_cms_updated'));
+        window.dispatchEvent(new Event('bx_storefront_invalidated'));
+        return { ok: true, footerConfig: serverFooter };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Network error saving footer settings.'
+        };
+      }
+    },
+    [theme, persistThemeToLocalStorage]
+  );
+
+  const handleSaveTheme = (rawUpdatedTheme: ThemeConfig) => {
+    const updatedTheme: ThemeConfig = rawUpdatedTheme.categoriesSection?.items
+      ? {
+          ...rawUpdatedTheme,
+          categoriesSection: {
+            ...rawUpdatedTheme.categoriesSection,
+            items: deduplicateCategories(rawUpdatedTheme.categoriesSection.items)
+          }
+        }
+      : rawUpdatedTheme;
+    setTheme(updatedTheme);
+    persistThemeToLocalStorage(updatedTheme);
+    if (
+      updatedTheme.footer &&
+      normalizeAndValidateSocialLinks(updatedTheme.footer.socialLinks ?? []).valid
+    ) {
+      void handlePersistFooter(updatedTheme.footer);
+    }
+    adminFetch('/api/admin/theme-config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ themeConfig: updatedTheme })
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.ok && data.themeConfig && Object.keys(data.themeConfig).length > 0) {
+          const mergedFromServer: ThemeConfig = {
+            ...updatedTheme,
+            ...data.themeConfig,
+            footer: {
+              ...updatedTheme.footer,
+              ...(data.themeConfig.footer || {})
+            }
+          };
+          setTheme(mergedFromServer);
+          persistThemeToLocalStorage(mergedFromServer);
+          window.dispatchEvent(new Event('bx_storefront_invalidated'));
+        }
+      })
+      .catch(() => {});
   };
 
   // Sync Dynamic SEO, OpenGraph and Meta tags to DOM
@@ -693,15 +826,7 @@ export default function App() {
   React.useEffect(() => {
     let isCancelled = false;
 
-    const applyBootstrapData = (payload: {
-      version?: number;
-      primaryDomain?: string;
-      products?: Product[];
-      collections?: CollectionItem[];
-      cmsPublic?: CmsPublicStorefrontPayload;
-      seoPublic?: PublicSeoPixelConfig;
-      coupons?: Coupon[];
-    }) => {
+    const applyBootstrapData = (payload: StorefrontBootstrapPayload) => {
       if (typeof payload.version === 'number') {
         bootstrapVersionRef.current = payload.version;
         try {
@@ -727,6 +852,42 @@ export default function App() {
         } catch {
           // ignore quota errors
         }
+      }
+      if (payload.storePublicConfig) {
+        try {
+          localStorage.setItem('bx_public_store_config', JSON.stringify(payload.storePublicConfig));
+          window.dispatchEvent(new Event('bx_store_config_updated'));
+        } catch {
+          // ignore
+        }
+      }
+      if (Array.isArray(payload.vendorPaymentRules) && payload.vendorPaymentRules.length > 0) {
+        hydrateVendorPaymentRulesFromServer(payload.vendorPaymentRules);
+      }
+      if (
+        (payload.themeConfig && Object.keys(payload.themeConfig).length > 0) ||
+        (payload.footerConfig && typeof payload.footerConfig === 'object')
+      ) {
+        setTheme((prev) => {
+          const srvTheme = (payload.themeConfig || {}) as Partial<ThemeConfig>;
+          const mergedTheme: ThemeConfig = {
+            ...prev,
+            ...srvTheme,
+            footer: {
+              ...DEFAULT_THEME_CONFIG.footer,
+              ...(prev.footer || {}),
+              ...(srvTheme.footer || {}),
+              ...(payload.footerConfig || {}),
+              socialLinks: Array.isArray(payload.footerConfig?.socialLinks)
+                ? payload.footerConfig.socialLinks
+                : Array.isArray(srvTheme.footer?.socialLinks)
+                ? srvTheme.footer.socialLinks
+                : prev.footer?.socialLinks
+            }
+          };
+          persistThemeToLocalStorage(mergedTheme);
+          return mergedTheme;
+        });
       }
       if (Array.isArray(payload.products)) {
         setProducts(payload.products);
@@ -764,6 +925,16 @@ export default function App() {
       if (boot.ssr.seoPublic) {
         hydratePublicSeoAndPixelConfigFromData(boot.ssr.seoPublic);
         trackMetaEcommerceEvent('PageView');
+      }
+      if (boot.ssr.storePublicConfig) {
+        try {
+          localStorage.setItem('bx_public_store_config', JSON.stringify(boot.ssr.storePublicConfig));
+        } catch {
+          // ignore
+        }
+      }
+      if (Array.isArray(boot.ssr.vendorPaymentRules) && boot.ssr.vendorPaymentRules.length > 0) {
+        hydrateVendorPaymentRulesFromServer(boot.ssr.vendorPaymentRules);
       }
     }
 
@@ -1902,20 +2073,27 @@ export default function App() {
     isCompareOpen
   ]);
 
-  // Hydrate all backend store orders & full product catalog (including drafts) when Shop Admin Panel opens
+  // Hydrate all backend store orders & full product catalog (including drafts) when Shop Admin Panel opens or admin logs in
   React.useEffect(() => {
     if (!isAdminOpen) return;
     let cancelled = false;
-    fetchAdminStoreOrders()
-      .then((res) => {
-        if (!cancelled && Array.isArray(res?.orders)) {
-          setOrders((prev) => {
-            const serverMap = new Map(res.orders.map((o) => [o.id, o]));
-            return [...res.orders, ...prev.filter((o) => !serverMap.has(o.id))];
-          });
-        }
-      })
-      .catch(() => {});
+
+    const loadAdminOrdersIfAuthed = () => {
+      if (!getAdminProfile()) return;
+      fetchAdminStoreOrders()
+        .then((res) => {
+          if (!cancelled && Array.isArray(res?.orders)) {
+            setOrders((prev) => {
+              const serverMap = new Map(res.orders.map((o) => [o.id, o]));
+              return [...res.orders, ...prev.filter((o) => !serverMap.has(o.id))];
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    loadAdminOrdersIfAuthed();
+    window.addEventListener(BX_ADMIN_AUTHENTICATED_EVENT, loadAdminOrdersIfAuthed);
 
     fetch('/api/products', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -1937,6 +2115,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      window.removeEventListener(BX_ADMIN_AUTHENTICATED_EVENT, loadAdminOrdersIfAuthed);
     };
   }, [isAdminOpen]);
 
@@ -2228,7 +2407,7 @@ export default function App() {
           };
         })
       );
-      fetch('/api/admin/inventory/order-sync', {
+      adminFetch('/api/admin/inventory/order-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2256,7 +2435,7 @@ export default function App() {
           };
         })
       );
-      fetch('/api/admin/inventory/order-sync', {
+      adminFetch('/api/admin/inventory/order-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2273,6 +2452,49 @@ export default function App() {
 
   const handleUpdateOrder = (updatedOrder: Order) => {
     setOrders((prev) => prev.map((ord) => (ord.id === updatedOrder.id ? updatedOrder : ord)));
+    adminFetch(`/api/admin/orders/${encodeURIComponent(updatedOrder.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status: updatedOrder.status,
+        paymentStatus: updatedOrder.paymentStatus,
+        courierName: updatedOrder.courierName,
+        trackingNumber: updatedOrder.trackingNumber,
+        archived: updatedOrder.archived,
+        tags: updatedOrder.tags,
+        notes: updatedOrder.notes,
+        timeline: updatedOrder.timeline
+      })
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.ok && data.order) {
+          setOrders((prev) => prev.map((ord) => (ord.id === data.order.id ? data.order : ord)));
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handlePosOrderCompleted = (
+    posOrder: Order,
+    updatedStockByProductId?: Record<string, number>
+  ) => {
+    setOrders((prev) => [posOrder, ...prev.filter((o) => o.id !== posOrder.id)]);
+    if (updatedStockByProductId && Object.keys(updatedStockByProductId).length > 0) {
+      setProducts((prev) =>
+        prev.map((prod) => {
+          if (typeof updatedStockByProductId[prod.id] === 'number') {
+            const nextStock = updatedStockByProductId[prod.id];
+            return {
+              ...prod,
+              stockCount: nextStock,
+              inStock: nextStock > 0
+            };
+          }
+          return prod;
+        })
+      );
+    }
   };
 
   const syncCollectionsFromApiResponse = (nextCollections?: CollectionItem[]) => {
@@ -2299,7 +2521,7 @@ export default function App() {
       } catch (e) {
         console.error(e);
       }
-      fetch('/api/products/sync', {
+      adminFetch('/api/products/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ products: updatedList })
@@ -2337,7 +2559,7 @@ export default function App() {
       } catch (e) {
         console.error(e);
       }
-      fetch(`/api/products/${encodeURIComponent(updated.id)}`, {
+      adminFetch(`/api/products/${encodeURIComponent(updated.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updated)
@@ -2360,6 +2582,14 @@ export default function App() {
                 localStorage.setItem('bx_custom_products', JSON.stringify(next));
               } catch {
                 // ignore
+              }
+              if (window.__BX_BOOTSTRAP__ && Array.isArray(window.__BX_BOOTSTRAP__.products)) {
+                window.__BX_BOOTSTRAP__.products = window.__BX_BOOTSTRAP__.products.map((p) =>
+                  p.id === syncedProd.id ? syncedProd : p
+                );
+              }
+              if (window.__BX_BOOTSTRAP__?.resolvedProduct?.id === syncedProd.id) {
+                window.__BX_BOOTSTRAP__.resolvedProduct = syncedProd;
               }
               return next;
             });
@@ -2404,7 +2634,7 @@ export default function App() {
       } catch (e) {
         console.error(e);
       }
-      fetch(`/api/products/${encodeURIComponent(productId)}`, {
+      adminFetch(`/api/products/${encodeURIComponent(productId)}`, {
         method: 'DELETE'
       }).catch(() => {});
       return updatedList;
@@ -2419,7 +2649,7 @@ export default function App() {
 
   const handleBulkImportProducts = (newProds: Product[], replace: boolean) => {
     const syncList = (targetList: Product[]) => {
-      fetch('/api/products/sync', {
+      adminFetch('/api/products/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ products: targetList })
@@ -2472,7 +2702,7 @@ export default function App() {
         }
       })
       .catch(() => {});
-    fetch('/api/products/reset', {
+    adminFetch('/api/products/reset', {
       method: 'DELETE'
     }).catch(() => {});
   };
@@ -3185,33 +3415,49 @@ export default function App() {
 
       {/* Shopify Merchant & Fulfillment Admin Panel Modal */}
       {isAdminOpen && (
-        <Suspense fallback={null}>
-          <AdminPanelModal
-            isOpen={isAdminOpen}
-            onClose={() => setIsAdminOpen(false)}
-            orders={orders}
-            onUpdateOrderStatus={handleUpdateOrderStatus}
-            onUpdateOrder={handleUpdateOrder}
-            products={products}
-            onAddNewProduct={handleAddNewProduct}
-            onUpdateProduct={handleUpdateProduct}
-            onSyncProductState={handleSyncProductStateOnly}
-            onDeleteProduct={handleDeleteProduct}
-            onResetDefaultProducts={handleResetDefaultProducts}
-            onBulkImportProducts={handleBulkImportProducts}
-            themeConfig={theme}
-            onSaveTheme={handleSaveTheme}
-            coupons={coupons}
-            onAddCoupon={handleAddCoupon}
-            onUpdateCoupon={handleUpdateCoupon}
-            onDeleteCoupon={handleDeleteCoupon}
-            storefrontCart={cart}
-            onSelectCategory={(cat) => {
-              setIsAdminOpen(false);
-              openCategoryPage(cat);
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary
+          fallbackTitle="Shop Admin Panel encountered an error"
+          onClose={() => setIsAdminOpen(false)}
+        >
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 bg-[#f6f6f7] flex items-center justify-center p-4">
+                <div className="bg-white border border-gray-200 rounded-2xl shadow-lg px-6 py-5 flex items-center gap-3 text-xs font-bold text-gray-800">
+                  <span className="w-4 h-4 border-2 border-rose-600 border-t-transparent rounded-full animate-spin" />
+                  <span>Loading Shop Admin Panel...</span>
+                </div>
+              </div>
+            }
+          >
+            <AdminPanelModal
+              isOpen={isAdminOpen}
+              onClose={() => setIsAdminOpen(false)}
+              orders={orders}
+              onUpdateOrderStatus={handleUpdateOrderStatus}
+              onUpdateOrder={handleUpdateOrder}
+              onPosOrderCompleted={handlePosOrderCompleted}
+              products={products}
+              onAddNewProduct={handleAddNewProduct}
+              onUpdateProduct={handleUpdateProduct}
+              onSyncProductState={handleSyncProductStateOnly}
+              onDeleteProduct={handleDeleteProduct}
+              onResetDefaultProducts={handleResetDefaultProducts}
+              onBulkImportProducts={handleBulkImportProducts}
+              themeConfig={theme}
+              onSaveTheme={handleSaveTheme}
+              onPersistFooter={handlePersistFooter}
+              coupons={coupons}
+              onAddCoupon={handleAddCoupon}
+              onUpdateCoupon={handleUpdateCoupon}
+              onDeleteCoupon={handleDeleteCoupon}
+              storefrontCart={cart}
+              onSelectCategory={(cat) => {
+                setIsAdminOpen(false);
+                openCategoryPage(cat);
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Mobile Drawer */}

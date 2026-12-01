@@ -11,16 +11,21 @@ import type {
   CmsNavigationLink,
   CmsPageRecord,
   CmsPageStatus,
-  CmsPromotionItem
+  CmsPromotionItem,
+  CmsRoleCapabilities
 } from '../src/types/cms.ts';
 import type { AdminRole, RolePermissions } from '../src/types/dropship.ts';
 import { appendAuditLog, getDbVersion, readDb, writeDb } from './db.ts';
+import { resolveAdminSession } from './adminAuth.ts';
 import {
   appendCmsLog,
   buildCmsAdminBootstrap,
   buildCmsPublicPayload,
+  ensureCmsMediaFolders,
   findMediaAssetUsage,
   getCmsUploadsDir,
+  normalizeMediaFolderSlug,
+  normalizeMediaUrlForMatch,
   normalizeSlug,
   resolveCmsRoleCapabilities,
   sanitizeCmsHtml,
@@ -77,10 +82,36 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
   app.get('/api/cms-media/:filename', handleMissingCmsMedia);
   app.get('/cms-media/:filename', handleMissingCmsMedia);
 
+  const ANONYMOUS_CMS_CAPS: CmsRoleCapabilities = {
+    role: 'viewer' as any,
+    label: 'Unauthenticated',
+    description: 'Unauthenticated access with zero CMS permissions',
+    canCreateDrafts: false,
+    canEditPages: false,
+    canPublishPages: false,
+    canDeletePages: false,
+    canManageNavigation: false,
+    canManageMedia: false,
+    canDeleteMedia: false,
+    canManageBanners: false,
+    canManagePromotions: false,
+    canManageSupportAndSettings: false
+  };
+
   const getCmsActorAndRole = (req: Request) => {
+    const session = req.adminSession || resolveAdminSession(req);
     const { actor } = getRequestActor(req);
-    const cmsRoleHeader = String(req.header('x-cms-role') || 'super_admin');
-    const caps = resolveCmsRoleCapabilities(cmsRoleHeader);
+    if (!session) {
+      return {
+        actor: 'Anonymous',
+        caps: ANONYMOUS_CMS_CAPS
+      };
+    }
+    const cmsRoleHeader = req.header('x-cms-role');
+    const canSwitchRole = session.role === 'super_admin' || session.cmsRole === 'super_admin';
+    const effectiveRole =
+      canSwitchRole && cmsRoleHeader ? String(cmsRoleHeader) : session.cmsRole || 'super_admin';
+    const caps = resolveCmsRoleCapabilities(effectiveRole);
     return { actor, caps };
   };
 
@@ -1012,8 +1043,258 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
   });
 
   // =========================================================================
-  // 5. MEDIA LIBRARY (UPLOAD, REPLACE, RENAME, USAGE GUARD, DELETE)
+  // 5. MEDIA LIBRARY (FOLDERS CRUD, LIST, UPLOAD, REPLACE, RENAME, DELETE)
   // =========================================================================
+  app.get('/api/admin/cms/media/folders', (_req, res) => {
+    const db = readDb();
+    if (ensureCmsMediaFolders(db.cms)) {
+      writeDb(db);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      folders: db.cms.mediaFolders || []
+    });
+  });
+
+  app.post('/api/admin/cms/media/folders', (req, res) => {
+    const { actor, caps } = getCmsActorAndRole(req);
+    if (!caps.canManageMedia) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${caps.label}" is not permitted to create media folders.`
+      });
+    }
+
+    const rawName = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
+    if (rawName.length < 2 || rawName.length > 60) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Folder name must be between 2 and 60 characters.'
+      });
+    }
+
+    const slug = normalizeMediaFolderSlug(rawName);
+    if (!slug) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Folder name must contain alphanumeric characters.'
+      });
+    }
+
+    const db = readDb();
+    ensureCmsMediaFolders(db.cms);
+    const folders = db.cms.mediaFolders!;
+    const duplicate = folders.find(
+      (f) => f.name.trim().toLowerCase() === rawName.toLowerCase() || f.slug === slug
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        ok: false,
+        error: `A media folder named "${duplicate.name}" already exists.`
+      });
+    }
+
+    const now = new Date().toISOString();
+    const createdFolder = {
+      id: `fld-${slug}-${Date.now().toString(36)}`,
+      name: rawName,
+      slug,
+      isSystem: false,
+      createdAt: now,
+      updatedAt: now
+    };
+    folders.push(createdFolder);
+
+    appendCmsLog(db.cms, {
+      actor,
+      actorRole: caps.role,
+      module: 'media',
+      action: `Created media folder "${createdFolder.name}"`,
+      details: `Folder ID: ${createdFolder.id}`
+    });
+    writeDb(db);
+
+    return res.status(201).json({
+      ok: true,
+      folder: createdFolder,
+      folders,
+      data: buildCmsAdminBootstrap(db.cms, db.collections, getDbProducts(db), db.seo_marketing)
+    });
+  });
+
+  app.patch('/api/admin/cms/media/folders/:id', (req, res) => {
+    const { actor, caps } = getCmsActorAndRole(req);
+    if (!caps.canManageMedia) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${caps.label}" is not permitted to rename media folders.`
+      });
+    }
+
+    const db = readDb();
+    ensureCmsMediaFolders(db.cms);
+    const folders = db.cms.mediaFolders!;
+    const folder = folders.find((f) => f.id === req.params.id);
+    if (!folder) {
+      return res.status(404).json({ ok: false, error: 'Media folder not found.' });
+    }
+    if (folder.isSystem) {
+      return res.status(400).json({
+        ok: false,
+        error: `System folder "${folder.name}" cannot be renamed.`
+      });
+    }
+
+    const rawName = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
+    if (rawName.length < 2 || rawName.length > 60) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Folder name must be between 2 and 60 characters.'
+      });
+    }
+    const nextSlug = normalizeMediaFolderSlug(rawName);
+    if (!nextSlug) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Folder name must contain alphanumeric characters.'
+      });
+    }
+
+    const duplicate = folders.find(
+      (f) =>
+        f.id !== folder.id &&
+        (f.name.trim().toLowerCase() === rawName.toLowerCase() || f.slug === nextSlug)
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        ok: false,
+        error: `Another folder named "${duplicate.name}" already exists.`
+      });
+    }
+
+    const oldName = folder.name;
+    folder.name = rawName;
+    folder.slug = nextSlug;
+    folder.updatedAt = new Date().toISOString();
+
+    let updatedAssets = 0;
+    db.cms.mediaAssets.forEach((asset) => {
+      if (asset.folder === oldName) {
+        asset.folder = rawName;
+        updatedAssets++;
+      }
+    });
+
+    appendCmsLog(db.cms, {
+      actor,
+      actorRole: caps.role,
+      module: 'media',
+      action: `Renamed media folder "${oldName}" → "${rawName}"`,
+      details: `Updated ${updatedAssets} media asset(s).`
+    });
+    writeDb(db);
+
+    return res.json({
+      ok: true,
+      folder,
+      folders,
+      updatedAssets,
+      data: buildCmsAdminBootstrap(db.cms, db.collections, getDbProducts(db), db.seo_marketing)
+    });
+  });
+
+  app.delete('/api/admin/cms/media/folders/:id', (req, res) => {
+    const { actor, caps } = getCmsActorAndRole(req);
+    if (!caps.canManageMedia) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${caps.label}" is not permitted to delete media folders.`
+      });
+    }
+
+    const db = readDb();
+    ensureCmsMediaFolders(db.cms);
+    const folders = db.cms.mediaFolders!;
+    const idx = folders.findIndex((f) => f.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ ok: false, error: 'Media folder not found.' });
+    }
+    const target = folders[idx];
+    if (target.isSystem) {
+      return res.status(400).json({
+        ok: false,
+        error: `System folder "${target.name}" cannot be deleted.`
+      });
+    }
+
+    const fallbackFolder = 'General Website Media';
+    let movedAssetsCount = 0;
+    db.cms.mediaAssets.forEach((asset) => {
+      if (asset.folder === target.name) {
+        asset.folder = fallbackFolder;
+        movedAssetsCount++;
+      }
+    });
+    folders.splice(idx, 1);
+
+    appendCmsLog(db.cms, {
+      actor,
+      actorRole: caps.role,
+      module: 'media',
+      action: `Deleted media folder "${target.name}"`,
+      details:
+        movedAssetsCount > 0
+          ? `Moved ${movedAssetsCount} asset(s) to "${fallbackFolder}".`
+          : 'Folder was empty.'
+    });
+    writeDb(db);
+
+    return res.json({
+      ok: true,
+      folders,
+      movedAssetsCount,
+      data: buildCmsAdminBootstrap(db.cms, db.collections, getDbProducts(db), db.seo_marketing)
+    });
+  });
+
+  app.get('/api/admin/cms/media', (req, res) => {
+    const db = readDb();
+    ensureCmsMediaFolders(db.cms);
+    const folder = typeof req.query.folder === 'string' ? req.query.folder.trim() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const type = typeof req.query.type === 'string' ? req.query.type.trim().toLowerCase() : '';
+
+    let assets = db.cms.mediaAssets || [];
+    if (folder && folder !== 'all') {
+      assets = assets.filter((m) => m.folder === folder);
+    }
+    if (type === 'image') {
+      assets = assets.filter((m) => m.mimeType.startsWith('image/'));
+    } else if (type === 'video') {
+      assets = assets.filter((m) => m.mimeType.startsWith('video/'));
+    } else if (type === 'pdf') {
+      assets = assets.filter((m) => m.mimeType === 'application/pdf');
+    }
+    if (search) {
+      assets = assets.filter(
+        (m) =>
+          m.name.toLowerCase().includes(search) ||
+          m.altText.toLowerCase().includes(search) ||
+          m.title.toLowerCase().includes(search) ||
+          m.folder.toLowerCase().includes(search)
+      );
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      total: (db.cms.mediaAssets || []).length,
+      folders: db.cms.mediaFolders || [],
+      mediaAssets: assets
+    });
+  });
+
   app.post('/api/admin/cms/media/upload', (req, res) => {
     const { actor, caps } = getCmsActorAndRole(req);
     if (!caps.canManageMedia) {
@@ -1029,40 +1310,104 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
     }
 
     const db = readDb();
+    ensureCmsMediaFolders(db.cms);
+    const validFolders = db.cms.mediaFolders || [];
+    const resolveTargetFolder = (rawInput: unknown): { ok: true; folderName: string } | { ok: false; error: string } => {
+      const requested = String(rawInput || req.body?.folder || 'General Website Media').trim();
+      if (!requested) {
+        return { ok: true, folderName: 'General Website Media' };
+      }
+      const matched = validFolders.find(
+        (fld) =>
+          fld.id === requested ||
+          fld.name.trim().toLowerCase() === requested.toLowerCase() ||
+          fld.slug === normalizeMediaFolderSlug(requested)
+      );
+      if (!matched) {
+        return {
+          ok: false,
+          error: `Selected folder "${requested}" does not exist. Please select a valid folder or create it first.`
+        };
+      }
+      return { ok: true, folderName: matched.name };
+    };
+
+    const returnedAssets: CmsMediaAsset[] = [];
     const createdAssets: CmsMediaAsset[] = [];
+    const reassignedAssets: CmsMediaAsset[] = [];
+    let reusedCount = 0;
 
     for (const f of files) {
       if (!f) continue;
-      const folder = f.folder || 'General Website Media';
-      let url = String(f.url || '').trim();
+      const folderResolution = resolveTargetFolder(f.folder);
+      if (folderResolution.ok === false) {
+        return res.status(400).json({ ok: false, error: folderResolution.error });
+      }
+      const folder = folderResolution.folderName;
+      let url = normalizeMediaUrlForMatch(String(f.url || '').trim());
       let sizeBytes = Number(f.sizeBytes || 0);
-      let sizeFormatted = String(f.sizeFormatted || '250 KB');
+      let sizeFormatted = String(f.sizeFormatted || (sizeBytes > 0 ? `${Math.max(1, Math.round(sizeBytes / 1024))} KB` : 'External CDN'));
       const mimeType = String(f.mimeType || 'image/jpeg').toLowerCase();
+      let dimensions = String(f.dimensions || '').trim();
+      let contentHash: string | undefined;
 
       if (f.base64Data) {
         const saved = saveUploadedCmsFile({
           fileName: String(f.name || 'upload.png'),
           mimeType,
-          base64Data: String(f.base64Data)
+          base64Data: String(f.base64Data),
+          existingAssets: db.cms.mediaAssets
         });
         if (saved.ok === false) {
           return res.status(400).json({ ok: false, error: saved.error });
         }
+        if (saved.reusedExistingAsset) {
+          if (saved.reusedExistingAsset.folder !== folder) {
+            saved.reusedExistingAsset.folder = folder;
+            reassignedAssets.push(saved.reusedExistingAsset);
+          }
+          if (!saved.reusedExistingAsset.altText && f.altText) {
+            saved.reusedExistingAsset.altText = String(f.altText).slice(0, 180);
+          }
+          returnedAssets.push(saved.reusedExistingAsset);
+          reusedCount++;
+          continue;
+        }
         url = saved.publicUrl;
         sizeBytes = saved.sizeBytes;
         sizeFormatted = saved.sizeFormatted;
+        contentHash = saved.contentHash;
+        if (!dimensions || dimensions === 'Image' || dimensions === '1200 × 1200') {
+          dimensions = saved.dimensions;
+        }
       } else if (!url) {
         return res.status(400).json({ ok: false, error: 'Each media item requires base64Data or a valid URL.' });
+      } else {
+        const existingByUrl = db.cms.mediaAssets.find(
+          (m) => normalizeMediaUrlForMatch(m.url) === url
+        );
+        if (existingByUrl) {
+          if (existingByUrl.folder !== folder) {
+            existingByUrl.folder = folder;
+            reassignedAssets.push(existingByUrl);
+          }
+          if (!existingByUrl.altText && f.altText) {
+            existingByUrl.altText = String(f.altText).slice(0, 180);
+          }
+          returnedAssets.push(existingByUrl);
+          reusedCount++;
+          continue;
+        }
       }
 
       const asset: CmsMediaAsset = {
-        id: `med-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        name: String(f.name || path.basename(url) || 'media-file').slice(0, 120),
+        id: `med-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        name: String(f.name || path.basename(url.split('?')[0]) || 'media-file').slice(0, 120),
         url,
         mimeType,
         sizeBytes,
         sizeFormatted,
-        dimensions: String(f.dimensions || '1200 × 1200'),
+        dimensions: dimensions || 'Image',
         folder,
         altText: String(f.altText || f.title || f.name || '').slice(0, 180),
         title: String(f.title || f.name || '').slice(0, 140),
@@ -1070,25 +1415,42 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
         optimized: Boolean(f.optimized ?? true),
         uploadedAt: new Date().toISOString(),
         uploadedBy: actor,
+        ...(contentHash ? { contentHash } : {}),
         focalPoint: f.focalPoint || { x: 50, y: 50 }
       };
 
       db.cms.mediaAssets.unshift(asset);
       createdAssets.push(asset);
+      returnedAssets.push(asset);
     }
 
-    appendCmsLog(db.cms, {
-      actor,
-      actorRole: caps.role,
-      module: 'media',
-      action: `Uploaded ${createdAssets.length} media file(s)`,
-      details: createdAssets.map((a) => `${a.name} (${a.folder})`).join(', ')
-    });
-    writeDb(db);
+    if (createdAssets.length > 0 || reassignedAssets.length > 0) {
+      const parts: string[] = [];
+      if (createdAssets.length > 0) {
+        parts.push(`Uploaded ${createdAssets.length} file(s): ${createdAssets.map((a) => `${a.name} (${a.folder})`).join(', ')}`);
+      }
+      if (reassignedAssets.length > 0) {
+        parts.push(`Moved ${reassignedAssets.length} existing file(s) to ${reassignedAssets.map((a) => `${a.name} -> ${a.folder}`).join(', ')}`);
+      }
+      appendCmsLog(db.cms, {
+        actor,
+        actorRole: caps.role,
+        module: 'media',
+        action:
+          createdAssets.length > 0
+            ? `Uploaded ${createdAssets.length} media file(s)`
+            : `Updated folder for ${reassignedAssets.length} media file(s)`,
+        details: parts.join(' | ')
+      });
+      writeDb(db);
+    }
 
     return res.json({
       ok: true,
-      assets: createdAssets,
+      assets: returnedAssets,
+      createdCount: createdAssets.length,
+      reusedCount,
+      reassignedCount: reassignedAssets.length,
       data: buildCmsAdminBootstrap(db.cms, db.collections, getDbProducts(db), db.seo_marketing)
     });
   });
@@ -1099,10 +1461,28 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
       return res.status(403).json({ ok: false, error: 'Permission denied.' });
     }
     const db = readDb();
+    ensureCmsMediaFolders(db.cms);
     const asset = db.cms.mediaAssets.find((m) => m.id === req.params.id);
     if (!asset) return res.status(404).json({ ok: false, error: 'Media asset not found.' });
 
     const body = req.body || {};
+    if (body.folder !== undefined) {
+      const reqFolder = String(body.folder || '').trim();
+      const matchedFolder = (db.cms.mediaFolders || []).find(
+        (fld) =>
+          fld.id === reqFolder ||
+          fld.name.trim().toLowerCase() === reqFolder.toLowerCase() ||
+          fld.slug === normalizeMediaFolderSlug(reqFolder)
+      );
+      if (!matchedFolder) {
+        return res.status(400).json({
+          ok: false,
+          error: `Media folder "${reqFolder}" does not exist.`
+        });
+      }
+      asset.folder = matchedFolder.name;
+    }
+
     if (body.replaceBase64Data && body.mimeType) {
       const saved = saveUploadedCmsFile({
         fileName: String(body.name || asset.name),
@@ -1112,23 +1492,73 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
       if (saved.ok === false) {
         return res.status(400).json({ ok: false, error: saved.error });
       }
-      const oldUrl = asset.url;
-      asset.url = saved.publicUrl;
+      const oldUrl = normalizeMediaUrlForMatch(asset.url);
+      const oldLegacyUrl = oldUrl.startsWith('/api/cms-media/')
+        ? oldUrl.replace('/api/cms-media/', '/cms-media/')
+        : oldUrl;
+      const newUrl = saved.publicUrl;
+
+      asset.url = newUrl;
       asset.sizeBytes = saved.sizeBytes;
       asset.sizeFormatted = saved.sizeFormatted;
       asset.mimeType = String(body.mimeType).toLowerCase();
+      asset.contentHash = saved.contentHash;
+      if (saved.dimensions && saved.dimensions !== 'Image') {
+        asset.dimensions = saved.dimensions;
+      }
 
-      // Propagate replaced asset URL automatically if any banner or page references it
+      const matchesOld = (val?: string) => {
+        const n = normalizeMediaUrlForMatch(val);
+        return Boolean(n && (n === oldUrl || n === oldLegacyUrl));
+      };
+
+      // Propagate replaced asset URL automatically across CMS, SEO, Collections, and Products
       db.cms.pages.forEach((p) => {
-        if (p.featuredImage === oldUrl) p.featuredImage = saved.publicUrl;
-        if (p.seo.ogImage === oldUrl) p.seo.ogImage = saved.publicUrl;
+        if (matchesOld(p.featuredImage)) p.featuredImage = newUrl;
+        if (matchesOld(p.seo.ogImage)) p.seo.ogImage = newUrl;
+        if (oldUrl && p.contentEn.includes(oldUrl)) p.contentEn = p.contentEn.split(oldUrl).join(newUrl);
+        if (oldLegacyUrl && p.contentEn.includes(oldLegacyUrl)) p.contentEn = p.contentEn.split(oldLegacyUrl).join(newUrl);
+        if (oldUrl && p.contentBn.includes(oldUrl)) p.contentBn = p.contentBn.split(oldUrl).join(newUrl);
+        if (oldLegacyUrl && p.contentBn.includes(oldLegacyUrl)) p.contentBn = p.contentBn.split(oldLegacyUrl).join(newUrl);
       });
       db.cms.heroBanners.forEach((b) => {
-        if (b.desktopImageUrl === oldUrl) b.desktopImageUrl = saved.publicUrl;
-        if (b.mobileImageUrl === oldUrl) b.mobileImageUrl = saved.publicUrl;
+        if (matchesOld(b.desktopImageUrl)) b.desktopImageUrl = newUrl;
+        if (matchesOld(b.mobileImageUrl)) b.mobileImageUrl = newUrl;
       });
+      db.cms.promotions.forEach((pr) => {
+        if (matchesOld(pr.bannerImageUrl)) pr.bannerImageUrl = newUrl;
+      });
+      db.collections.forEach((col) => {
+        if (matchesOld(col.image)) col.image = newUrl;
+      });
+      if (Array.isArray(db.custom_products)) {
+        db.custom_products.forEach((prod) => {
+          if (Array.isArray(prod.images)) {
+            prod.images = prod.images.map((img) => (matchesOld(img) ? newUrl : img));
+          }
+          if (Array.isArray(prod.mediaItems)) {
+            prod.mediaItems = prod.mediaItems.map((m) =>
+              matchesOld(m.url) ? { ...m, url: newUrl, mediaAssetId: asset.id } : m
+            );
+          }
+          if (Array.isArray(prod.variants)) {
+            prod.variants = prod.variants.map((v) =>
+              v?.image && matchesOld(v.image) ? { ...v, image: newUrl } : v
+            );
+          }
+          if (prod.seo) {
+            if (matchesOld(prod.seo.ogImage)) prod.seo.ogImage = newUrl;
+            if (matchesOld(prod.seo.twitterImage)) prod.seo.twitterImage = newUrl;
+          }
+        });
+      }
+      if (db.seo_marketing?.pagesMetadata) {
+        db.seo_marketing.pagesMetadata.forEach((meta) => {
+          if (matchesOld(meta.ogImage)) meta.ogImage = newUrl;
+        });
+      }
     } else if (typeof body.url === 'string' && body.url.trim()) {
-      asset.url = body.url.trim();
+      asset.url = normalizeMediaUrlForMatch(body.url.trim());
     }
 
     if (typeof body.name === 'string' && body.name.trim()) asset.name = body.name.trim();
@@ -1136,7 +1566,6 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
     if (typeof body.title === 'string') asset.title = body.title.trim();
     if (typeof body.description === 'string') asset.description = body.description.trim();
     if (typeof body.dimensions === 'string') asset.dimensions = body.dimensions.trim();
-    if (body.folder) asset.folder = body.folder;
     if (typeof body.optimized === 'boolean') asset.optimized = body.optimized;
     if (body.focalPoint) asset.focalPoint = body.focalPoint;
 
@@ -1160,7 +1589,13 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
     const db = readDb();
     const asset = db.cms.mediaAssets.find((m) => m.id === req.params.id);
     if (!asset) return res.status(404).json({ ok: false, error: 'Media asset not found.' });
-    const usages = findMediaAssetUsage(asset, db.cms, getDbProducts(db), db.collections);
+    const usages = findMediaAssetUsage(
+      asset,
+      db.cms,
+      getDbProducts(db),
+      db.collections,
+      db.seo_marketing
+    );
     return res.json({ ok: true, usages });
   });
 
@@ -1177,7 +1612,13 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
     if (idx === -1) return res.status(404).json({ ok: false, error: 'Media asset not found.' });
 
     const asset = db.cms.mediaAssets[idx];
-    const usages = findMediaAssetUsage(asset, db.cms, getDbProducts(db), db.collections);
+    const usages = findMediaAssetUsage(
+      asset,
+      db.cms,
+      getDbProducts(db),
+      db.collections,
+      db.seo_marketing
+    );
     const forceDelete = req.query.force === 'true' || req.body?.force === true;
 
     if (usages.length > 0 && !forceDelete) {
@@ -1194,14 +1635,20 @@ export function registerCmsRoutes(app: Express, getRequestActor: GetActorFn) {
 
     db.cms.mediaAssets.splice(idx, 1);
 
-    // Clean up local disk upload if stored under /cms-media/ or /api/cms-media/
+    // Clean up local disk upload if stored under /cms-media/ or /api/cms-media/ (and not referenced by another media record)
     if (asset.url.startsWith('/cms-media/') || asset.url.startsWith('/api/cms-media/')) {
-      const localPath = path.join(getCmsUploadsDir(), path.basename(asset.url));
-      if (fs.existsSync(localPath)) {
-        try {
-          fs.unlinkSync(localPath);
-        } catch {
-          // ignore
+      const targetBase = path.basename(asset.url.split('?')[0]);
+      const stillReferencedInLibrary = db.cms.mediaAssets.some(
+        (other) => path.basename(other.url.split('?')[0]) === targetBase
+      );
+      if (!stillReferencedInLibrary) {
+        const localPath = path.join(getCmsUploadsDir(), targetBase);
+        if (fs.existsSync(localPath)) {
+          try {
+            fs.unlinkSync(localPath);
+          } catch {
+            // ignore
+          }
         }
       }
     }

@@ -10,8 +10,7 @@ let cachedMasterKey: Buffer | null = null;
 function getMasterKey(): Buffer {
   if (cachedMasterKey) return cachedMasterKey;
 
-  const envSecret =
-    process.env.DROPSHIP_SECRET_KEY || 'banglaxpress-demo-secret-key-replace-later-2026';
+  const envSecret = process.env.DROPSHIP_SECRET_KEY || process.env.ENCRYPTION_KEY;
   if (envSecret && envSecret.trim().length >= 16) {
     cachedMasterKey = crypto.createHash('sha256').update(envSecret.trim()).digest();
     return cachedMasterKey;
@@ -23,7 +22,7 @@ function getMasterKey(): Buffer {
     }
     if (fs.existsSync(KEY_FILE)) {
       const hex = fs.readFileSync(KEY_FILE, 'utf8').trim();
-      if (hex.length === 64) {
+      if (/^[0-9a-fA-F]{64}$/.test(hex)) {
         cachedMasterKey = Buffer.from(hex, 'hex');
         return cachedMasterKey;
       }
@@ -32,11 +31,12 @@ function getMasterKey(): Buffer {
     fs.writeFileSync(KEY_FILE, generated.toString('hex'), { mode: 0o600 });
     cachedMasterKey = generated;
     return cachedMasterKey;
-  } catch {
-    cachedMasterKey = crypto
-      .createHash('sha256')
-      .update('banglaxpress-demo-secret-key-replace-later-2026')
-      .digest();
+  } catch (err) {
+    console.warn(
+      '[Crypto] Warning: DROPSHIP_SECRET_KEY is not configured and .data/.master.key is unavailable. Generating ephemeral session master key.',
+      err instanceof Error ? err.message : ''
+    );
+    cachedMasterKey = crypto.randomBytes(32);
     return cachedMasterKey;
   }
 }

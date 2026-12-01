@@ -105,7 +105,17 @@ export type CmsMediaFolder =
   | 'Promotional Images'
   | 'Blog Images'
   | 'Policy Documents'
-  | 'General Website Media';
+  | 'General Website Media'
+  | (string & {});
+
+export interface CmsMediaFolderRecord {
+  id: string;
+  name: string;
+  slug: string;
+  isSystem: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface CmsMediaAsset {
   id: string;
@@ -122,6 +132,7 @@ export interface CmsMediaAsset {
   optimized: boolean;
   uploadedAt: string;
   uploadedBy: string;
+  contentHash?: string;
   focalPoint?: { x: number; y: number };
 }
 
@@ -382,6 +393,7 @@ export interface CmsSummaryStats {
 export interface CmsDatabaseState {
   pages: CmsPageRecord[];
   navigationLinks: CmsNavigationLink[];
+  mediaFolders?: CmsMediaFolderRecord[];
   mediaAssets: CmsMediaAsset[];
   heroBanners: CmsHeroBanner[];
   promotions: CmsPromotionItem[];
@@ -398,6 +410,7 @@ export interface CmsAdminBootstrapPayload {
   navigationLinks: CmsNavigationLink[];
   linkIssues: CmsLinkValidationIssue[];
   seoAnalyses: Record<string, CmsPageSeoAnalysis>;
+  mediaFolders: CmsMediaFolderRecord[];
   mediaAssets: CmsMediaAsset[];
   heroBanners: CmsHeroBanner[];
   promotions: CmsPromotionItem[];

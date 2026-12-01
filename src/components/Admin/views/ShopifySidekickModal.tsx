@@ -26,6 +26,7 @@ interface ChatMessage {
 }
 
 export const ShopifySidekickView: React.FC<ShopifySidekickViewProps> = ({ conversationType }) => {
+  const [actionNotification, setActionNotification] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     if (conversationType === 'payments') {
       return [
@@ -48,7 +49,7 @@ Would you like me to apply this rule automatically to your Smart Watch category?
           timestamp: '10:46 AM',
           actionButton: {
             label: 'Apply Rule to Smart Watches',
-            action: () => alert('Payment customization applied to high-ticket items!')
+            action: () => setActionNotification('Payment customization applied to high-ticket items!')
           }
         }
       ];
@@ -76,7 +77,7 @@ I found 4 products in your catalog that match this automatically.`,
           timestamp: '11:16 AM',
           actionButton: {
             label: 'Create Automated Collection',
-            action: () => alert('Collection "Computer & Laptop Accessories" created!')
+            action: () => setActionNotification('Collection "Computer & Laptop Accessories" created!')
           }
         }
       ];
@@ -101,7 +102,7 @@ All your products currently pass 100% of Google's structured data standards!`,
           timestamp: '09:31 AM',
           actionButton: {
             label: 'Generate Google Feed XML',
-            action: () => alert('Google Merchant Center XML Feed generated successfully!')
+            action: () => setActionNotification('Google Merchant Center XML Feed generated successfully!')
           }
         }
       ];
@@ -161,6 +162,19 @@ All your products currently pass 100% of Google's structured data standards!`,
           </div>
         </div>
       </div>
+
+      {actionNotification && (
+        <div className="p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center justify-between shrink-0">
+          <span>{actionNotification}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotification(null)}
+            className="text-emerald-600 hover:text-emerald-900 font-bold ml-2"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Messages Scroll Area */}
       <div className="flex-1 bg-white rounded-xl border border-gray-200 shadow-xs p-4 overflow-y-auto space-y-4">

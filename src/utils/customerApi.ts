@@ -8,6 +8,7 @@ import type {
   CustomerAdminAuditLog,
   CustomerPortalSnapshot
 } from '../types/customer';
+import { getAdminAuthHeaders, getAdminProfile } from './adminAuth';
 
 // In-memory session token fallback alongside HttpOnly session cookie (never persisted to localStorage)
 let inMemorySessionToken: string | null = null;
@@ -63,16 +64,10 @@ async function apiRequest<T>(
 }
 
 function getAdminHeaders(): Record<string, string> {
-  let actor = 'AdminBX';
-  try {
-    actor = localStorage.getItem('bx_admin_user') || 'AdminBX';
-  } catch {
-    // ignore
-  }
-  return {
-    'x-admin-role': 'super_admin',
-    'x-admin-user': actor
-  };
+  const profile = getAdminProfile();
+  return getAdminAuthHeaders({
+    'x-admin-user': profile?.displayName || profile?.username || 'AdminBX'
+  });
 }
 
 // ============================================================================
@@ -376,10 +371,14 @@ export function fetchStoreCoupons() {
 }
 
 export function syncStoreCoupons(coupons: Coupon[]) {
-  return apiRequest<{ ok: boolean; count: number; coupons: Coupon[] }>('/api/coupons/sync', {
-    method: 'POST',
-    body: JSON.stringify({ coupons })
-  });
+  return apiRequest<{ ok: boolean; count: number; coupons: Coupon[] }>(
+    '/api/coupons/sync',
+    {
+      method: 'POST',
+      body: JSON.stringify({ coupons })
+    },
+    getAdminHeaders()
+  );
 }
 
 export function syncAdminOrderStatus(orderId: string, status: OrderStatus) {

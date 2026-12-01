@@ -18,6 +18,11 @@ import { STORE_SETTINGS } from '../data/storeConfig';
 import { Category, ThemeConfig } from '../types';
 import type { CmsPublicStorefrontPayload } from '../types/cms';
 import { BanglaXpressLogo } from './BanglaXpressLogo';
+import { SocialBrandIcon } from './SocialBrandIcon';
+import {
+  buildDefaultFooterSocialLinks,
+  getVisibleFooterSocialLinks
+} from '../utils/footerSocialLinks';
 
 interface FooterProps {
   categories?: Category[];
@@ -188,6 +193,11 @@ export const Footer: React.FC<FooterProps> = ({
           { label: 'রিটার্ন পলিসি', url: '/return-policy', openInNewTab: false }
         ];
 
+  const effectiveSocialLinks = Array.isArray(footerConfig?.socialLinks)
+    ? footerConfig.socialLinks
+    : buildDefaultFooterSocialLinks(cmsSupport);
+  const visibleSocialLinks = getVisibleFooterSocialLinks(effectiveSocialLinks);
+
   // Helper for Payment Badge Colors
   const getBadgeColorClass = (color: string) => {
     switch (color) {
@@ -310,6 +320,28 @@ export const Footer: React.FC<FooterProps> = ({
                 </div>
               )}
             </div>
+
+            {visibleSocialLinks.length > 0 && (
+              <div
+                className="pt-2 flex flex-wrap items-center gap-3"
+                role="navigation"
+                aria-label="Social Media Links"
+              >
+                {visibleSocialLinks.map((social) => (
+                  <a
+                    key={social.id}
+                    href={social.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Follow BanglaXpress on ${social.platform}`}
+                    title={social.platform}
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-lg transition-all duration-200 ease-out hover:scale-110 hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80"
+                  >
+                    <SocialBrandIcon icon={social.icon} size={30} />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Col 2: Categories (3 cols) */}

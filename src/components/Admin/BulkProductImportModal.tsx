@@ -27,8 +27,6 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
   onClose,
   onBulkImport
 }) => {
-  if (!isOpen) return null;
-
   const [activeStep, setActiveStep] = useState<'upload' | 'preview'>('upload');
   const [dragOver, setDragOver] = useState(false);
   const [fileName, setFileName] = useState<string>('');
@@ -37,6 +35,8 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  if (!isOpen) return null;
 
   // Sample CSV Data for download template & 1-click load
   const CSV_TEMPLATE_CONTENT = `name,banglaName,category,price,originalPrice,stockCount,brand,sku,shortDescription,warranty,imageUrl,specifications,tags
@@ -166,9 +166,9 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
 
         // Image
         const imgUrl =
-          (imgIdx !== -1 && row[imgIdx]?.startsWith('http'))
-            ? row[imgIdx]
-            : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80';
+          imgIdx !== -1 && (row[imgIdx]?.startsWith('http') || row[imgIdx]?.startsWith('/'))
+            ? row[imgIdx].trim()
+            : '';
 
         const id = `bulk-${Date.now()}-${i}`;
         const newProduct: Product = {
@@ -182,7 +182,7 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
           discountPercent: discount,
           rating: 4.8 + (i % 3) * 0.1,
           reviewCount: 12 + (i % 10) * 3,
-          images: [imgUrl],
+          images: imgUrl ? [imgUrl] : [],
           inStock: pStock > 0,
           stockCount: pStock,
           soldCount: 15 + i * 2,
@@ -270,7 +270,7 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
   const handleFinalizeImport = () => {
     const itemsToImport = parsedProducts.filter((p) => selectedProductIds[p.id]);
     if (itemsToImport.length === 0) {
-      alert('অনুগ্রহ করে কমপক্ষে একটি প্রোডাক্ট নির্বাচন করুন!');
+      setParseError('অনুগ্রহ করে কমপক্ষে একটি প্রোডাক্ট নির্বাচন করুন!');
       return;
     }
 
@@ -465,6 +465,21 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
         {/* STEP 2: PREVIEW & CONFIRM IMPORT */}
         {activeStep === 'preview' && (
           <div className="p-4 sm:p-6 space-y-5 flex-1 flex flex-col">
+            {parseError && (
+              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center justify-between gap-2 animate-in fade-in">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{parseError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setParseError(null)}
+                  className="text-rose-500 hover:text-rose-700 text-xs font-semibold"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
             {/* Status overview bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div className="flex items-center gap-3">

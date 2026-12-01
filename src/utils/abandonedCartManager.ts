@@ -313,7 +313,9 @@ export function getStoredAbandonedCarts(): AbandonedCart[] {
     const raw = localStorage.getItem(ABANDONED_CARTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((c): c is AbandonedCart => Boolean(c && typeof c === 'object'));
+      }
     }
   } catch (err) {
     console.error('Failed to parse abandoned carts from storage:', err);

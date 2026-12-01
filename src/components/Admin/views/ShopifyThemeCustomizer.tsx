@@ -56,6 +56,7 @@ import { VideoBannerSection } from '../../DynamicSections/VideoBannerSection';
 import { NewsletterSection } from '../../DynamicSections/NewsletterSection';
 import { CustomPromoSection } from '../../DynamicSections/CustomPromoSection';
 import { FooterSettingsEditor } from './FooterSettingsEditor';
+import { normalizeAndValidateSocialLinks } from '../../../utils/footerSocialLinks';
 import { Footer } from '../../Footer';
 
 interface ShopifyThemeCustomizerProps {
@@ -140,14 +141,12 @@ export const ShopifyThemeCustomizer: React.FC<ShopifyThemeCustomizerProps> = ({
   };
 
   const deleteSection = (id: string, title: string) => {
-    if (confirm(`আপনি কি "${title}" সেকশনটি মুছে ফেলতে চান?`)) {
-      const updated = activeSections.filter((s) => s.id !== id);
-      updateTheme((prev) => ({ ...prev, sectionsOrder: updated }));
-      if (activeSection === id) {
-        setActiveSection('overview');
-      }
-      showToast(`"${title}" সেকশন মুছে ফেলা হয়েছে`);
+    const updated = activeSections.filter((s) => s.id !== id);
+    updateTheme((prev) => ({ ...prev, sectionsOrder: updated }));
+    if (activeSection === id) {
+      setActiveSection('overview');
     }
+    showToast(`"${title}" সেকশন মুছে ফেলা হয়েছে`);
   };
 
   const updateDynamicSectionData = (secId: string, customData: any) => {
@@ -333,8 +332,17 @@ export const ShopifyThemeCustomizer: React.FC<ShopifyThemeCustomizerProps> = ({
   };
 
   const handleSave = () => {
+    const socialCheck = normalizeAndValidateSocialLinks(theme.footer?.socialLinks ?? []);
+    if (!socialCheck.valid) {
+      showToast(`⚠️ ${socialCheck.errors[0] || 'Invalid footer social media URL.'}`);
+      return;
+    }
     const updatedWithTimestamp = {
       ...theme,
+      footer: {
+        ...theme.footer,
+        socialLinks: socialCheck.links
+      },
       lastSaved: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
     };
     setTheme(updatedWithTimestamp);
@@ -344,11 +352,9 @@ export const ShopifyThemeCustomizer: React.FC<ShopifyThemeCustomizerProps> = ({
   };
 
   const handleResetToDefault = () => {
-    if (confirm('আপনি কি থিমের ডিফল্ট ডিজাইন ও কালার ফেরত আনতে চান?')) {
-      setTheme(DEFAULT_THEME_CONFIG);
-      setIsSaved(false);
-      showToast('ডিফল্ট থিম কনফিগারেশন লোড হয়েছে!');
-    }
+    setTheme(DEFAULT_THEME_CONFIG);
+    setIsSaved(false);
+    showToast('ডিফল্ট থিম কনফিগারেশন রিস্টোর করা হয়েছে!');
   };
 
   // Image presets for quick hero slide image selection

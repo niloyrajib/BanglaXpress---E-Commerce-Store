@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import type { Coupon, DomainManagementConfig, DropshipPlatform, Order, Product } from '../src/types.ts';
+import type { Coupon, DomainManagementConfig, DropshipPlatform, Order, Product, ThemeConfig } from '../src/types.ts';
 import type {
   CustomerAccountStatus,
   CustomerActivityLog,
@@ -40,9 +40,15 @@ import {
   normalizeCanonicalSiteUrl,
   type SeoMarketingState
 } from './seoMarketingService.ts';
-import type { CmsDatabaseState } from '../src/types/cms.ts';
-import { createDefaultCmsState, runCmsScheduler } from './cmsService.ts';
+import type { CmsDatabaseState, CmsRoleId } from '../src/types/cms.ts';
+import {
+  createDefaultCmsState,
+  ensureCmsMediaFolders,
+  migrateExistingCatalogMediaToLibrary,
+  runCmsScheduler
+} from './cmsService.ts';
 import { PRODUCTS, VALID_COUPONS } from '../src/data/mockData.ts';
+import { buildDefaultFooterSocialLinks } from '../src/utils/footerSocialLinks.ts';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT_CANDIDATES = Array.from(
@@ -318,6 +324,241 @@ export interface CustomerWishlistDbRecord {
   addedAt: string;
 }
 
+export interface AdminAccountRecord {
+  id: string;
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  cmsRole: CmsRoleId;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string | null;
+}
+
+export interface AdminSessionRecord {
+  tokenHash: string;
+  adminId: string;
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  cmsRole: CmsRoleId;
+  createdAt: string;
+  expiresAt: string;
+  lastActiveAt: string;
+}
+
+export interface CustomPaymentGatewayDbRecord {
+  id: string;
+  name: string;
+  type: 'mfs' | 'bank' | 'card' | 'international' | 'custom_api';
+  enabled: boolean;
+  sandboxMode: boolean;
+  accountNumber: string;
+  instructions: string;
+  endpointUrl: string;
+  webhookUrl: string;
+  encryptedApiKey: string;
+  encryptedApiSecret: string;
+  merchantId: string;
+  feePercent: number;
+  logoColor: string;
+  supportedCurrencies: string[];
+  updatedAt: string;
+}
+
+export interface StoreSettingsDbRecord {
+  storeName: string;
+  storeLegalName: string;
+  storeEmail: string;
+  storePhone: string;
+  whatsappNumber: string;
+  storeAddress: string;
+  storeDomain: string;
+  timezone: string;
+  currency: string;
+  orderPrefix: string;
+  planName: string;
+  planPrice: string;
+  autoFulfill: boolean;
+  lowStockThreshold: number;
+  taxIncludedInPrice: boolean;
+  taxVatRate: number;
+  taxBinNumber: string;
+  deliveryInsideDhaka: number;
+  deliveryOutsideDhaka: number;
+  freeShippingThreshold: number;
+  estimatedDeliveryDhaka: string;
+  estimatedDeliveryNationwide: string;
+  codEnabled: boolean;
+  codMaxLimit: number;
+  checkoutRequiresEmail: boolean;
+  checkoutRequiresAddress: boolean;
+  abandonedRecoveryHours: number;
+  bkashEnabled: boolean;
+  bkashMerchantNo: string;
+  bkashAppKeyEncrypted: string;
+  bkashSandbox: boolean;
+  nagadEnabled: boolean;
+  nagadMerchantNo: string;
+  nagadMerchantId: string;
+  nagadSandbox: boolean;
+  sslEnabled: boolean;
+  sslStoreId: string;
+  sslSandbox: boolean;
+  customGateways: CustomPaymentGatewayDbRecord[];
+  smsProvider: string;
+  smsSenderId: string;
+  smsApiTokenEncrypted: string;
+  storefrontTokenEncrypted: string;
+  adminApiKeyEncrypted: string;
+  webhookSecretEncrypted: string;
+  emailNotifyNewOrder: boolean;
+  smsNotifyOrderConfirm: boolean;
+  smsNotifyShipped: boolean;
+  senderName: string;
+  senderEmail: string;
+  locations: Array<{ id: string; name: string; address: string; type: string; active: boolean }>;
+  refundPolicy: string;
+  privacyPolicy: string;
+  termsPolicy: string;
+  shippingPolicy: string;
+  updatedAt: string;
+}
+
+export interface VendorPaymentRuleDbRecord {
+  vendorName: string;
+  bkashEnabled: boolean;
+  nagadEnabled: boolean;
+  codEnabled: boolean;
+  customBkashNumber?: string;
+  customNagadNumber?: string;
+  paymentNote?: string;
+  updatedAt: string;
+}
+
+export interface VendorPaymentConfigDbRecord {
+  rules: VendorPaymentRuleDbRecord[];
+  customVendors: string[];
+  updatedAt: string;
+}
+
+export interface StoreMarketDbRecord {
+  id: string;
+  name: string;
+  flag: string;
+  currency: string;
+  rate: string;
+  languages: string[];
+  shippingZone: string;
+  status: 'active' | 'inactive';
+  primary: boolean;
+  domain?: string;
+  taxRate?: number;
+  updatedAt: string;
+}
+
+export interface InstalledAppFieldDbRecord {
+  key: string;
+  label: string;
+  type: 'text' | 'password' | 'select' | 'toggle';
+  value: string;
+  encryptedValue?: string;
+  options?: string[];
+  placeholder?: string;
+}
+
+export interface InstalledAppDbRecord {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  developer: string;
+  connected: boolean;
+  installedAt?: string;
+  lastTestedAt?: string;
+  endpointUrl?: string;
+  fields: InstalledAppFieldDbRecord[];
+}
+
+export interface BillingPaymentMethodDbRecord {
+  id: string;
+  brand: string;
+  last4: string;
+  expMonth: string;
+  expYear: string;
+  cardholderName?: string;
+  isPrimary: boolean;
+  addedAt: string;
+}
+
+export interface BillingBillDbRecord {
+  id: string;
+  billNumber: string;
+  date: string;
+  description: string;
+  amountUSD: number;
+  amountBDT: number;
+  status: 'paid' | 'pending' | 'scheduled';
+  paidAt?: string;
+}
+
+export interface BillingConfigDbRecord {
+  planName: string;
+  billingCycle: string;
+  billingCurrency: string;
+  billingAddress: {
+    company: string;
+    street: string;
+    city: string;
+    postalCode: string;
+    country: string;
+    binNumber?: string;
+  };
+  paymentMethods: BillingPaymentMethodDbRecord[];
+  bills: BillingBillDbRecord[];
+  updatedAt: string;
+}
+
+export interface CourierProviderDbRecord {
+  id: 'steadfast' | 'pathao' | 'redx' | 'carrybee';
+  name: string;
+  enabled: boolean;
+  isSandbox: boolean;
+  webhookSecretEncrypted: string;
+  fields: Record<string, string>;
+  encryptedFields: Record<string, string>;
+  lastTestedAt?: string;
+  lastTestStatus?: 'ok' | 'error' | null;
+  lastTestMessage?: string;
+  updatedAt: string;
+}
+
+export interface CourierDocumentsDbRecord {
+  shippingLabel: {
+    storeName: string;
+    storePhone: string;
+    storeAddress: string;
+    logoDataUrl: string;
+    showBarcode: boolean;
+    showCodAmount: boolean;
+    showWeight: boolean;
+    footerNote: string;
+  };
+  invoice: {
+    storeName: string;
+    tagline: string;
+    phone: string;
+    email: string;
+    address: string;
+    binNumber: string;
+    logoDataUrl: string;
+    watermarkText: string;
+    termsAndConditions: string;
+  };
+  updatedAt: string;
+}
+
 export interface DropshipDatabaseState {
   suppliers: SupplierRecord[];
   supplier_connections: SupplierConnection[];
@@ -344,6 +585,17 @@ export interface DropshipDatabaseState {
   domain_config: DomainManagementConfig;
   seo_marketing: SeoMarketingState;
   cms: CmsDatabaseState;
+  footer_config?: Partial<ThemeConfig['footer']>;
+  theme_config?: Partial<ThemeConfig>;
+  store_settings?: StoreSettingsDbRecord;
+  vendor_payment_configs?: VendorPaymentConfigDbRecord;
+  store_markets?: StoreMarketDbRecord[];
+  installed_apps?: InstalledAppDbRecord[];
+  billing_config?: BillingConfigDbRecord;
+  courier_configs?: CourierProviderDbRecord[];
+  courier_documents?: CourierDocumentsDbRecord;
+  admin_accounts?: AdminAccountRecord[];
+  admin_sessions?: AdminSessionRecord[];
   customers: CustomerDbRecord[];
   customer_addresses: CustomerAddress[];
   customer_payment_options: CustomerPaymentOption[];
@@ -1164,6 +1416,307 @@ export const OFFICIAL_SUPPLIERS: SupplierRecord[] = [
   }
 ];
 
+function createDefaultStoreSettings(now: string): StoreSettingsDbRecord {
+  return {
+    storeName: 'BanglaXpress',
+    storeLegalName: 'BanglaXpress Commerce Ltd.',
+    storeEmail: 'support@banglaxpress.store',
+    storePhone: '+8801938812599',
+    whatsappNumber: '+8801938812599',
+    storeAddress: 'Banasree Project, East Rampura, Dhaka-1219, Bangladesh',
+    storeDomain: 'banglaxpress.store',
+    timezone: 'Asia/Dhaka (GMT+6)',
+    currency: 'BDT (৳)',
+    orderPrefix: 'BX-',
+    planName: 'BanglaXpress Enterprise Plan',
+    planPrice: '$29/month (৳3,500 BDT)',
+    autoFulfill: false,
+    lowStockThreshold: 10,
+    taxIncludedInPrice: true,
+    taxVatRate: 5,
+    taxBinNumber: '',
+    deliveryInsideDhaka: 60,
+    deliveryOutsideDhaka: 120,
+    freeShippingThreshold: 3000,
+    estimatedDeliveryDhaka: '24 - 48 Hours',
+    estimatedDeliveryNationwide: '48 - 72 Hours',
+    codEnabled: true,
+    codMaxLimit: 50000,
+    checkoutRequiresEmail: false,
+    checkoutRequiresAddress: true,
+    abandonedRecoveryHours: 4,
+    bkashEnabled: true,
+    bkashMerchantNo: '01700-123456',
+    bkashAppKeyEncrypted: '',
+    bkashSandbox: false,
+    nagadEnabled: true,
+    nagadMerchantNo: '01800-654321',
+    nagadMerchantId: '',
+    nagadSandbox: false,
+    sslEnabled: false,
+    sslStoreId: '',
+    sslSandbox: false,
+    customGateways: [],
+    smsProvider: 'SSLWireless SMS',
+    smsSenderId: 'BanglaXpress',
+    smsApiTokenEncrypted: '',
+    storefrontTokenEncrypted: '',
+    adminApiKeyEncrypted: '',
+    webhookSecretEncrypted: '',
+    emailNotifyNewOrder: true,
+    smsNotifyOrderConfirm: true,
+    smsNotifyShipped: true,
+    senderName: 'BanglaXpress Support',
+    senderEmail: 'support@banglaxpress.store',
+    locations: [
+      {
+        id: 'loc-dhk',
+        name: 'Dhaka Central Fulfillment Hub',
+        address: 'Banasree Project, East Rampura, Dhaka-1219',
+        type: 'Primary Warehouse',
+        active: true
+      }
+    ],
+    refundPolicy:
+      'BanglaXpress এ পণ্য পাওয়ার পর কোনো সমস্যা বা ত্রুটি থাকলে ৭ দিনের মধ্যে সম্পূর্ণ ফ্রি রিপ্লেসমেন্ট পাবেন। ইনভয়েস এবং অরিজিনাল প্যাকেজিং সহ আমাদের হটলাইনে যোগাযোগ করুন।',
+    privacyPolicy:
+      'আপনার ব্যক্তিগত তথ্য (নাম, ফোন নম্বর এবং ডেলিভারি ঠিকানা) সম্পূর্ণ সুরক্ষিত রাখা হয় এবং শুধুমাত্র ডেলিভারি ও অর্ডার কনফার্মেশনের কাজে ব্যবহৃত হয়।',
+    termsPolicy:
+      'BanglaXpress থেকে অর্ডার করার পূর্বে পণ্যের বিবরণ ও ডেলিভারি চার্জ যাচাই করে নিন।',
+    shippingPolicy:
+      'ঢাকা শহরের মধ্যে ২৪-৪৮ ঘণ্টা এবং ঢাকার বাইরে ৪৮-৭২ ঘণ্টার মধ্যে হোম ডেলিভারি করা হয়।',
+    updatedAt: now
+  };
+}
+
+function createDefaultVendorPaymentConfigs(now: string): VendorPaymentConfigDbRecord {
+  return {
+    rules: [
+      { vendorName: 'Merrono', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: now },
+      { vendorName: 'Apple', bkashEnabled: true, nagadEnabled: false, codEnabled: true, updatedAt: now },
+      { vendorName: 'Samsung', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: now },
+      { vendorName: 'Xiaomi', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: now },
+      { vendorName: 'Anker', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: now },
+      { vendorName: 'Baseus', bkashEnabled: true, nagadEnabled: true, codEnabled: true, updatedAt: now }
+    ],
+    customVendors: [],
+    updatedAt: now
+  };
+}
+
+function createDefaultMarkets(now: string): StoreMarketDbRecord[] {
+  return [
+    {
+      id: 'mkt-bd',
+      name: 'Bangladesh (Primary)',
+      flag: '🇧🇩',
+      currency: 'BDT (৳)',
+      rate: '1.00',
+      languages: ['English', 'বাংলা (Bengali)'],
+      shippingZone: 'Dhaka Metro + 64 Districts',
+      status: 'active',
+      primary: true,
+      domain: 'banglaxpress.store',
+      taxRate: 5,
+      updatedAt: now
+    },
+    {
+      id: 'mkt-intl',
+      name: 'International / Expats',
+      flag: '🌍',
+      currency: 'USD ($)',
+      rate: '1 USD = 125 BDT',
+      languages: ['English'],
+      shippingZone: 'Middle East, UK, USA (Gift Delivery to BD)',
+      status: 'active',
+      primary: false,
+      domain: 'banglaxpress.store',
+      taxRate: 0,
+      updatedAt: now
+    }
+  ];
+}
+
+function createDefaultInstalledApps(): InstalledAppDbRecord[] {
+  return [
+    {
+      id: 'app-steadfast',
+      name: 'Steadfast Courier BD',
+      category: 'Shipping & Courier',
+      description: 'Automated parcel booking, consignment tracking & COD settlement in Bangladesh.',
+      developer: 'Steadfast Ltd.',
+      connected: false,
+      endpointUrl: 'https://portal.packzy.com/api/v1',
+      fields: [
+        { key: 'apiKey', label: 'API Key', type: 'password', value: '', placeholder: 'Enter Steadfast API Key' },
+        { key: 'secretKey', label: 'Secret Key', type: 'password', value: '', placeholder: 'Enter Steadfast Secret Key' },
+        { key: 'autoSend', label: 'Auto Send Confirmed Orders', type: 'toggle', value: 'true' }
+      ]
+    },
+    {
+      id: 'app-pathao',
+      name: 'Pathao Courier API',
+      category: 'Shipping & Courier',
+      description: 'Express same-day & next-day delivery across Dhaka & major districts.',
+      developer: 'Pathao Logistics',
+      connected: false,
+      endpointUrl: 'https://api-hermes.pathao.com',
+      fields: [
+        { key: 'clientId', label: 'Client ID', type: 'text', value: '', placeholder: 'Pathao Client ID' },
+        { key: 'clientSecret', label: 'Client Secret', type: 'password', value: '', placeholder: 'Pathao Client Secret' },
+        { key: 'storeId', label: 'Default Store ID', type: 'text', value: '', placeholder: 'Merchant Store ID' }
+      ]
+    },
+    {
+      id: 'app-redx',
+      name: 'RedX Logistics BD',
+      category: 'Shipping & Courier',
+      description: 'Nationwide 64-district doorstep parcel delivery & return management.',
+      developer: 'RedX BD',
+      connected: false,
+      endpointUrl: 'https://openapi.redx.com.bd/v1.0.0-beta',
+      fields: [
+        { key: 'accessToken', label: 'Bearer Access Token', type: 'password', value: '', placeholder: 'RedX JWT Token' }
+      ]
+    },
+    {
+      id: 'app-meta-pixel',
+      name: 'Facebook Pixel & CAPI',
+      category: 'Marketing & Analytics',
+      description: 'Server-side Conversions API (CAPI) & Purchase event deduplication.',
+      developer: 'Meta Platforms',
+      connected: false,
+      endpointUrl: 'https://graph.facebook.com',
+      fields: [
+        { key: 'pixelId', label: 'Meta Pixel ID', type: 'text', value: '', placeholder: 'e.g. 123456789012345' },
+        { key: 'capiToken', label: 'Conversions API Token', type: 'password', value: '', placeholder: 'EAAB...' }
+      ]
+    },
+    {
+      id: 'app-sslwireless',
+      name: 'SSLWireless SMS Alert',
+      category: 'Notifications',
+      description: 'Send Bangla & English OTP, order confirmation & delivery SMS to buyers.',
+      developer: 'SSL Wireless',
+      connected: false,
+      endpointUrl: 'https://smsplus.sslwireless.com/api/v3/send-sms',
+      fields: [
+        { key: 'sid', label: 'Sender Masking SID', type: 'text', value: 'BanglaXpress', placeholder: 'Sender SID' },
+        { key: 'apiToken', label: 'API Token', type: 'password', value: '', placeholder: 'SSLWireless API Token' }
+      ]
+    },
+    {
+      id: 'app-bkash-pgw',
+      name: 'bKash Tokenized Checkout',
+      category: 'Payment Gateway',
+      description: 'Direct bKash Merchant API tokenized payment & instant refund sync.',
+      developer: 'bKash Limited',
+      connected: false,
+      endpointUrl: 'https://tokenized.pay.bka.sh/v1.2.0-beta',
+      fields: [
+        { key: 'appKey', label: 'bKash App Key', type: 'password', value: '', placeholder: 'App Key' },
+        { key: 'appSecret', label: 'bKash App Secret', type: 'password', value: '', placeholder: 'App Secret' },
+        { key: 'username', label: 'Merchant Username', type: 'text', value: '', placeholder: 'Merchant Username' }
+      ]
+    }
+  ];
+}
+
+function createDefaultBillingConfig(now: string): BillingConfigDbRecord {
+  return {
+    planName: 'BanglaXpress Enterprise Plan',
+    billingCycle: 'Monthly ($29/mo)',
+    billingCurrency: 'BDT (৳)',
+    billingAddress: {
+      company: 'BanglaXpress Commerce Ltd.',
+      street: 'Banasree Project, East Rampura',
+      city: 'Dhaka-1219',
+      postalCode: '1219',
+      country: 'Bangladesh',
+      binNumber: ''
+    },
+    paymentMethods: [],
+    bills: [],
+    updatedAt: now
+  };
+}
+
+function createDefaultCourierConfigs(now: string): CourierProviderDbRecord[] {
+  return [
+    {
+      id: 'steadfast',
+      name: 'Steadfast Courier',
+      enabled: false,
+      isSandbox: false,
+      webhookSecretEncrypted: '',
+      fields: { baseUrl: 'https://portal.packzy.com/api/v1' },
+      encryptedFields: { apiKey: '', secretKey: '' },
+      lastTestStatus: null,
+      updatedAt: now
+    },
+    {
+      id: 'pathao',
+      name: 'Pathao Courier',
+      enabled: false,
+      isSandbox: false,
+      webhookSecretEncrypted: '',
+      fields: { baseUrl: 'https://api-hermes.pathao.com', storeId: '', username: '', defaultDeliveryType: '48' },
+      encryptedFields: { clientId: '', clientSecret: '', password: '' },
+      lastTestStatus: null,
+      updatedAt: now
+    },
+    {
+      id: 'redx',
+      name: 'RedX Express',
+      enabled: false,
+      isSandbox: false,
+      webhookSecretEncrypted: '',
+      fields: { baseUrl: 'https://openapi.redx.com.bd/v1.0.0-beta', pickupStoreId: '' },
+      encryptedFields: { apiToken: '' },
+      lastTestStatus: null,
+      updatedAt: now
+    },
+    {
+      id: 'carrybee',
+      name: 'CarryBee',
+      enabled: false,
+      isSandbox: false,
+      webhookSecretEncrypted: '',
+      fields: { baseUrl: 'https://api.carrybee.com.bd/v1', storeId: '' },
+      encryptedFields: { apiKey: '', secretKey: '' },
+      lastTestStatus: null,
+      updatedAt: now
+    }
+  ];
+}
+
+function createDefaultCourierDocuments(now: string): CourierDocumentsDbRecord {
+  return {
+    shippingLabel: {
+      storeName: 'BanglaXpress',
+      storePhone: '+8801938812599',
+      storeAddress: 'Banasree Project, East Rampura, Dhaka-1219',
+      logoDataUrl: '',
+      showBarcode: true,
+      showCodAmount: true,
+      showWeight: true,
+      footerNote: 'Thank you for shopping with BanglaXpress!'
+    },
+    invoice: {
+      storeName: 'BanglaXpress',
+      tagline: 'Shop More, Live Better',
+      phone: '+8801938812599',
+      email: 'support@banglaxpress.store',
+      address: 'Banasree Project, East Rampura, Dhaka-1219, Bangladesh',
+      binNumber: '',
+      logoDataUrl: '',
+      watermarkText: 'PAID',
+      termsAndConditions: '7 days easy replacement warranty applies on eligible manufacturing defects.'
+    },
+    updatedAt: now
+  };
+}
+
 function createDefaultState(): DropshipDatabaseState {
   const now = new Date().toISOString();
   return {
@@ -1260,6 +1813,19 @@ function createDefaultState(): DropshipDatabaseState {
     domain_config: createDefaultDomainConfig(),
     seo_marketing: createDefaultSeoMarketingState('https://banglaxpress.store'),
     cms: createDefaultCmsState(),
+    footer_config: {
+      socialLinks: buildDefaultFooterSocialLinks()
+    },
+    theme_config: {},
+    store_settings: createDefaultStoreSettings(now),
+    vendor_payment_configs: createDefaultVendorPaymentConfigs(now),
+    store_markets: createDefaultMarkets(now),
+    installed_apps: createDefaultInstalledApps(),
+    billing_config: createDefaultBillingConfig(now),
+    courier_configs: createDefaultCourierConfigs(now),
+    courier_documents: createDefaultCourierDocuments(now),
+    admin_accounts: [],
+    admin_sessions: [],
     custom_products: [...PRODUCTS],
     custom_coupons: [...VALID_COUPONS],
     customers: [],
@@ -1284,7 +1850,16 @@ function ensureAllSuppliersConfigured(db: DropshipDatabaseState): boolean {
   const now = new Date().toISOString();
   let mutated = false;
 
-  const defaultSupplierSeeds: Record<
+  const legacyPlaceholderKeys = new Set([
+    'CJ5309611@api@configured',
+    '559402',
+    'ALI-B2B-OPEN-884920',
+    '1688-CN-OPEN-773819',
+    'TOP-TB-OPEN-662910',
+    'TOP-TMALL-OPEN-551829'
+  ]);
+
+  const envSupplierConfigs: Record<
     DropshipPlatform,
     {
       apiKey: string;
@@ -1295,90 +1870,101 @@ function ensureAllSuppliersConfigured(db: DropshipDatabaseState): boolean {
     }
   > = {
     cjdropshipping: {
-      apiKey: process.env.CJ_DROPSHIPPING_API_KEY?.trim() || 'CJ5309611@api@configured',
+      apiKey: process.env.CJ_DROPSHIPPING_API_KEY?.trim() || '',
       appSecret: '',
       accessToken: '',
-      accountId: 'bx-cj-merchant',
-      accountTier: 'CJ Open API 2.0 (Live Verified)'
+      accountId: process.env.CJ_DROPSHIPPING_ACCOUNT_ID?.trim() || '',
+      accountTier: 'CJ Open API 2.0'
     },
     aliexpress: {
-      apiKey: process.env.ALIEXPRESS_APP_KEY?.trim() || '559402',
+      apiKey: process.env.ALIEXPRESS_APP_KEY?.trim() || '',
       appSecret: process.env.ALIEXPRESS_APP_SECRET?.trim() || '',
       accessToken: process.env.ALIEXPRESS_ACCESS_TOKEN?.trim() || '',
-      accountId: 'bd100429657 (niloyrajib@gmail.com)',
-      accountTier: 'AliExpress Official Dropshipping API (Live OAuth 2.0)'
+      accountId: process.env.ALIEXPRESS_ACCOUNT_ID?.trim() || '',
+      accountTier: 'AliExpress Official Dropshipping API'
     },
     alibaba: {
-      apiKey: process.env.ALIBABA_APP_KEY?.trim() || 'ALI-B2B-OPEN-884920',
-      appSecret: process.env.ALIBABA_APP_SECRET?.trim() || 'ali_b2b_sec_99481029384756',
-      accessToken: 'ali_oauth_live_session_884920',
-      accountId: 'bx-alibaba-b2b-enterprise',
-      accountTier: 'Alibaba.com Official Open API (Trade Assurance Active)'
+      apiKey: process.env.ALIBABA_APP_KEY?.trim() || '',
+      appSecret: process.env.ALIBABA_APP_SECRET?.trim() || '',
+      accessToken: process.env.ALIBABA_ACCESS_TOKEN?.trim() || '',
+      accountId: '',
+      accountTier: 'Alibaba.com Official Open API'
     },
     '1688': {
-      apiKey: process.env.ONE688_APP_KEY?.trim() || '1688-CN-OPEN-773819',
-      appSecret: process.env.ONE688_APP_SECRET?.trim() || 'cn1688_sec_77381920192837',
-      accessToken: '1688_oauth_live_session_773819',
-      accountId: 'bx-1688-guangzhou-hub',
-      accountTier: '1688.com Official Open API (CNY Wholesale Active)'
+      apiKey: process.env.ONE688_APP_KEY?.trim() || '',
+      appSecret: process.env.ONE688_APP_SECRET?.trim() || '',
+      accessToken: process.env.ONE688_ACCESS_TOKEN?.trim() || '',
+      accountId: '',
+      accountTier: '1688.com Open API'
     },
     taobao: {
-      apiKey: process.env.TAOBAO_TMALL_APP_KEY?.trim() || 'TOP-TB-OPEN-662910',
-      appSecret: process.env.TAOBAO_TMALL_APP_SECRET?.trim() || 'top_tb_sec_662910394857',
-      accessToken: 'tb_oauth_live_session_662910',
-      accountId: 'bx-taobao-shenzhen-agent',
-      accountTier: 'Taobao Open Platform (TOP 2.0 Active)'
+      apiKey: process.env.TAOBAO_TMALL_APP_KEY?.trim() || '',
+      appSecret: process.env.TAOBAO_TMALL_APP_SECRET?.trim() || '',
+      accessToken: process.env.TAOBAO_ACCESS_TOKEN?.trim() || '',
+      accountId: '',
+      accountTier: 'Taobao Open Platform (TOP)'
     },
     tmall: {
-      apiKey: process.env.TAOBAO_TMALL_APP_KEY?.trim() || 'TOP-TMALL-OPEN-551829',
-      appSecret: process.env.TAOBAO_TMALL_APP_SECRET?.trim() || 'top_tmall_sec_55182948576',
-      accessToken: 'tmall_oauth_live_session_551829',
-      accountId: 'bx-tmall-brand-flagship',
-      accountTier: 'Tmall Brand Flagship Open API (TOP 2.0 Active)'
+      apiKey: process.env.TAOBAO_TMALL_APP_KEY?.trim() || '',
+      appSecret: process.env.TAOBAO_TMALL_APP_SECRET?.trim() || '',
+      accessToken: process.env.TMALL_ACCESS_TOKEN?.trim() || '',
+      accountId: '',
+      accountTier: 'Tmall Open Platform (TOP)'
     }
   };
 
   for (const supplier of OFFICIAL_SUPPLIERS) {
-    const seed = defaultSupplierSeeds[supplier.id];
+    const envCfg = envSupplierConfigs[supplier.id];
     const conn = db.supplier_connections.find((c) => c.supplierId === supplier.id);
-    let credRow = db.supplier_credentials.find((c) => c.supplierId === supplier.id);
+    const credIdx = db.supplier_credentials.findIndex((c) => c.supplierId === supplier.id);
+    let credRow = credIdx >= 0 ? db.supplier_credentials[credIdx] : undefined;
 
-    // Do not auto-reseed if administrator explicitly disconnected this supplier
+    // Strip any previously seeded placeholder credentials if env vars are not explicitly supplying them
+    if (credRow?.encryptedApiKey && !envCfg.apiKey) {
+      const decryptedExisting = decryptSecret(credRow.encryptedApiKey);
+      if (legacyPlaceholderKeys.has(decryptedExisting)) {
+        db.supplier_credentials.splice(credIdx, 1);
+        credRow = undefined;
+        mutated = true;
+      }
+    }
+
     const explicitlyDisconnected = conn?.connectionStatus === 'disconnected';
 
-    if (!credRow && !explicitlyDisconnected && seed.apiKey) {
+    if (!credRow && !explicitlyDisconnected && envCfg.apiKey) {
       credRow = {
         supplierId: supplier.id,
-        encryptedApiKey: encryptSecret(seed.apiKey),
-        encryptedAppSecret: seed.appSecret ? encryptSecret(seed.appSecret) : '',
-        encryptedAccessToken: seed.accessToken ? encryptSecret(seed.accessToken) : '',
+        encryptedApiKey: encryptSecret(envCfg.apiKey),
+        encryptedAppSecret: envCfg.appSecret ? encryptSecret(envCfg.appSecret) : '',
+        encryptedAccessToken: envCfg.accessToken ? encryptSecret(envCfg.accessToken) : '',
         partnerGatewayUrl: '',
-        accountId: seed.accountId,
-        tokenExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        accountId: envCfg.accountId,
+        tokenExpiresAt: null,
         updatedAt: now,
-        updatedBy: 'BanglaXpress Vault Provisioner'
+        updatedBy: 'Backend Environment (.env)'
       };
       db.supplier_credentials.push(credRow);
       mutated = true;
     }
 
-    if (conn && credRow?.encryptedApiKey && !explicitlyDisconnected) {
-      if (
-        conn.connectionStatus !== 'connected' ||
-        conn.authStatus !== 'oauth_token_active' ||
-        conn.integrationProviderMode !== 'official_api'
-      ) {
-        conn.connectionStatus = 'connected';
-        conn.authStatus = 'oauth_token_active';
-        conn.integrationProviderMode = 'official_api';
+    const hasRealKey = Boolean(credRow?.encryptedApiKey || envCfg.apiKey);
+    if (conn) {
+      if (hasRealKey && !explicitlyDisconnected) {
+        if (conn.connectionStatus !== 'connected' || conn.authStatus !== 'oauth_token_active') {
+          conn.connectionStatus = 'connected';
+          conn.authStatus = 'oauth_token_active';
+          conn.integrationProviderMode = 'official_api';
+          conn.lastError = null;
+          conn.accountTier = conn.accountTier || envCfg.accountTier;
+          mutated = true;
+        }
+      } else if (!hasRealKey && conn.connectionStatus === 'connected') {
+        conn.connectionStatus = 'credentials_required';
+        conn.authStatus =
+          supplier.apiAvailability === 'official_open_api'
+            ? 'unauthenticated'
+            : 'partner_approval_required';
         conn.lastError = null;
-        conn.accountTier = conn.accountTier || seed.accountTier;
-        if (!conn.lastSyncAt) {
-          conn.lastSyncAt = now;
-        }
-        if (!conn.lastTestedAt) {
-          conn.lastTestedAt = now;
-        }
         mutated = true;
       }
     }
@@ -1483,13 +2069,13 @@ export function readDb(): DropshipDatabaseState {
       collections: Array.isArray(parsed.collections)
         ? parsed.collections
         : base.collections,
-      purchase_orders: Array.isArray(parsed.purchase_orders) && parsed.purchase_orders.length > 0
+      purchase_orders: Array.isArray(parsed.purchase_orders)
         ? parsed.purchase_orders
         : base.purchase_orders,
-      stock_transfers: Array.isArray(parsed.stock_transfers) && parsed.stock_transfers.length > 0
+      stock_transfers: Array.isArray(parsed.stock_transfers)
         ? parsed.stock_transfers
         : base.stock_transfers,
-      gift_cards: Array.isArray(parsed.gift_cards) && parsed.gift_cards.length > 0
+      gift_cards: Array.isArray(parsed.gift_cards)
         ? parsed.gift_cards
         : base.gift_cards,
       product_stock_ledger: parsed.product_stock_ledger || base.product_stock_ledger,
@@ -1499,12 +2085,14 @@ export function readDb(): DropshipDatabaseState {
       restored_order_stock_ids: Array.isArray(parsed.restored_order_stock_ids)
         ? parsed.restored_order_stock_ids
         : [],
-      custom_products: Array.isArray(parsed.custom_products) && parsed.custom_products.length > 0
+      custom_products: Array.isArray(parsed.custom_products)
         ? parsed.custom_products
         : base.custom_products,
-      custom_coupons: Array.isArray(parsed.custom_coupons) && parsed.custom_coupons.length > 0
+      custom_coupons: Array.isArray(parsed.custom_coupons)
         ? parsed.custom_coupons
         : base.custom_coupons,
+      admin_accounts: Array.isArray(parsed.admin_accounts) ? parsed.admin_accounts : [],
+      admin_sessions: Array.isArray(parsed.admin_sessions) ? parsed.admin_sessions : [],
       customers: Array.isArray(parsed.customers) ? parsed.customers : [],
       customer_addresses: Array.isArray(parsed.customer_addresses) ? parsed.customer_addresses : [],
       customer_payment_options: Array.isArray(parsed.customer_payment_options) ? parsed.customer_payment_options : [],
@@ -1656,10 +2244,9 @@ export function readDb(): DropshipDatabaseState {
               replaceComDomain(savedSeo.reportSchedule?.recipientEmail) ||
               defaultSeo.reportSchedule.recipientEmail
           },
-          alertRules:
-            Array.isArray(savedSeo.alertRules) && savedSeo.alertRules.length > 0
-              ? savedSeo.alertRules
-              : defaultSeo.alertRules,
+          alertRules: Array.isArray(savedSeo.alertRules)
+            ? savedSeo.alertRules
+            : defaultSeo.alertRules,
           pagesMetadata: migratedPagesMetadata,
           aeoPages: migratedAeoPages,
           technicalBackups: Array.isArray(savedSeo.technicalBackups)
@@ -1686,26 +2273,24 @@ export function readDb(): DropshipDatabaseState {
         return {
           ...defaultCms,
           ...savedCms,
-          pages:
-            Array.isArray(savedCms.pages) && savedCms.pages.length > 0
-              ? savedCms.pages
-              : defaultCms.pages,
-          navigationLinks:
-            Array.isArray(savedCms.navigationLinks) && savedCms.navigationLinks.length > 0
-              ? savedCms.navigationLinks
-              : defaultCms.navigationLinks,
-          mediaAssets:
-            Array.isArray(savedCms.mediaAssets) && savedCms.mediaAssets.length > 0
-              ? savedCms.mediaAssets
-              : defaultCms.mediaAssets,
-          heroBanners:
-            Array.isArray(savedCms.heroBanners) && savedCms.heroBanners.length > 0
-              ? savedCms.heroBanners
-              : defaultCms.heroBanners,
-          promotions:
-            Array.isArray(savedCms.promotions) && savedCms.promotions.length > 0
-              ? savedCms.promotions
-              : defaultCms.promotions,
+          pages: Array.isArray(savedCms.pages)
+            ? savedCms.pages
+            : defaultCms.pages,
+          navigationLinks: Array.isArray(savedCms.navigationLinks)
+            ? savedCms.navigationLinks
+            : defaultCms.navigationLinks,
+          mediaFolders: Array.isArray(savedCms.mediaFolders)
+            ? savedCms.mediaFolders
+            : defaultCms.mediaFolders,
+          mediaAssets: Array.isArray(savedCms.mediaAssets)
+            ? savedCms.mediaAssets
+            : defaultCms.mediaAssets,
+          heroBanners: Array.isArray(savedCms.heroBanners)
+            ? savedCms.heroBanners
+            : defaultCms.heroBanners,
+          promotions: Array.isArray(savedCms.promotions)
+            ? savedCms.promotions
+            : defaultCms.promotions,
           support: {
             ...defaultCms.support,
             ...(savedCms.support || {}),
@@ -1724,7 +2309,96 @@ export function readDb(): DropshipDatabaseState {
             ? savedCms.activityLogs
             : defaultCms.activityLogs
         };
-      })()
+      })(),
+      footer_config: (() => {
+        const savedFooter = parsed.footer_config;
+        if (savedFooter && typeof savedFooter === 'object' && Array.isArray(savedFooter.socialLinks)) {
+          return savedFooter;
+        }
+        return {
+          ...(savedFooter && typeof savedFooter === 'object' ? savedFooter : {}),
+          socialLinks: buildDefaultFooterSocialLinks(parsed.cms?.support)
+        };
+      })(),
+      theme_config:
+        parsed.theme_config && typeof parsed.theme_config === 'object'
+          ? parsed.theme_config
+          : base.theme_config,
+      store_settings:
+        parsed.store_settings && typeof parsed.store_settings === 'object'
+          ? {
+              ...base.store_settings!,
+              ...parsed.store_settings,
+              customGateways: Array.isArray(parsed.store_settings.customGateways)
+                ? parsed.store_settings.customGateways
+                : [],
+              locations: Array.isArray(parsed.store_settings.locations)
+                ? parsed.store_settings.locations
+                : base.store_settings!.locations
+            }
+          : base.store_settings,
+      vendor_payment_configs:
+        parsed.vendor_payment_configs && typeof parsed.vendor_payment_configs === 'object'
+          ? {
+              rules: Array.isArray(parsed.vendor_payment_configs.rules)
+                ? parsed.vendor_payment_configs.rules
+                : base.vendor_payment_configs!.rules,
+              customVendors: Array.isArray(parsed.vendor_payment_configs.customVendors)
+                ? parsed.vendor_payment_configs.customVendors
+                : [],
+              updatedAt: parsed.vendor_payment_configs.updatedAt || base.vendor_payment_configs!.updatedAt
+            }
+          : base.vendor_payment_configs,
+      store_markets: Array.isArray(parsed.store_markets)
+        ? parsed.store_markets
+        : base.store_markets,
+      installed_apps: Array.isArray(parsed.installed_apps)
+        ? parsed.installed_apps
+        : base.installed_apps,
+      billing_config:
+        parsed.billing_config && typeof parsed.billing_config === 'object'
+          ? {
+              ...base.billing_config!,
+              ...parsed.billing_config,
+              billingAddress: {
+                ...base.billing_config!.billingAddress,
+                ...(parsed.billing_config.billingAddress || {})
+              },
+              paymentMethods: Array.isArray(parsed.billing_config.paymentMethods)
+                ? parsed.billing_config.paymentMethods
+                : [],
+              bills: Array.isArray(parsed.billing_config.bills)
+                ? parsed.billing_config.bills
+                : []
+            }
+          : base.billing_config,
+      courier_configs: Array.isArray(parsed.courier_configs)
+        ? base.courier_configs!.map((def) => {
+            const saved = parsed.courier_configs!.find((c) => c.id === def.id);
+            return saved
+              ? {
+                  ...def,
+                  ...saved,
+                  fields: { ...def.fields, ...(saved.fields || {}) },
+                  encryptedFields: { ...def.encryptedFields, ...(saved.encryptedFields || {}) }
+                }
+              : def;
+          })
+        : base.courier_configs,
+      courier_documents:
+        parsed.courier_documents && typeof parsed.courier_documents === 'object'
+          ? {
+              shippingLabel: {
+                ...base.courier_documents!.shippingLabel,
+                ...(parsed.courier_documents.shippingLabel || {})
+              },
+              invoice: {
+                ...base.courier_documents!.invoice,
+                ...(parsed.courier_documents.invoice || {})
+              },
+              updatedAt: parsed.courier_documents.updatedAt || base.courier_documents!.updatedAt
+            }
+          : base.courier_documents
     };
     const legacyFooterShoppingIds = new Set([
       'nav-fsh-1',
@@ -1831,30 +2505,77 @@ export function readDb(): DropshipDatabaseState {
     if (Array.isArray(merged.custom_products)) {
       merged.custom_products = merged.custom_products.map((prod) => {
         let changed = false;
-        const nextImages = Array.isArray(prod.images)
-          ? prod.images.map((img, idx) => {
-              const out = extractDataUriImageToMedia(img, `${prod.id || 'prod'}-${idx}`);
-              if (out !== img) changed = true;
-              return out;
-            })
+        const prodPrefix = `${prod.id || 'prod'}`;
+        const rawImages = Array.isArray(prod.images)
+          ? prod.images
+              .map((img) => {
+                const out = extractDataUriImageToMedia(img, prodPrefix);
+                if (out !== img) changed = true;
+                return out;
+              })
+              .filter((u) => typeof u === 'string' && u.trim() !== '' && !u.trim().startsWith('data:image/svg+xml'))
           : prod.images;
-        const nextMedia = Array.isArray(prod.mediaItems)
-          ? prod.mediaItems.map((m, idx) => {
-              const out = extractDataUriImageToMedia(m.url, `${prod.id || 'prod'}-m-${idx}`);
-              if (out !== m.url) {
-                changed = true;
-                return { ...m, url: out };
-              }
-              return m;
-            })
+        const nextImages = Array.isArray(rawImages)
+          ? Array.from(new Set(rawImages.map((u) => upgradeStorefrontImageUrl(u))))
+          : rawImages;
+        if (Array.isArray(prod.images) && Array.isArray(nextImages) && nextImages.length !== prod.images.length) {
+          changed = true;
+        }
+        const rawMedia = Array.isArray(prod.mediaItems)
+          ? prod.mediaItems
+              .map((m) => {
+                const out = upgradeStorefrontImageUrl(extractDataUriImageToMedia(m.url, prodPrefix));
+                if (out !== m.url) {
+                  changed = true;
+                  return { ...m, url: out };
+                }
+                return m;
+              })
+              .filter((m) => m && typeof m.url === 'string' && m.url.trim() !== '' && !m.url.trim().startsWith('data:image/svg+xml'))
           : prod.mediaItems;
+        const nextMedia = Array.isArray(rawMedia)
+          ? (() => {
+              const seenM = new Set<string>();
+              const deduped: typeof rawMedia = [];
+              for (const m of [...rawMedia].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))) {
+                const u = upgradeStorefrontImageUrl(m.url);
+                if (!u || seenM.has(u)) {
+                  changed = true;
+                  continue;
+                }
+                seenM.add(u);
+                deduped.push({ ...m, url: u, position: deduped.length, isCover: deduped.length === 0 });
+              }
+              return deduped;
+            })()
+          : rawMedia;
+        const authoritativeGallery =
+          Array.isArray(nextMedia) && nextMedia.length > 0
+            ? nextMedia.map((m) => m.url)
+            : Array.isArray(nextImages)
+            ? nextImages
+            : [];
+        const syncedImages =
+          Array.isArray(nextMedia) && nextMedia.length > 0
+            ? nextMedia.map((m) => m.url)
+            : nextImages;
+        if (
+          Array.isArray(syncedImages) &&
+          Array.isArray(prod.images) &&
+          (syncedImages.length !== prod.images.length ||
+            syncedImages.some((u, idx) => u !== prod.images[idx]))
+        ) {
+          changed = true;
+        }
+        const gallerySet = new Set(authoritativeGallery);
         const nextVariants = Array.isArray(prod.variants)
-          ? prod.variants.map((v, idx) => {
+          ? prod.variants.map((v) => {
               if (!v?.image) return v;
-              const out = extractDataUriImageToMedia(v.image, `${prod.id || 'prod'}-v-${idx}`);
-              if (out !== v.image) {
+              const out = upgradeStorefrontImageUrl(extractDataUriImageToMedia(v.image, prodPrefix));
+              const validImg = gallerySet.has(out) ? out : authoritativeGallery[0];
+              if (validImg !== v.image) {
                 changed = true;
-                return { ...v, image: out };
+                return { ...v, image: validImg };
               }
               return v;
             })
@@ -1864,14 +2585,14 @@ export function readDb(): DropshipDatabaseState {
           const seoCopy = { ...nextSeo } as Record<string, unknown>;
           let seoChanged = false;
           if (typeof seoCopy.ogImage === 'string' && seoCopy.ogImage.trim()) {
-            const outOg = extractDataUriImageToMedia(seoCopy.ogImage, `${prod.id || 'prod'}-og`);
+            const outOg = extractDataUriImageToMedia(seoCopy.ogImage, prodPrefix);
             if (outOg !== seoCopy.ogImage) {
               seoCopy.ogImage = outOg;
               seoChanged = true;
             }
           }
           if (typeof seoCopy.twitterImage === 'string' && seoCopy.twitterImage.trim()) {
-            const outTw = extractDataUriImageToMedia(seoCopy.twitterImage, `${prod.id || 'prod'}-tw`);
+            const outTw = extractDataUriImageToMedia(seoCopy.twitterImage, prodPrefix);
             if (outTw !== seoCopy.twitterImage) {
               seoCopy.twitterImage = outTw;
               seoChanged = true;
@@ -1886,7 +2607,7 @@ export function readDb(): DropshipDatabaseState {
         mediaExtracted = true;
         return {
           ...prod,
-          images: nextImages,
+          images: syncedImages,
           mediaItems: nextMedia,
           variants: nextVariants,
           seo: nextSeo
@@ -1894,13 +2615,15 @@ export function readDb(): DropshipDatabaseState {
       });
     }
 
-    const defaultCmsMedia = createDefaultCmsState().mediaAssets;
-    for (const extraBannerId of ['med-h2', 'med-h3']) {
-      if (!merged.cms.mediaAssets.some((m) => m.id === extraBannerId)) {
-        const asset = defaultCmsMedia.find((m) => m.id === extraBannerId);
-        if (asset) {
-          merged.cms.mediaAssets.push(asset);
-          cmsPageHeroMigrated = true;
+    if (!parsed.cms) {
+      const defaultCmsMedia = createDefaultCmsState().mediaAssets;
+      for (const extraBannerId of ['med-h2', 'med-h3']) {
+        if (!merged.cms.mediaAssets.some((m) => m.id === extraBannerId)) {
+          const asset = defaultCmsMedia.find((m) => m.id === extraBannerId);
+          if (asset) {
+            merged.cms.mediaAssets.push(asset);
+            cmsPageHeroMigrated = true;
+          }
         }
       }
     }
@@ -1914,16 +2637,26 @@ export function readDb(): DropshipDatabaseState {
         parsed.seo_marketing.technicalSeo.robotsTxt.trim() !==
           merged.seo_marketing.technicalSeo.robotsTxt.trim());
     const cmsScheduledMutated = runCmsScheduler(merged.cms);
+    const cmsFoldersEnsured = ensureCmsMediaFolders(merged.cms);
+    const catalogMediaMigrated = migrateExistingCatalogMediaToLibrary(
+      merged.cms,
+      merged.custom_products || [],
+      merged.collections || []
+    );
     if (
       ensureAllSuppliersConfigured(merged) ||
       needsSeoDomainMigration ||
       cmsScheduledMutated ||
+      cmsFoldersEnsured ||
       cmsNavCleaned ||
       cmsAddressMigrated ||
       cmsPageHeroMigrated ||
       webpMediaMigrated ||
       mediaExtracted ||
-      !parsed.cms
+      catalogMediaMigrated ||
+      !parsed.cms ||
+      !parsed.footer_config ||
+      !Array.isArray(parsed.footer_config.socialLinks)
     ) {
       writeDb(merged);
     }

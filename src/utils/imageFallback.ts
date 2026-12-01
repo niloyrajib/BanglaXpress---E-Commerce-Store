@@ -63,6 +63,13 @@ export function getWebpPngFallbackUrl(url: string): string | null {
   return null;
 }
 
+export function isPlaceholderImageUrl(raw?: string | null): boolean {
+  if (!raw || typeof raw !== 'string') return true;
+  const clean = raw.trim();
+  if (!clean || clean === 'undefined' || clean === 'null') return true;
+  return clean.startsWith('data:image/svg+xml');
+}
+
 export function resolveProductImageCandidates(
   product?: Partial<Product> | null
 ): string[] {
@@ -71,27 +78,31 @@ export function resolveProductImageCandidates(
   const out: string[] = [];
 
   const pushUrl = (raw?: string | null) => {
+    if (isPlaceholderImageUrl(raw)) return;
     const clean = normalizeStoreImageUrl(raw);
-    if (!clean || seen.has(clean)) return;
+    if (!clean || isPlaceholderImageUrl(clean) || seen.has(clean)) return;
     seen.add(clean);
     out.push(clean);
   };
 
-  if (Array.isArray(product.images)) {
-    product.images.forEach((url) => pushUrl(url));
-  }
-
-  if (Array.isArray(product.mediaItems)) {
+  // Single source of truth:
+  // 1) If product has saved mediaItems records, use them strictly in backend position order.
+  // 2) Otherwise (homepage summary or legacy product without mediaItems), use product.images only.
+  // Never append variant images or unrelated fallback images to the product gallery.
+  if (Array.isArray(product.mediaItems) && product.mediaItems.length > 0) {
     const sorted = [...product.mediaItems].sort((a, b) => {
-      if (a.isCover && !b.isCover) return -1;
-      if (!a.isCover && b.isCover) return 1;
-      return (a.position ?? 0) - (b.position ?? 0);
+      const posDiff = (a?.position ?? 0) - (b?.position ?? 0);
+      if (posDiff !== 0) return posDiff;
+      if (a?.isCover && !b?.isCover) return -1;
+      if (!a?.isCover && b?.isCover) return 1;
+      return 0;
     });
     sorted.forEach((m) => pushUrl(m?.url));
+    return out;
   }
 
-  if (Array.isArray(product.variants)) {
-    product.variants.forEach((v) => pushUrl(v?.image));
+  if (Array.isArray(product.images)) {
+    product.images.forEach((url) => pushUrl(url));
   }
 
   return out;

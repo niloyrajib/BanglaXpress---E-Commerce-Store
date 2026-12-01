@@ -28,6 +28,7 @@ import type {
   CmsRoleId
 } from '../../../types/cms';
 import { cmsApiFetch, formatCmsDate } from '../Cms/CmsShared';
+import { adminFetch } from '../../../utils/adminAuth';
 
 interface CustomerMessagesPanelProps {
   submissions: CmsContactSubmission[];
@@ -985,9 +986,7 @@ export const CustomerMessagesView: React.FC<CustomerMessagesViewProps> = ({
       else setLoading(true);
       setLoadError(null);
       try {
-        const res = await fetch('/api/admin/cms/contact-submissions', {
-          headers: { 'x-cms-role': 'super_admin' }
-        });
+        const res = await adminFetch('/api/admin/cms/contact-submissions');
         const ct = (res.headers.get('content-type') || '').toLowerCase();
         if (!ct.includes('application/json')) {
           setLoadError(

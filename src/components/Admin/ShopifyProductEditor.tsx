@@ -29,6 +29,7 @@ import {
   FileText,
   FolderPlus,
   Folder,
+  FolderOpen,
   X,
   Upload,
   Award,
@@ -38,9 +39,11 @@ import {
   GripVertical,
   Database,
   Palette,
-  ChevronsUpDown
+  ChevronsUpDown,
+  Loader2
 } from 'lucide-react';
 import { Product, ProductMediaItem, Category, ThemeConfig, DropshipPlatform, ProductOption, ProductVariant, BulkPricingTier } from '../../types';
+import type { CmsMediaAsset, CmsMediaFolder, CmsMediaFolderRecord } from '../../types/cms';
 import { CollectionItem } from '../../data/mockData';
 import { DEFAULT_THEME_CONFIG } from '../../data/defaultThemeConfig';
 import {
@@ -63,6 +66,8 @@ import { generateProductUrl, getCategorySlug, getProductSlug, getStoreBaseUrl, s
 import { stripHtmlToText } from '../../utils/richText';
 import { normalizeBulkTiers } from '../../utils/bulkPricing';
 import { RichTextDescriptionEditor } from './RichTextDescriptionEditor';
+import { MediaLibraryPickerModal } from './MediaLibraryPickerModal';
+import { BX_CMS_UPDATED_EVENT, cmsApiFetch, notifyCmsStorefrontUpdated } from './Cms/CmsShared';
 import {
   SortableMediaGallery,
   createMediaItemId,
@@ -76,6 +81,103 @@ import {
   CategoryTaxonomy,
   MetafieldDefinition
 } from '../../utils/categoryTaxonomy';
+
+const PRODUCT_MEDIA_FOLDERS: CmsMediaFolder[] = [
+  'Product Images',
+  'Category Images',
+  'Hero Banners',
+  'Promotional Images',
+  'Blog Images',
+  'Policy Documents',
+  'General Website Media'
+];
+
+const ALLOWED_PRODUCT_IMAGE_MIMES: Record<string, string> = {
+  'image/jpeg': 'image/jpeg',
+  'image/jpg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+  'image/avif': 'image/avif',
+  'image/gif': 'image/gif',
+  'image/svg+xml': 'image/svg+xml'
+};
+
+const MAX_PRODUCT_IMAGE_BYTES = 20 * 1024 * 1024;
+
+function resolveProductImageMimeType(file: File): string | null {
+  const rawMime = (file.type || '').toLowerCase().trim();
+  if (ALLOWED_PRODUCT_IMAGE_MIMES[rawMime]) {
+    return ALLOWED_PRODUCT_IMAGE_MIMES[rawMime];
+  }
+  const lowerName = (file.name || '').toLowerCase();
+  if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) return 'image/jpeg';
+  if (lowerName.endsWith('.png')) return 'image/png';
+  if (lowerName.endsWith('.webp')) return 'image/webp';
+  if (lowerName.endsWith('.avif')) return 'image/avif';
+  if (lowerName.endsWith('.gif')) return 'image/gif';
+  if (lowerName.endsWith('.svg')) return 'image/svg+xml';
+  return null;
+}
+
+async function readImageFileWithMetadata(file: File): Promise<{
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  sizeFormatted: string;
+  dimensions: string;
+  base64Data: string;
+}> {
+  const mimeType = resolveProductImageMimeType(file);
+  if (!mimeType) {
+    throw new Error(`"${file.name}" সাপোর্টেড ইমেজ ফরম্যাট নয় (JPG, JPEG, PNG, WebP, AVIF, GIF, SVG সমর্থিত)।`);
+  }
+  if (file.size <= 0) {
+    throw new Error(`"${file.name}" ফাইলটি খালি।`);
+  }
+  if (file.size > MAX_PRODUCT_IMAGE_BYTES) {
+    throw new Error(`"${file.name}" ফাইলটি ২০ MB সীমার চেয়ে বড়।`);
+  }
+
+  const base64Data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.length > 0) {
+        resolve(reader.result);
+      } else {
+        reject(new Error(`"${file.name}" পড়া যায়নি।`));
+      }
+    };
+    reader.onerror = () => reject(new Error(`"${file.name}" লোড করতে সমস্যা হয়েছে।`));
+    reader.readAsDataURL(file);
+  });
+
+  const dimensions = await new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        resolve(`${img.naturalWidth} × ${img.naturalHeight}`);
+      } else {
+        resolve('Image');
+      }
+    };
+    img.onerror = () => resolve('Image');
+    img.src = base64Data;
+  });
+
+  const sizeFormatted =
+    file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+      : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+
+  return {
+    name: file.name,
+    mimeType,
+    sizeBytes: file.size,
+    sizeFormatted,
+    dimensions,
+    base64Data
+  };
+}
 
 interface ShopifyProductEditorProps {
   initialProduct?: Product | null;
@@ -127,21 +229,47 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
 
   const [description, setDescription] = useState(defaultDescription);
 
-  // 3. MEDIA (IMAGES WITH STABLE IDS & POSITION ORDER)
-  const defaultImages = initialProduct?.images?.length
-    ? initialProduct.images
-    : [
-        'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=800&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=800&auto=format&fit=crop&q=80'
-      ];
+  // 3. MEDIA (IMAGES WITH STABLE IDS & POSITION ORDER — STRICTLY PRODUCT'S OWN SAVED MEDIA)
+  const initialSavedImages = (initialProduct?.images || []).filter(
+    (u) => typeof u === 'string' && u.trim() !== '' && !u.trim().startsWith('data:image/svg+xml')
+  );
   const [mediaItems, setMediaItems] = useState<ProductMediaItem[]>(() =>
-    normalizeMediaItems(defaultImages, initialProduct?.mediaItems)
+    normalizeMediaItems(initialSavedImages, initialProduct?.mediaItems)
   );
   const images = useMemo(() => mediaItems.map((item) => item.url), [mediaItems]);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
+  const [isMediaLibraryOpen, setIsMediaLibraryOpen] = useState(false);
+  const [selectedMediaFolder, setSelectedMediaFolder] = useState<CmsMediaFolder>('Product Images');
+  const [availableMediaFolders, setAvailableMediaFolders] = useState<CmsMediaFolder[]>(PRODUCT_MEDIA_FOLDERS);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadFolders = async () => {
+      try {
+        const res = await cmsApiFetch<{ ok: boolean; folders?: CmsMediaFolderRecord[] }>(
+          '/api/admin/cms/media/folders',
+          'super_admin'
+        );
+        if (active && res.ok && Array.isArray(res.folders) && res.folders.length > 0) {
+          setAvailableMediaFolders(res.folders.map((f) => f.name));
+        }
+      } catch {
+        // Keep system folder defaults on transient error
+      }
+    };
+    loadFolders();
+    const onUpdated = () => loadFolders();
+    window.addEventListener(BX_CMS_UPDATED_EVENT, onUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(BX_CMS_UPDATED_EVENT, onUpdated);
+    };
+  }, []);
 
   // 4. BACKEND COLLECTIONS (AUTHORITATIVE STOREFRONT CATEGORIES) & METADATA TAXONOMY
   const normalizeColKey = (val: string) => val.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -1317,6 +1445,12 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       const skuSuffix = Object.values(combo)
         .map((v) => v.slice(0, 3).toUpperCase())
         .join('-');
+      const normalizedGallerySet = new Set(
+        images.map((u) => normalizeStoreImageUrl(u)).filter(Boolean)
+      );
+      const existingVarImg = existing?.image ? normalizeStoreImageUrl(existing.image) : '';
+      const validExistingVarImg =
+        existingVarImg && normalizedGallerySet.has(existingVarImg) ? existing.image : undefined;
       return {
         id: existing?.id || `var-${title.toLowerCase().replace(/[^a-z0-9]/g, '-') || idx}`,
         title,
@@ -1324,7 +1458,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
         compareAtPrice: existing?.compareAtPrice !== undefined ? existing.compareAtPrice : compareAtPrice,
         sku: existing?.sku || `${sku}-${skuSuffix}`,
         inventory: existing?.inventory !== undefined ? existing.inventory : (availableQty || 100),
-        image: existing?.image || (images.length > 0 ? images[0] : undefined),
+        image: validExistingVarImg || (images.length > 0 ? images[0] : undefined),
         options: combo
       };
     });
@@ -1659,9 +1793,13 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     if (prod.description) {
       setDescription(prod.description);
     }
-    if (prod.images && prod.images.length > 0) {
-      setMediaItems(normalizeMediaItems(prod.images, prod.mediaItems, 'url'));
-    }
+    setMediaItems(
+      normalizeMediaItems(
+        Array.isArray(prod.images) ? prod.images : [],
+        prod.mediaItems,
+        'url'
+      )
+    );
     if (prod.price) {
       setPrice(prod.price);
     }
@@ -1846,9 +1984,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       body: JSON.stringify({
         title: trimmedTitle,
         description: params.description?.trim() || '',
-        image:
-          params.image?.trim() ||
-          'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=600&auto=format&fit=crop&q=80',
+        image: params.image?.trim() || '',
         published: true,
         status: 'active'
       })
@@ -2010,72 +2146,264 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     }
   };
 
-  // Image Upload Handlers
-  const handleAddImageUrl = () => {
+  // Image Upload Handlers (Synchronized with Central Media Library)
+  const handleAddImageUrl = async () => {
     const trimmed = imageUrlInput.trim();
     if (!trimmed) return;
-    setMediaItems((prev) =>
-      recalculateMediaPositions([
-        ...prev,
-        {
-          id: createMediaItemId('url'),
-          url: trimmed,
-          position: prev.length,
-          source: 'url'
-        }
-      ])
+    setUploadError(null);
+
+    if (!/^https?:\/\/.+/i.test(trimmed) && !trimmed.startsWith('/')) {
+      setUploadError('সঠিক ছবির লিঙ্ক দিন (https://... অথবা /...)');
+      return;
+    }
+
+    const normInput = normalizeStoreImageUrl(trimmed);
+    const alreadyInProduct = mediaItems.some(
+      (item) => normalizeStoreImageUrl(item.url) === normInput
     );
-    setImageUrlInput('');
-    notifyChange();
+    if (alreadyInProduct) {
+      setUploadError('এই ছবিটি ইতিমধ্যেই প্রোডাক্টে যুক্ত করা আছে।');
+      return;
+    }
+
+    setIsUploadingMedia(true);
+    setUploadStatus('মিডিয়া লাইব্রেরিতে যুক্ত হচ্ছে...');
+    try {
+      const cleanName =
+        trimmed.split('?')[0].split('/').pop() ||
+        `${slugify(name || 'product') || 'product'}-image.jpg`;
+
+      const res = await cmsApiFetch<{
+        ok: boolean;
+        assets?: CmsMediaAsset[];
+        reusedCount?: number;
+        error?: string;
+      }>('/api/admin/cms/media/upload', 'super_admin', {
+        method: 'POST',
+        body: JSON.stringify({
+          files: [
+            {
+              name: cleanName,
+              url: trimmed,
+              folder: selectedMediaFolder,
+              title: name.trim() || cleanName,
+              altText: name.trim() || cleanName
+            }
+          ]
+        })
+      });
+
+      if (!res.ok || !Array.isArray(res.assets) || res.assets.length === 0) {
+        setUploadStatus(null);
+        setUploadError(res.error || 'ছবির লিঙ্ক মিডিয়া লাইব্রেরিতে সংরক্ষণ করা যায়নি।');
+        return;
+      }
+
+      const savedAsset = res.assets[0];
+      const resolvedUrl = savedAsset.url || trimmed;
+      const normResolved = normalizeStoreImageUrl(resolvedUrl);
+
+      setMediaItems((prev) => {
+        if (prev.some((item) => normalizeStoreImageUrl(item.url) === normResolved)) {
+          return prev;
+        }
+        return recalculateMediaPositions([
+          ...prev,
+          {
+            id: createMediaItemId('url'),
+            mediaAssetId: savedAsset.id,
+            url: resolvedUrl,
+            position: prev.length,
+            source: 'url'
+          }
+        ]);
+      });
+
+      setImageUrlInput('');
+      notifyChange();
+      notifyCmsStorefrontUpdated();
+      const msg =
+        (res.reusedCount || 0) > 0
+          ? `মিডিয়া লাইব্রেরিতে বিদ্যমান ছবিটি প্রোডাক্টে যুক্ত হয়েছে (${selectedMediaFolder})।`
+          : `ছবিটি মিডিয়া লাইব্রেরির "${selectedMediaFolder}" ফোল্ডারে সেভ ও প্রোডাক্টে যুক্ত হয়েছে!`;
+      setUploadStatus(msg);
+      showToast(msg);
+      setTimeout(() => setUploadStatus(null), 3500);
+    } catch {
+      setUploadStatus(null);
+      setUploadError('নেটওয়ার্ক ত্রুটি: মিডিয়া লাইব্রেরির সাথে সংযোগ করা যায়নি।');
+    } finally {
+      setIsUploadingMedia(false);
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const imageFiles = Array.from(files).filter((file: File) => file.type.startsWith('image/'));
-    if (imageFiles.length === 0) return;
+    const selectedFiles = Array.from(files) as File[];
+    setUploadError(null);
+    setIsUploadingMedia(true);
+    setUploadProgress({ current: 0, total: selectedFiles.length });
+    setUploadStatus(`ছবি মিডিয়া লাইব্রেরিতে আপলোড হচ্ছে (0/${selectedFiles.length})...`);
 
-    setUploadStatus('ছবি আপলোড হচ্ছে...');
+    const uploadedAssets: CmsMediaAsset[] = [];
+    const errors: string[] = [];
+    let reusedCount = 0;
+
     try {
-      const dataUrls = await Promise.all(
-        imageFiles.map(
-          (file: File) =>
-            new Promise<string>((resolve) => {
-              const reader = new FileReader();
-              reader.onload = (event) => {
-                resolve(typeof event.target?.result === 'string' ? event.target.result : '');
-              };
-              reader.onerror = () => resolve('');
-              reader.readAsDataURL(file);
-            })
-        )
-      );
+      for (let idx = 0; idx < selectedFiles.length; idx++) {
+        const file = selectedFiles[idx];
+        setUploadProgress({ current: idx + 1, total: selectedFiles.length });
+        setUploadStatus(`আপলোড হচ্ছে (${idx + 1}/${selectedFiles.length}): ${file.name}`);
 
-      const validUrls = dataUrls.filter(Boolean);
-      if (validUrls.length > 0) {
-        setMediaItems((prev) =>
-          recalculateMediaPositions([
-            ...prev,
-            ...validUrls.map((url, idx) => ({
+        try {
+          const payload = await readImageFileWithMetadata(file);
+          const res = await cmsApiFetch<{
+            ok: boolean;
+            assets?: CmsMediaAsset[];
+            createdCount?: number;
+            reusedCount?: number;
+            error?: string;
+          }>('/api/admin/cms/media/upload', 'super_admin', {
+            method: 'POST',
+            body: JSON.stringify({
+              files: [
+                {
+                  ...payload,
+                  folder: selectedMediaFolder,
+                  title: name.trim() ? `${name.trim()} - ${file.name}` : file.name,
+                  altText: name.trim() || file.name.replace(/\.[^.]+$/, '')
+                }
+              ]
+            })
+          });
+
+          if (!res.ok || !Array.isArray(res.assets) || res.assets.length === 0) {
+            errors.push(`${file.name}: ${res.error || 'Upload failed'}`);
+            continue;
+          }
+
+          uploadedAssets.push(res.assets[0]);
+          if (res.reusedCount) {
+            reusedCount += res.reusedCount;
+          }
+        } catch (fileErr: any) {
+          errors.push(fileErr?.message || `${file.name}: আপলোড ব্যর্থ হয়েছে`);
+        }
+      }
+
+      let attachedNewCount = 0;
+      let skippedDuplicateCount = 0;
+
+      if (uploadedAssets.length > 0) {
+        setMediaItems((prev) => {
+          const existingNormSet = new Set(
+            prev.map((item) => normalizeStoreImageUrl(item.url)).filter(Boolean)
+          );
+          const additions: ProductMediaItem[] = [];
+          for (const asset of uploadedAssets) {
+            const normUrl = normalizeStoreImageUrl(asset.url);
+            if (existingNormSet.has(normUrl)) {
+              skippedDuplicateCount++;
+              continue;
+            }
+            existingNormSet.add(normUrl);
+            attachedNewCount++;
+            additions.push({
               id: createMediaItemId('upload'),
-              url,
-              position: prev.length + idx,
+              mediaAssetId: asset.id,
+              url: asset.url,
+              position: prev.length + additions.length,
               source: 'upload' as const
-            }))
-          ])
-        );
-        setUploadStatus(`${validUrls.length}টি ছবি সফলভাবে আপলোড হয়েছে!`);
-        setTimeout(() => setUploadStatus(null), 2500);
-        notifyChange();
+            });
+          }
+          if (additions.length === 0) return prev;
+          return recalculateMediaPositions([...prev, ...additions]);
+        });
+
+        notifyCmsStorefrontUpdated();
+        if (attachedNewCount > 0) {
+          notifyChange();
+        }
+      }
+
+      if (errors.length > 0) {
+        setUploadError(errors.join(' | '));
+      }
+
+      if (attachedNewCount > 0 || reusedCount > 0 || skippedDuplicateCount > 0) {
+        const parts: string[] = [];
+        if (attachedNewCount > 0) {
+          parts.push(
+            `${attachedNewCount}টি ছবি "${selectedMediaFolder}" ফোল্ডারে ও প্রোডাক্টে যুক্ত হয়েছে`
+          );
+        }
+        if (reusedCount > 0) {
+          parts.push(`${reusedCount}টি ডুপ্লিকেট ফাইল পুনর্ব্যবহার করা হয়েছে`);
+        }
+        if (skippedDuplicateCount > 0 && attachedNewCount === 0) {
+          parts.push(`নির্বাচিত ছবিগুলো ইতিমধ্যেই প্রোডাক্টে যুক্ত আছে`);
+        }
+        const summaryMsg = parts.join(' • ');
+        setUploadStatus(summaryMsg);
+        showToast(summaryMsg);
+        setTimeout(() => setUploadStatus(null), 4000);
       } else {
         setUploadStatus(null);
       }
-    } catch {
-      setUploadStatus(null);
+    } finally {
+      setIsUploadingMedia(false);
+      setUploadProgress(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
 
-    if (fileInputRef.current) fileInputRef.current.value = '';
+  const handleAttachLibraryAssets = (assets: CmsMediaAsset[]) => {
+    if (!assets || assets.length === 0) return;
+    setUploadError(null);
+
+    let attachedCount = 0;
+    let skippedCount = 0;
+
+    setMediaItems((prev) => {
+      const existingNormSet = new Set(
+        prev.map((item) => normalizeStoreImageUrl(item.url)).filter(Boolean)
+      );
+      const additions: ProductMediaItem[] = [];
+      for (const asset of assets) {
+        const normUrl = normalizeStoreImageUrl(asset.url);
+        if (!normUrl || existingNormSet.has(normUrl)) {
+          skippedCount++;
+          continue;
+        }
+        existingNormSet.add(normUrl);
+        attachedCount++;
+        additions.push({
+          id: createMediaItemId('library'),
+          mediaAssetId: asset.id,
+          url: asset.url,
+          position: prev.length + additions.length,
+          source: 'library'
+        });
+      }
+      if (additions.length === 0) return prev;
+      return recalculateMediaPositions([...prev, ...additions]);
+    });
+
+    if (attachedCount > 0) {
+      notifyChange();
+      const msg =
+        skippedCount > 0
+          ? `মিডিয়া লাইব্রেরি থেকে ${attachedCount}টি ছবি যুক্ত হয়েছে (${skippedCount}টি আগে থেকেই ছিল)`
+          : `মিডিয়া লাইব্রেরি থেকে ${attachedCount}টি ছবি প্রোডাক্টে যুক্ত হয়েছে!`;
+      setUploadStatus(msg);
+      showToast(msg);
+      setTimeout(() => setUploadStatus(null), 3500);
+    } else if (skippedCount > 0) {
+      setUploadStatus('নির্বাচিত ছবিগুলো ইতিমধ্যেই এই প্রোডাক্টে যুক্ত আছে।');
+      setTimeout(() => setUploadStatus(null), 3000);
+    }
   };
 
   const handleReorderMedia = (nextItems: ProductMediaItem[]) => {
@@ -2325,22 +2653,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       discountPercent: discount,
       rating: initialProduct?.rating || 4.9,
       reviewCount: initialProduct?.reviewCount || 18,
-      images: images.length
-        ? images
-        : [
-            'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800'
-          ],
-      mediaItems: mediaItems.length
-        ? recalculateMediaPositions(mediaItems)
-        : [
-            {
-              id: createMediaItemId('default'),
-              url: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800',
-              position: 0,
-              isCover: true,
-              source: 'url'
-            }
-          ],
+      images: images,
+      mediaItems: recalculateMediaPositions(mediaItems),
       inStock: availableQty > 0,
       stockCount: Number(availableQty) || 0,
       soldCount: initialProduct?.soldCount || 34,
@@ -2412,7 +2726,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
         ...(initialProduct?.seo || {}),
         title: seoTitle || name.trim(),
         description: seoDescription || stripHtmlToText(description).slice(0, 160),
-        ogImage: images[0] || initialProduct?.seo?.ogImage,
+        ogImage: images[0] || '',
         handle: finalProductSlug,
         url: finalProductUrl
       }
@@ -2652,27 +2966,103 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
             />
           </div>
 
-          {/* 3. MEDIA CARD (PAGE 1) */}
+          {/* 3. MEDIA CARD (PAGE 1 — SYNCED WITH CENTRAL MEDIA LIBRARY) */}
           <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-0.5">
                 <label className="text-xs font-bold text-gray-700 block">
                   Media
                 </label>
                 <p className="text-[11px] text-gray-500">
-                  Drag and drop images to rearrange their order. The first image will be used as the cover image.
+                  Drag and drop images to rearrange their order. Uploaded images automatically sync with Content → Media Library.
                 </p>
               </div>
-              <span className="text-[11px] text-gray-400 shrink-0">
-                {images.length} টি ছবি আপলোড করা হয়েছে
-              </span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <select
+                  value={selectedMediaFolder}
+                  onChange={(e) => setSelectedMediaFolder(e.target.value as CmsMediaFolder)}
+                  disabled={isUploadingMedia}
+                  title="Media Library Folder"
+                  className="px-2.5 py-1.5 text-[11px] font-semibold border border-gray-300 rounded-lg bg-gray-50 text-gray-700 outline-none focus:border-[#008060]"
+                >
+                  {availableMediaFolders.map((folder) => (
+                    <option key={folder} value={folder}>
+                      Folder: {folder}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setIsMediaLibraryOpen(true)}
+                  disabled={isUploadingMedia}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#008060]/30 bg-emerald-50 hover:bg-emerald-100 text-[#008060] text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>Select from Media Library</span>
+                </button>
+                <span className="text-[11px] text-gray-400 font-medium pl-1">
+                  {images.length} টি ছবি
+                </span>
+              </div>
             </div>
 
-            {/* Upload status message */}
-            {uploadStatus && (
-              <p className="text-xs text-emerald-600 font-bold bg-emerald-50 p-2 rounded-lg">
-                {uploadStatus}
-              </p>
+            {/* Upload progress indicator */}
+            {isUploadingMedia && uploadProgress && (
+              <div className="p-2.5 rounded-lg bg-sky-50 border border-sky-200 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-sky-800">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    {uploadStatus || 'আপলোড হচ্ছে...'}
+                  </span>
+                  <span>
+                    {uploadProgress.current} / {uploadProgress.total}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-sky-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#008060] transition-all duration-200"
+                    style={{
+                      width: `${Math.max(
+                        10,
+                        Math.round((uploadProgress.current / Math.max(1, uploadProgress.total)) * 100)
+                      )}%`
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Upload status confirmation */}
+            {!isUploadingMedia && uploadStatus && (
+              <div className="text-xs text-emerald-700 font-semibold bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-lg flex items-center justify-between gap-2">
+                <span>{uploadStatus}</span>
+                <button
+                  type="button"
+                  onClick={() => setUploadStatus(null)}
+                  className="text-emerald-600 hover:text-emerald-900 cursor-pointer"
+                  aria-label="Dismiss status"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Upload validation / failure error */}
+            {uploadError && (
+              <div className="text-xs text-rose-700 font-semibold bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {uploadError}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setUploadError(null)}
+                  className="text-rose-600 hover:text-rose-900 cursor-pointer"
+                  aria-label="Dismiss error"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
 
             {/* Drag & Drop Sortable Media Gallery Grid */}
@@ -2681,14 +3071,19 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
               onReorder={handleReorderMedia}
               onSetCover={handleSetCoverMedia}
               onDelete={handleDeleteMedia}
-              onTriggerUpload={() => fileInputRef.current?.click()}
+              onTriggerUpload={() => {
+                if (!isUploadingMedia) fileInputRef.current?.click();
+              }}
+              onOpenLibrary={() => {
+                if (!isUploadingMedia) setIsMediaLibraryOpen(true);
+              }}
             />
 
             <input
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*"
+              accept="image/jpeg,image/jpg,image/png,image/webp,image/avif,image/gif,image/svg+xml"
               onChange={handleFileUpload}
               className="hidden"
             />
@@ -2698,6 +3093,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
               <input
                 type="text"
                 value={imageUrlInput}
+                disabled={isUploadingMedia}
                 onChange={(e) => setImageUrlInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -2706,16 +3102,28 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                   }
                 }}
                 placeholder="অথবা সরাসরি ছবির ওয়েব লিঙ্ক দিন (https://...)"
-                className="flex-1 px-3 py-1.5 text-xs border border-gray-300 rounded-lg outline-none focus:border-[#008060]"
+                className="flex-1 px-3 py-1.5 text-xs border border-gray-300 rounded-lg outline-none focus:border-[#008060] disabled:bg-gray-50"
               />
               <button
                 type="button"
+                disabled={isUploadingMedia || !imageUrlInput.trim()}
                 onClick={handleAddImageUrl}
-                className="px-3 py-1.5 bg-gray-800 hover:bg-gray-900 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 bg-gray-800 hover:bg-gray-900 text-white rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 Add URL
               </button>
             </div>
+
+            {/* Central Media Library Multi-Select Modal */}
+            <MediaLibraryPickerModal
+              open={isMediaLibraryOpen}
+              onClose={() => setIsMediaLibraryOpen(false)}
+              existingUrls={images}
+              defaultFolder={selectedMediaFolder}
+              multiple
+              title="Select Product Images from Media Library"
+              onSelect={handleAttachLibraryAssets}
+            />
           </div>
 
           {/* 4. CATEGORY CARD (DYNAMICALLY SYNCHRONIZED WITH BACKEND COLLECTIONS) */}
@@ -5645,18 +6053,41 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                   <input
                     type="file"
                     ref={categoryFileInputRef}
-                    accept="image/*"
+                    accept="image/jpeg,image/jpg,image/png,image/webp,image/avif,image/gif,image/svg+xml"
                     className="hidden"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const file = e.target.files?.[0];
-                      if (file) {
-                        const reader = new FileReader();
-                        reader.onload = (event) => {
-                          if (event.target?.result) {
-                            setNewCategoryImage(event.target.result as string);
-                          }
-                        };
-                        reader.readAsDataURL(file);
+                      if (!file) return;
+                      setNewCollectionError(null);
+                      try {
+                        const payload = await readImageFileWithMetadata(file);
+                        const res = await cmsApiFetch<{
+                          ok: boolean;
+                          assets?: CmsMediaAsset[];
+                          error?: string;
+                        }>('/api/admin/cms/media/upload', 'super_admin', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            files: [
+                              {
+                                ...payload,
+                                folder: 'Category Images',
+                                title: newCategoryName.trim() || file.name,
+                                altText: newCategoryName.trim() || file.name
+                              }
+                            ]
+                          })
+                        });
+                        if (res.ok && Array.isArray(res.assets) && res.assets[0]?.url) {
+                          setNewCategoryImage(res.assets[0].url);
+                          notifyCmsStorefrontUpdated();
+                        } else {
+                          setNewCollectionError(res.error || 'ক্যাটাগরি ছবি আপলোড করা যায়নি।');
+                        }
+                      } catch (err: any) {
+                        setNewCollectionError(err?.message || 'ক্যাটাগরি ছবি লোড করতে সমস্যা হয়েছে।');
+                      } finally {
+                        if (categoryFileInputRef.current) categoryFileInputRef.current.value = '';
                       }
                     }}
                   />

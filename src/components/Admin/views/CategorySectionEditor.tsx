@@ -139,12 +139,10 @@ export const CategorySectionEditor: React.FC<CategorySectionEditorProps> = ({
 
   // Delete Category
   const handleDeleteCategory = (id: string, name: string) => {
-    if (confirm(`আপনি কি "${name}" ক্যাটাগরিটি ডিলিট করতে চান?`)) {
-      const updated = currentCategories.filter((c) => c.id !== id);
-      handleSaveCategories(updated);
-      if (editingCategory?.id === id) setEditingCategory(null);
-      if (showToast) showToast(`"${name}" ক্যাটাগরি ডিলিট করা হয়েছে`);
-    }
+    const updated = currentCategories.filter((c) => c.id !== id);
+    handleSaveCategories(updated);
+    if (editingCategory?.id === id) setEditingCategory(null);
+    if (showToast) showToast(`"${name}" ক্যাটাগরি ডিলিট করা হয়েছে`);
   };
 
   // Handle local image file upload (Base64)
@@ -153,7 +151,7 @@ export const CategorySectionEditor: React.FC<CategorySectionEditorProps> = ({
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert('ইমেজের সাইজ সর্বোচ্চ 2MB হতে হবে।');
+      if (showToast) showToast('ইমেজের সাইজ সর্বোচ্চ 2MB হতে হবে।');
       return;
     }
 
@@ -174,7 +172,7 @@ export const CategorySectionEditor: React.FC<CategorySectionEditorProps> = ({
   const handleAddNewCategory = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatForm.name?.trim()) {
-      alert('অনুগ্রহ করে ক্যাটাগরির নাম প্রদান করুন');
+      if (showToast) showToast('অনুগ্রহ করে ক্যাটাগরির নাম প্রদান করুন');
       return;
     }
 

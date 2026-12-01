@@ -58,20 +58,41 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
     };
   }, []);
 
-  const filteredOrders = orders.filter((o) => {
+  const safeOrders = Array.isArray(orders) ? orders.filter(Boolean) : [];
+  const safeProducts = Array.isArray(products) ? products.filter(Boolean) : [];
+
+  const parseOrderTimestamp = (rawDate?: string): number | null => {
+    if (!rawDate) return null;
+    const str = String(rawDate).trim();
+    const direct = Date.parse(str);
+    if (!Number.isNaN(direct)) return direct;
+    const lower = str.toLowerCase();
+    const now = Date.now();
+    if (lower.includes('just now') || lower.includes('today')) return now;
+    const minMatch = lower.match(/(\d+)\s*min/);
+    if (minMatch) return now - Number(minMatch[1]) * 60_000;
+    const hrMatch = lower.match(/(\d+)\s*hour/);
+    if (hrMatch) return now - Number(hrMatch[1]) * 3_600_000;
+    const dayMatch = lower.match(/(\d+)\s*day/);
+    if (dayMatch) return now - Number(dayMatch[1]) * 86_400_000;
+    return null;
+  };
+
+  const nowMs = Date.now();
+  const startOfTodayMs = new Date().setHours(0, 0, 0, 0);
+
+  const filteredOrders = safeOrders.filter((o) => {
     if (dateFilter === 'all') return true;
-    const raw = (o.createdAt || '').toLowerCase();
-    if (dateFilter === 'today') {
-      return raw.includes('today') || raw.includes('just now') || raw.includes('min') || raw.includes('hour');
-    }
-    if (dateFilter === '7d') {
-      return !raw.includes('month') && !raw.includes('year');
-    }
+    const ts = parseOrderTimestamp(o.createdAt);
+    if (ts === null) return false;
+    if (dateFilter === 'today') return ts >= startOfTodayMs;
+    if (dateFilter === '7d') return nowMs - ts <= 7 * 86_400_000;
+    if (dateFilter === '30d') return nowMs - ts <= 30 * 86_400_000;
     return true;
   });
 
   const activeValidOrders = filteredOrders.filter((o) => o.status !== 'cancelled');
-  const totalRevenue = activeValidOrders.reduce((acc, o) => acc + o.total, 0);
+  const totalRevenue = activeValidOrders.reduce((acc, o) => acc + (Number(o.total) || 0), 0);
   const cancelledOrdersCount = filteredOrders.filter((o) => o.status === 'cancelled').length;
   const pendingOrders = filteredOrders.filter((o) => o.status === 'pending');
   const deliveredOrders = filteredOrders.filter((o) => o.status === 'delivered');
@@ -79,7 +100,7 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
     filteredOrders.map((o) => (o.phone || o.customerName || '').trim()).filter(Boolean)
   ).size;
   const { lowStockProducts, outOfStockProducts } = getInventoryAlertSummary(
-    products,
+    safeProducts,
     lowThreshold,
     productThresholds
   );
@@ -422,25 +443,27 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
             </div>
 
             <div className="space-y-2">
-              {orders.slice(0, 4).map((ord) => (
+              {safeOrders.slice(0, 4).map((ord, idx) => {
+                const safeOrdId = String(ord.id || `ord-${idx}`);
+                return (
                 <div
-                  key={ord.id}
+                  key={safeOrdId}
                   className="flex items-center justify-between text-xs py-1.5 border-b border-gray-100 last:border-0 hover:bg-gray-50/60 rounded-md px-1 transition-colors"
                 >
                   <div className="truncate pr-2">
                     <button
                       type="button"
                       onClick={() => {
-                        if (onSelectOrder) onSelectOrder(ord.id);
+                        if (onSelectOrder) onSelectOrder(safeOrdId);
                         onNavigate('orders');
                       }}
                       className="font-bold font-mono text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 cursor-pointer"
                     >
-                      <span>{ord.id.startsWith('#') ? ord.id : `#${ord.id}`}</span>
+                      <span>{safeOrdId.startsWith('#') ? safeOrdId : `#${safeOrdId}`}</span>
                       <ExternalLink className="w-2.5 h-2.5 text-blue-500" />
                     </button>
                     <span className="text-[10.5px] text-gray-500 truncate block">
-                      {ord.customerName} • ৳{ord.total.toLocaleString()}
+                      {ord.customerName || 'Customer'} • ৳{(Number(ord.total) || 0).toLocaleString()}
                     </span>
                   </div>
 
@@ -451,10 +474,11 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
                         : 'bg-amber-50 text-amber-800'
                     }`}
                   >
-                    {ord.status}
+                    {ord.status || 'pending'}
                   </span>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -462,29 +486,47 @@ export const ShopifyHomeView: React.FC<ShopifyHomeViewProps> = ({
             <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider text-[11px]">
               Active Sales Channels
             </h3>
-            <div className="space-y-1.5 text-xs">
-              <div className="flex items-center justify-between text-gray-700">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  Online Store
-                </span>
-                <span className="font-mono font-bold text-gray-900">৳{Math.round(totalRevenue * 0.75).toLocaleString()}</span>
-              </div>
-              <div className="flex items-center justify-between text-gray-700">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-500" />
-                  Facebook & Instagram
-                </span>
-                <span className="font-mono font-bold text-gray-900">৳{Math.round(totalRevenue * 0.2).toLocaleString()}</span>
-              </div>
-              <div className="flex items-center justify-between text-gray-700">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-purple-500" />
-                  Point of Sale (POS)
-                </span>
-                <span className="font-mono font-bold text-gray-900">৳{Math.round(totalRevenue * 0.05).toLocaleString()}</span>
-              </div>
-            </div>
+            {(() => {
+              let onlineTotal = 0;
+              let socialTotal = 0;
+              let posTotal = 0;
+              for (const ord of activeValidOrders) {
+                const amt = Number(ord.total) || 0;
+                const ch = String(ord.salesChannel || '').toLowerCase();
+                if (ch.includes('pos') || ch.includes('point of sale')) {
+                  posTotal += amt;
+                } else if (ch.includes('facebook') || ch.includes('instagram') || ch.includes('whatsapp') || ch.includes('social')) {
+                  socialTotal += amt;
+                } else {
+                  onlineTotal += amt;
+                }
+              }
+              return (
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between text-gray-700">
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      Online Store
+                    </span>
+                    <span className="font-mono font-bold text-gray-900">৳{onlineTotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700">
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-blue-500" />
+                      Facebook & Instagram
+                    </span>
+                    <span className="font-mono font-bold text-gray-900">৳{socialTotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700">
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-purple-500" />
+                      Point of Sale (POS)
+                    </span>
+                    <span className="font-mono font-bold text-gray-900">৳{posTotal.toLocaleString()}</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>

@@ -19,16 +19,34 @@ import {
   Layers,
   HelpCircle,
   Info,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Share2,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  AlertCircle,
+  CheckCircle2,
+  Eye
 } from 'lucide-react';
-import { ThemeConfig } from '../../../types';
+import { FooterSocialIconType, FooterSocialLink, ThemeConfig } from '../../../types';
 import { STORE_SETTINGS } from '../../../data/mockData';
 import { BanglaXpressLogo } from '../../BanglaXpressLogo';
+import { SocialBrandIcon } from '../../SocialBrandIcon';
+import {
+  SUPPORTED_SOCIAL_PLATFORMS,
+  buildDefaultFooterSocialLinks,
+  getVisibleFooterSocialLinks,
+  inferSocialIconFromPlatform,
+  normalizeAndValidateSocialLinks,
+  normalizePlatformKey,
+  normalizeUrlKey,
+  validateSocialUrl
+} from '../../../utils/footerSocialLinks';
 
 interface FooterSettingsEditorProps {
   footerConfig: ThemeConfig['footer'];
   onUpdateFooter: (updated: Partial<ThemeConfig['footer']>) => void;
-  onSave?: () => void;
+  onSave?: () => void | Promise<{ ok?: boolean; error?: string } | void>;
   isStandalone?: boolean; // if used inside ThemeCustomizer or full Admin Tab
 }
 
@@ -38,7 +56,19 @@ export const FooterSettingsEditor: React.FC<FooterSettingsEditorProps> = ({
   onSave,
   isStandalone = false
 }) => {
-  const [activeTab, setActiveTab] = useState<'info' | 'categories' | 'customerCare' | 'payments' | 'legal'>('info');
+  const [activeTab, setActiveTab] = useState<'info' | 'social' | 'categories' | 'customerCare' | 'payments' | 'legal'>('info');
+
+  // Social media editor states
+  const [newSocialPlatform, setNewSocialPlatform] = useState('');
+  const [newSocialUrl, setNewSocialUrl] = useState('');
+  const [newSocialIcon, setNewSocialIcon] = useState<FooterSocialIconType>('tiktok');
+  const [newSocialEnabled, setNewSocialEnabled] = useState(true);
+  const [addSocialError, setAddSocialError] = useState<string | null>(null);
+  const [confirmDeleteSocialId, setConfirmDeleteSocialId] = useState<string | null>(null);
+  const [draggedSocialIndex, setDraggedSocialIndex] = useState<number | null>(null);
+  const [dragOverSocialIndex, setDragOverSocialIndex] = useState<number | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   
   // Category quick-add state
   const [newCatLabel, setNewCatLabel] = useState('');
@@ -117,6 +147,149 @@ export const FooterSettingsEditor: React.FC<FooterSettingsEditorProps> = ({
     { label: 'প্রাইভেসি পলিসি', url: '#' },
     { label: 'রিটার্ন পলিসি', url: '#' }
   ];
+
+  const socialLinks: FooterSocialLink[] = React.useMemo(() => {
+    const raw = Array.isArray(footerConfig.socialLinks)
+      ? footerConfig.socialLinks
+      : buildDefaultFooterSocialLinks();
+    return [...raw].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }, [footerConfig.socialLinks]);
+
+  const socialValidation = React.useMemo(
+    () => normalizeAndValidateSocialLinks(socialLinks),
+    [socialLinks]
+  );
+
+  const visiblePreviewSocialLinks = React.useMemo(
+    () => getVisibleFooterSocialLinks(socialLinks),
+    [socialLinks]
+  );
+
+  const commitSocialLinks = (nextLinks: FooterSocialLink[]) => {
+    const reindexed = nextLinks.map((item, idx) => ({ ...item, order: idx }));
+    onUpdateFooter({ socialLinks: reindexed });
+    setSaveFeedback(null);
+  };
+
+  const handleUpdateSocialItem = (
+    id: string,
+    patch: Partial<FooterSocialLink>
+  ) => {
+    const updated = socialLinks.map((item) =>
+      item.id === id ? { ...item, ...patch } : item
+    );
+    commitSocialLinks(updated);
+  };
+
+  const handleMoveSocialItem = (index: number, direction: 'up' | 'down') => {
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (target < 0 || target >= socialLinks.length) return;
+    const copy = [...socialLinks];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(target, 0, moved);
+    commitSocialLinks(copy);
+  };
+
+  const handleDropSocialItem = (dropIndex: number) => {
+    if (draggedSocialIndex === null || draggedSocialIndex === dropIndex) {
+      setDraggedSocialIndex(null);
+      setDragOverSocialIndex(null);
+      return;
+    }
+    const copy = [...socialLinks];
+    const [moved] = copy.splice(draggedSocialIndex, 1);
+    copy.splice(dropIndex, 0, moved);
+    commitSocialLinks(copy);
+    setDraggedSocialIndex(null);
+    setDragOverSocialIndex(null);
+  };
+
+  const handleAddSocialLink = () => {
+    const platformTrimmed = newSocialPlatform.trim();
+    if (!platformTrimmed) {
+      setAddSocialError('Please enter a platform name (e.g., TikTok, LinkedIn, X).');
+      return;
+    }
+    const platformKey = normalizePlatformKey(platformTrimmed);
+    if (socialLinks.some((s) => normalizePlatformKey(s.platform) === platformKey)) {
+      setAddSocialError(`"${platformTrimmed}" already exists in your social media list.`);
+      return;
+    }
+
+    const urlCheck = validateSocialUrl(newSocialUrl);
+    if (!urlCheck.valid) {
+      setAddSocialError(urlCheck.error || 'Please enter a valid URL starting with https:// or http://');
+      return;
+    }
+
+    const urlKey = normalizeUrlKey(urlCheck.normalized);
+    if (socialLinks.some((s) => normalizeUrlKey(s.url) === urlKey)) {
+      setAddSocialError('This URL is already assigned to another social platform.');
+      return;
+    }
+
+    const slug = platformKey.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'social';
+    const newItem: FooterSocialLink = {
+      id: `social-${slug}-${Date.now().toString(36)}`,
+      platform: platformTrimmed,
+      url: urlCheck.normalized,
+      icon: newSocialIcon,
+      enabled: newSocialEnabled,
+      order: socialLinks.length
+    };
+
+    commitSocialLinks([...socialLinks, newItem]);
+    setNewSocialPlatform('');
+    setNewSocialUrl('');
+    setAddSocialError(null);
+  };
+
+  const handleDeleteSocialLink = (id: string) => {
+    const filtered = socialLinks.filter((s) => s.id !== id);
+    commitSocialLinks(filtered);
+    setConfirmDeleteSocialId(null);
+  };
+
+  const handleResetDefaultSocialLinks = () => {
+    commitSocialLinks(buildDefaultFooterSocialLinks());
+    setAddSocialError(null);
+    setConfirmDeleteSocialId(null);
+  };
+
+  const handleSaveFooterClick = async () => {
+    setSaveFeedback(null);
+    if (!socialValidation.valid) {
+      setActiveTab('social');
+      setSaveFeedback({
+        type: 'error',
+        message: socialValidation.errors[0] || 'Please fix invalid social media link fields before saving.'
+      });
+      return;
+    }
+    if (!onSave) return;
+    setIsSaving(true);
+    try {
+      const result = await onSave();
+      if (result && typeof result === 'object' && result.ok === false) {
+        setSaveFeedback({
+          type: 'error',
+          message: result.error || 'Failed to save footer settings.'
+        });
+      } else {
+        setSaveFeedback({
+          type: 'success',
+          message: 'Footer & Social Media settings saved and synced live!'
+        });
+      }
+    } catch (err) {
+      setSaveFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Unexpected error saving footer settings.'
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   // Handlers for lists
   const handleAddCategoryItem = () => {
@@ -207,13 +380,41 @@ export const FooterSettingsEditor: React.FC<FooterSettingsEditorProps> = ({
           {onSave && (
             <button
               type="button"
-              onClick={onSave}
-              className="px-4 py-2 bg-[#008060] hover:bg-[#006e52] text-white font-bold rounded-lg text-xs flex items-center gap-2 shadow-xs cursor-pointer"
+              onClick={handleSaveFooterClick}
+              disabled={isSaving}
+              className="px-4 py-2 bg-[#008060] hover:bg-[#006e52] text-white font-bold rounded-lg text-xs flex items-center gap-2 shadow-xs cursor-pointer disabled:opacity-60"
             >
               <Save className="w-4 h-4" />
-              <span>সেভ ও লাইভ আপডেট করুন</span>
+              <span>{isSaving ? 'সংরক্ষণ হচ্ছে...' : 'সেভ ও লাইভ আপডেট করুন'}</span>
             </button>
           )}
+        </div>
+      )}
+
+      {/* Save / Validation Banner */}
+      {saveFeedback && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+            saveFeedback.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            {saveFeedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{saveFeedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaveFeedback(null)}
+            className="text-[11px] font-bold opacity-70 hover:opacity-100 cursor-pointer px-1.5"
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -230,6 +431,19 @@ export const FooterSettingsEditor: React.FC<FooterSettingsEditorProps> = ({
         >
           <Phone className="w-3.5 h-3.5 text-rose-500" />
           <span>ব্র্যান্ড ও যোগাযোগ</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('social')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+            activeTab === 'social'
+              ? 'bg-white text-gray-900 shadow-2xs font-bold'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+          }`}
+        >
+          <Share2 className="w-3.5 h-3.5 text-sky-600" />
+          <span>Social Media Links ({visiblePreviewSocialLinks.length}/{socialLinks.length})</span>
         </button>
 
         <button
@@ -466,6 +680,497 @@ export const FooterSettingsEditor: React.FC<FooterSettingsEditorProps> = ({
                 placeholder="Banasree Project, East Rampura, Dhaka-1219, Bangladesh"
                 className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs outline-none focus:border-emerald-600"
               />
+            </div>
+          </div>
+
+          {/* Quick Bridge to Social Media Links */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                {visiblePreviewSocialLinks.slice(0, 5).map((item) => (
+                  <SocialBrandIcon key={item.id} icon={item.icon} size={22} />
+                ))}
+              </div>
+              <div className="text-xs">
+                <p className="font-bold text-gray-800">
+                  Footer Social Media Icons ({visiblePreviewSocialLinks.length} Active)
+                </p>
+                <p className="text-[11px] text-gray-500">
+                  Facebook, YouTube, Instagram ও অন্যান্য সোশ্যাল লিংক যোগ/এডিট ও রিঅর্ডার করুন
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('social')}
+              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Manage Social Links</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1B: SOCIAL MEDIA LINKS MANAGEMENT */}
+      {activeTab === 'social' && (
+        <div className="space-y-4">
+          {/* Live Storefront Footer Preview Card */}
+          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-100">
+              <div className="flex items-center gap-2 text-xs font-bold text-gray-800">
+                <Eye className="w-4 h-4 text-sky-600" />
+                <span>Live Preview — Footer Column 1 Social Icons</span>
+              </div>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                {visiblePreviewSocialLinks.length} visible on storefront
+              </span>
+            </div>
+
+            <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 text-slate-400">
+              <div className="space-y-1.5 text-xs">
+                <div className="flex items-start gap-2 text-slate-400">
+                  <MapPin className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <span>{address}</span>
+                </div>
+              </div>
+
+              <div className="pt-3 mt-1">
+                {visiblePreviewSocialLinks.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    {visiblePreviewSocialLinks.map((social) => (
+                      <a
+                        key={social.id}
+                        href={social.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`${social.platform}: ${social.url}`}
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-lg transition-all duration-200 hover:scale-110 hover:-translate-y-0.5"
+                      >
+                        <SocialBrandIcon icon={social.icon} size={30} />
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] italic text-slate-500">
+                    No active social icons with valid URLs. Enable or add a platform below to display icons in the footer.
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-800 text-[11px] text-slate-500">
+                {copyrightText}
+              </div>
+            </div>
+          </div>
+
+          {/* Manage Existing Social Links */}
+          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-gray-100">
+              <div>
+                <h3 className="text-xs font-bold text-gray-800 flex items-center gap-2">
+                  <Share2 className="w-4 h-4 text-sky-600" />
+                  <span>Social Media Links ({socialLinks.length})</span>
+                </h3>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  Drag cards or use arrows to reorder icons. Toggle visibility, edit URLs, or remove entries.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleResetDefaultSocialLinks}
+                  className="px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Restore Defaults</span>
+                </button>
+                {onSave && (
+                  <button
+                    type="button"
+                    onClick={handleSaveFooterClick}
+                    disabled={isSaving}
+                    className="px-3 py-1.5 bg-[#008060] hover:bg-[#006e52] text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-60"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{isSaving ? 'Saving...' : 'Save Changes'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {!socialValidation.valid && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold block">Validation Issue:</span>
+                  <span>{socialValidation.errors[0]}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              {socialLinks.length === 0 ? (
+                <div className="p-6 text-center bg-gray-50 border border-dashed border-gray-300 rounded-xl text-xs text-gray-500">
+                  No social media links configured yet. Use the form below to add Facebook, YouTube, Instagram, or other platforms.
+                </div>
+              ) : (
+                socialLinks.map((item, idx) => {
+                  const urlCheck = validateSocialUrl(item.url);
+                  const isDupPlatform =
+                    socialLinks.filter(
+                      (other) => normalizePlatformKey(other.platform) === normalizePlatformKey(item.platform)
+                    ).length > 1;
+                  const isDupUrl =
+                    urlCheck.valid &&
+                    socialLinks.filter(
+                      (other) => normalizeUrlKey(other.url) === normalizeUrlKey(item.url)
+                    ).length > 1;
+                  const isConfirmingDelete = confirmDeleteSocialId === item.id;
+
+                  return (
+                    <div
+                      key={item.id}
+                      draggable
+                      onDragStart={() => setDraggedSocialIndex(idx)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverSocialIndex !== idx) setDragOverSocialIndex(idx);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverSocialIndex === idx) setDragOverSocialIndex(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        handleDropSocialItem(idx);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedSocialIndex(null);
+                        setDragOverSocialIndex(null);
+                      }}
+                      className={`p-3 rounded-xl border transition-all ${
+                        dragOverSocialIndex === idx
+                          ? 'border-sky-500 bg-sky-50/40 ring-2 ring-sky-200'
+                          : item.enabled
+                          ? 'bg-gray-50/70 border-gray-200'
+                          : 'bg-gray-100/70 border-gray-200 opacity-75'
+                      }`}
+                    >
+                      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+                        {/* Drag handle + Order arrows + Brand Icon */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            title="Drag to reorder"
+                            className="cursor-grab active:cursor-grabbing text-gray-400 hover:text-gray-700 p-1 rounded"
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </span>
+                          <div className="flex flex-col gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveSocialItem(idx, 'up')}
+                              disabled={idx === 0}
+                              title="Move up"
+                              className="p-0.5 text-gray-500 hover:text-gray-900 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveSocialItem(idx, 'down')}
+                              disabled={idx === socialLinks.length - 1}
+                              title="Move down"
+                              className="p-0.5 text-gray-500 hover:text-gray-900 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
+                          <div className="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center border border-slate-800 shrink-0">
+                            <SocialBrandIcon icon={item.icon} size={28} />
+                          </div>
+                        </div>
+
+                        {/* Fields */}
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                          <div className="sm:col-span-3">
+                            <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                              Platform Name
+                            </label>
+                            <input
+                              type="text"
+                              value={item.platform}
+                              onChange={(e) =>
+                                handleUpdateSocialItem(item.id, { platform: e.target.value })
+                              }
+                              placeholder="e.g. Facebook"
+                              className={`w-full px-2.5 py-1.5 bg-white border rounded-lg text-xs font-semibold outline-none ${
+                                !item.platform.trim() || isDupPlatform
+                                  ? 'border-rose-400 focus:border-rose-500'
+                                  : 'border-gray-300 focus:border-emerald-600'
+                              }`}
+                            />
+                            {isDupPlatform && (
+                              <span className="text-[10px] text-rose-600 block mt-0.5">
+                                Duplicate platform name
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                              Icon Style
+                            </label>
+                            <select
+                              value={item.icon}
+                              onChange={(e) =>
+                                handleUpdateSocialItem(item.id, {
+                                  icon: e.target.value as FooterSocialIconType
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-medium outline-none focus:border-emerald-600"
+                            >
+                              {SUPPORTED_SOCIAL_PLATFORMS.map((opt) => (
+                                <option key={opt.icon} value={opt.icon}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-6">
+                            <label className="text-[10px] font-bold text-gray-500 uppercase block mb-0.5">
+                              Destination URL
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="url"
+                                value={item.url}
+                                onChange={(e) =>
+                                  handleUpdateSocialItem(item.id, { url: e.target.value })
+                                }
+                                placeholder="https://..."
+                                className={`flex-1 px-2.5 py-1.5 bg-white border rounded-lg text-xs outline-none ${
+                                  !urlCheck.valid || isDupUrl
+                                    ? 'border-rose-400 focus:border-rose-500'
+                                    : 'border-gray-300 focus:border-emerald-600'
+                                }`}
+                              />
+                              {urlCheck.valid && (
+                                <a
+                                  href={urlCheck.normalized}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Open link in new tab"
+                                  className="p-1.5 text-gray-500 hover:text-sky-600 bg-white border border-gray-300 rounded-lg"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
+                            {(!urlCheck.valid || isDupUrl) && (
+                              <span className="text-[10px] text-rose-600 block mt-0.5">
+                                {isDupUrl ? 'Duplicate URL already exists.' : urlCheck.error}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Enable Toggle + Delete */}
+                        <div className="flex items-center justify-between lg:justify-end gap-3 shrink-0 pt-1 lg:pt-4">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={item.enabled}
+                            aria-label={`Toggle ${item.platform} visibility`}
+                            onClick={() =>
+                              handleUpdateSocialItem(item.id, { enabled: !item.enabled })
+                            }
+                            className="flex items-center gap-2 cursor-pointer"
+                          >
+                            <span
+                              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                                item.enabled ? 'bg-emerald-600' : 'bg-gray-300'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-2xs ${
+                                  item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                                }`}
+                              />
+                            </span>
+                            <span
+                              className={`text-[11px] font-bold ${
+                                item.enabled ? 'text-emerald-700' : 'text-gray-500'
+                              }`}
+                            >
+                              {item.enabled ? 'Enabled' : 'Disabled'}
+                            </span>
+                          </button>
+
+                          {isConfirmingDelete ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSocialLink(item.id)}
+                                className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold rounded cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteSocialId(null)}
+                                className="px-2 py-1 bg-gray-200 hover:bg-gray-300 text-gray-700 text-[11px] font-semibold rounded cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSocialId(item.id)}
+                              title={`Remove ${item.platform}`}
+                              className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Add New Social Media Platform Form */}
+          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+              <h4 className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                <Plus className="w-4 h-4 text-emerald-600" />
+                <span>Add New Social Media Platform</span>
+              </h4>
+              <span className="text-[11px] text-gray-500">
+                Supports TikTok, LinkedIn, Pinterest, X, WhatsApp & custom links
+              </span>
+            </div>
+
+            {/* Quick-pick chips */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-gray-500 mr-1">Quick Pick:</span>
+              {SUPPORTED_SOCIAL_PLATFORMS.filter(
+                (opt) =>
+                  opt.icon !== 'globe' &&
+                  !socialLinks.some(
+                    (s) => normalizePlatformKey(s.platform) === normalizePlatformKey(opt.label)
+                  )
+              ).map((opt) => (
+                <button
+                  key={opt.icon}
+                  type="button"
+                  onClick={() => {
+                    setNewSocialPlatform(opt.label);
+                    setNewSocialIcon(opt.icon);
+                    setNewSocialUrl(opt.defaultUrl);
+                    setAddSocialError(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-[11px] font-semibold text-gray-700 cursor-pointer transition-colors"
+                >
+                  <SocialBrandIcon icon={opt.icon} size={14} />
+                  <span>+ {opt.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-3">
+                <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                  Platform Name
+                </label>
+                <input
+                  type="text"
+                  value={newSocialPlatform}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewSocialPlatform(val);
+                    setNewSocialIcon(inferSocialIconFromPlatform(val));
+                    setAddSocialError(null);
+                  }}
+                  placeholder="e.g. TikTok"
+                  className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                  Brand Icon
+                </label>
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center shrink-0">
+                    <SocialBrandIcon icon={newSocialIcon} size={22} />
+                  </div>
+                  <select
+                    value={newSocialIcon}
+                    onChange={(e) => setNewSocialIcon(e.target.value as FooterSocialIconType)}
+                    className="flex-1 px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white outline-none focus:border-emerald-600"
+                  >
+                    {SUPPORTED_SOCIAL_PLATFORMS.map((opt) => (
+                      <option key={opt.icon} value={opt.icon}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="sm:col-span-4">
+                <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                  Social Media URL (https://...)
+                </label>
+                <input
+                  type="url"
+                  value={newSocialUrl}
+                  onChange={(e) => {
+                    setNewSocialUrl(e.target.value);
+                    setAddSocialError(null);
+                  }}
+                  placeholder={
+                    SUPPORTED_SOCIAL_PLATFORMS.find((p) => p.icon === newSocialIcon)?.placeholder ||
+                    'https://...'
+                  }
+                  className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex items-center gap-2">
+                <label className="flex items-center gap-1.5 text-xs font-medium text-gray-700 cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={newSocialEnabled}
+                    onChange={(e) => setNewSocialEnabled(e.target.checked)}
+                    className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>Active</span>
+                </label>
+              </div>
+            </div>
+
+            {addSocialError && (
+              <div className="p-2 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                <span>{addSocialError}</span>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleAddSocialLink}
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Social Platform</span>
+              </button>
             </div>
           </div>
         </div>

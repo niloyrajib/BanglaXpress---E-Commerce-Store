@@ -72,7 +72,22 @@ export const getStoredAdminNotifications = (): AdminOrderNotification[] => {
     const raw = localStorage.getItem(ADMIN_NOTIFICATIONS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((n): n is AdminOrderNotification => Boolean(n && typeof n === 'object'))
+      .map((n) => ({
+        ...n,
+        id: String(n.id || `notif-${Math.random().toString(36).slice(2, 7)}`),
+        orderId: String(n.orderId || ''),
+        customerName: String(n.customerName || 'Customer'),
+        phone: String(n.phone || ''),
+        total: Number(n.total) || 0,
+        itemsCount: Number(n.itemsCount) || 0,
+        paymentMethod: String(n.paymentMethod || 'COD'),
+        createdAt: String(n.createdAt || ''),
+        read: Boolean(n.read),
+        message: String(n.message || '')
+      }));
   } catch {
     return [];
   }
@@ -145,13 +160,18 @@ export const playNewOrderChime = () => {
 };
 
 export const recordNewOrderNotification = (order: Order): AdminOrderNotification => {
+  const orderId = String(order?.id || `ORD-${Date.now()}`);
   const seenIds = getSeenOrderIds();
-  seenIds.add(order.id);
+  seenIds.add(orderId);
   saveSeenOrderIds(seenIds);
 
-  const itemsCount = order.items.reduce((sum, it) => sum + it.quantity, 0);
+  const safeItems = Array.isArray(order?.items) ? order.items : [];
+  const itemsCount = safeItems.reduce((sum, it) => sum + (Number(it?.quantity) || 0), 0);
+  const totalAmount = Number(order?.total) || 0;
+  const customerName = String(order?.customerName || 'Customer');
+  const paymentMethod = String(order?.paymentMethod || 'cod').toUpperCase();
   const existing = getStoredAdminNotifications();
-  const alreadyExists = existing.find((n) => n.orderId === order.id && n.type === 'new_order');
+  const alreadyExists = existing.find((n) => n.orderId === orderId && n.type === 'new_order');
   if (alreadyExists) {
     return alreadyExists;
   }
@@ -159,17 +179,17 @@ export const recordNewOrderNotification = (order: Order): AdminOrderNotification
   const notification: AdminOrderNotification = {
     id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     type: 'new_order',
-    orderId: order.id,
-    customerName: order.customerName,
-    phone: order.phone,
-    customerEmail: order.customerEmail,
-    total: order.total,
+    orderId,
+    customerName,
+    phone: String(order?.phone || ''),
+    customerEmail: order?.customerEmail,
+    total: totalAmount,
     itemsCount,
-    paymentMethod: order.paymentMethod.toUpperCase(),
+    paymentMethod,
     createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     timestampMs: Date.now(),
     read: false,
-    message: `নতুন অর্ডার ${order.id} — ${order.customerName} (৳${order.total.toLocaleString()})`
+    message: `নতুন অর্ডার ${orderId} — ${customerName} (৳${totalAmount.toLocaleString()})`
   };
 
   saveAdminNotifications([notification, ...existing]);
@@ -185,30 +205,37 @@ export const recordNewOrderNotification = (order: Order): AdminOrderNotification
  * Detects any newly arrived orders not yet recorded in seen IDs (e.g., from another tab or prior to Admin open).
  */
 export const syncNotificationsWithOrders = (orders: Order[]): AdminOrderNotification[] => {
+  if (!Array.isArray(orders) || orders.length === 0) return [];
   const seenIds = getSeenOrderIds();
   const existing = getStoredAdminNotifications();
   const newlyDetected: AdminOrderNotification[] = [];
 
   for (const order of orders) {
-    if (!seenIds.has(order.id)) {
-      seenIds.add(order.id);
-      const alreadyHasNotif = existing.some((n) => n.orderId === order.id && n.type === 'new_order');
+    if (!order || typeof order !== 'object' || !order.id) continue;
+    const orderId = String(order.id);
+    if (!seenIds.has(orderId)) {
+      seenIds.add(orderId);
+      const alreadyHasNotif = existing.some((n) => n.orderId === orderId && n.type === 'new_order');
       if (!alreadyHasNotif) {
-        const itemsCount = order.items.reduce((sum, it) => sum + it.quantity, 0);
+        const safeItems = Array.isArray(order.items) ? order.items : [];
+        const itemsCount = safeItems.reduce((sum, it) => sum + (Number(it?.quantity) || 0), 0);
+        const totalAmount = Number(order.total) || 0;
+        const customerName = String(order.customerName || 'Customer');
+        const paymentMethod = String(order.paymentMethod || 'cod').toUpperCase();
         newlyDetected.push({
-          id: `notif-${Date.now()}-${order.id}-${Math.random().toString(36).slice(2, 5)}`,
+          id: `notif-${Date.now()}-${orderId}-${Math.random().toString(36).slice(2, 5)}`,
           type: 'new_order',
-          orderId: order.id,
-          customerName: order.customerName,
-          phone: order.phone,
+          orderId,
+          customerName,
+          phone: String(order.phone || ''),
           customerEmail: order.customerEmail,
-          total: order.total,
+          total: totalAmount,
           itemsCount,
-          paymentMethod: order.paymentMethod.toUpperCase(),
+          paymentMethod,
           createdAt: order.createdAt || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           timestampMs: Date.now(),
           read: false,
-          message: `নতুন অর্ডার ${order.id} — ${order.customerName} (৳${order.total.toLocaleString()})`
+          message: `নতুন অর্ডার ${orderId} — ${customerName} (৳${totalAmount.toLocaleString()})`
         });
       }
     }
@@ -267,10 +294,11 @@ export const buildOrderStatusTemplates = (
   targetStatus: OrderStatus,
   language: 'bn' | 'en' = 'bn'
 ): CustomerStatusTemplate => {
-  const cleanId = order.id.startsWith('#') ? order.id : `#${order.id}`;
-  const courier = order.courierName || 'Steadfast Courier';
-  const tracking = order.trackingNumber || `EXP-${order.id.replace('#', '')}`;
-  const totalStr = `৳${order.total.toLocaleString()}`;
+  const safeId = String(order?.id || '');
+  const cleanId = safeId.startsWith('#') ? safeId : `#${safeId}`;
+  const courier = order?.courierName || 'Steadfast Courier';
+  const tracking = order?.trackingNumber || `EXP-${safeId.replace('#', '')}`;
+  const totalStr = `৳${(Number(order?.total) || 0).toLocaleString()}`;
   const dueTextBn =
     order.paymentStatus === 'paid'
       ? 'পেমেন্ট: পরিশোধিত (Paid)'
