@@ -27,7 +27,7 @@ import type {
   SeoMarketingBootstrapPayload,
   SeoMarketingSubmenuTab
 } from '../../../types/seoMarketing';
-import { formatSyncTime, triggerPrintReport } from './shared';
+import { formatSyncTime, safeParseJsonResponse, triggerPrintReport } from './shared';
 import { adminFetch } from '../../../utils/adminAuth';
 
 // ============================================================
@@ -84,7 +84,7 @@ export const AiRecommendationsView: React.FC<AiRecommendationsViewProps> = ({
             metaAdsReport?.connected && !metaAdsReport.error ? metaAdsReport.summary : null
         })
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) {
         throw new Error(json.error || 'AI Recommendations request failed.');
       }
@@ -104,7 +104,7 @@ export const AiRecommendationsView: React.FC<AiRecommendationsViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status })
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) throw new Error(json.error || 'Update failed');
       onBootstrapUpdated(json.data);
       showToast(
@@ -335,7 +335,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
           alertRules: alertsDraft
         })
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) throw new Error(json.error || 'Failed to save');
       onBootstrapUpdated(json.data);
       showToast('Automated report schedule & alert rules saved!');
@@ -368,7 +368,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(intForm)
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) throw new Error(json.error || 'Failed to save credentials');
       onBootstrapUpdated(json.data);
       setEditingProvider(null);
@@ -386,7 +386,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
       const res = await adminFetch(`/api/admin/seo-marketing/integrations/${provider}/test`, {
         method: 'POST'
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (json.data) onBootstrapUpdated(json.data);
       showToast(json.message || (json.ok ? 'Connection verified!' : 'Connection test failed.'));
     } catch (err: any) {
@@ -402,7 +402,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
       const res = await adminFetch(`/api/admin/seo-marketing/integrations/${provider}/disconnect`, {
         method: 'POST'
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (json.data) onBootstrapUpdated(json.data);
       showToast('Integration disconnected and stored tokens wiped from encrypted vault.');
     } catch (err: any) {
@@ -435,7 +435,7 @@ export const ReportsAlertsAndIntegrationsView: React.FC<
       const res = await adminFetch(
         `/api/admin/seo-marketing/integrations/google/oauth-url?provider=${provider}`
       );
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) {
         showToast(json.error || 'Save Google OAuth Client ID & Secret first.');
         return;

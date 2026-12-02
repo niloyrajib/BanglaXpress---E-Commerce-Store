@@ -87,6 +87,31 @@ export function triggerPrintReport(): void {
   }
 }
 
+export async function safeParseJsonResponse<T = any>(res: Response): Promise<T> {
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    if (!res.ok) {
+      throw new Error(`Request failed with HTTP ${res.status}`);
+    }
+    return {} as T;
+  }
+  if (trimmed.startsWith('<')) {
+    throw new Error(
+      `Server returned an HTML response (HTTP ${res.status}) instead of JSON. Please ensure the backend server is up to date and try again.`
+    );
+  }
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    throw new Error(
+      res.ok
+        ? 'Received an invalid JSON response from server.'
+        : `Server request failed (HTTP ${res.status}).`
+    );
+  }
+}
+
 interface DateRangeFilterBarProps {
   value: DateRangeSelection;
   onChange: (next: DateRangeSelection) => void;

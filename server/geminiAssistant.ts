@@ -1,5 +1,6 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import { OFFICIAL_CATEGORIES } from '../src/utils/categoryTaxonomy.ts';
+import { generateGeminiContentResilient, stripMarkdownJsonFences } from './geminiClient.ts';
 
 export interface AiAssistRequestPayload {
   task: 'full_enrichment' | 'translate_bn' | 'seo_only' | 'faqs_only';
@@ -30,22 +31,6 @@ export interface AiAssistResponsePayload {
 export async function runGeminiProductAssistant(
   payload: AiAssistRequestPayload
 ): Promise<AiAssistResponsePayload> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error(
-      'GEMINI_API_KEY is not configured in the server environment. Configure your Gemini API key in Settings > Secrets to run AI enrichment.'
-    );
-  }
-
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build'
-      }
-    }
-  });
-
   const allowedCategoryList = OFFICIAL_CATEGORIES.map((c) => c.name).join(', ');
   const specsJson = JSON.stringify(payload.specifications || {}, null, 2);
 
@@ -66,8 +51,7 @@ Retrieved Supplier Source:
 - Task Mode: ${payload.task}
 `.trim();
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+  const { response, modelUsed } = await generateGeminiContentResilient({
     contents: prompt,
     config: {
       systemInstruction:
@@ -128,7 +112,7 @@ Retrieved Supplier Source:
     }
   });
 
-  const text = (response.text ?? '{}').trim();
+  const text = stripMarkdownJsonFences(response.text);
   const parsed = JSON.parse(text) as {
     suggestedTitleEn: string;
     suggestedTitleBn: string;
@@ -164,6 +148,6 @@ Retrieved Supplier Source:
     seoMetaTitle: parsed.seoMetaTitle || parsed.suggestedTitleEn,
     seoMetaDescription: parsed.seoMetaDescription || parsed.shortDescriptionEn,
     faqs: Array.isArray(parsed.faqs) ? parsed.faqs.slice(0, 6) : [],
-    modelUsed: 'gemini-4-hydrogen'
+    modelUsed
   };
 }

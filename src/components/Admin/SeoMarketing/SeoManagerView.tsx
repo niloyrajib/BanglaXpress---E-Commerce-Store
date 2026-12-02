@@ -18,7 +18,7 @@ import type {
   SeoPageMetadataRecord,
   SeoPageType
 } from '../../../types/seoMarketing';
-import { ScoreBadge } from './shared';
+import { ScoreBadge, safeParseJsonResponse } from './shared';
 import { adminFetch } from '../../../utils/adminAuth';
 
 interface SeoManagerViewProps {
@@ -119,7 +119,7 @@ export const SeoManagerView: React.FC<SeoManagerViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) {
         throw new Error(json.error || 'Failed to save SEO metadata.');
       }
@@ -151,7 +151,7 @@ export const SeoManagerView: React.FC<SeoManagerViewProps> = ({
           images: (draft.imageAlts || []).map((i) => i.url)
         })
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) {
         throw new Error(json.error || 'AI SEO Writer failed.');
       }
@@ -196,7 +196,7 @@ export const SeoManagerView: React.FC<SeoManagerViewProps> = ({
           slug: newPageSlug.trim()
         })
       });
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) throw new Error(json.error || 'Failed to create page');
       onBootstrapUpdated(json.data);
       setSelectedKey(json.record.pageKey);

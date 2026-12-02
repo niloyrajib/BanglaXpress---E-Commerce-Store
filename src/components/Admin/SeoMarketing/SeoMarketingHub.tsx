@@ -9,7 +9,7 @@ import type {
   SeoMarketingBootstrapPayload,
   SeoMarketingSubmenuTab
 } from '../../../types/seoMarketing';
-import { buildDateRangeFromPreset } from './shared';
+import { buildDateRangeFromPreset, safeParseJsonResponse } from './shared';
 import { SeoOverviewView } from './SeoOverviewView';
 import { SeoManagerView } from './SeoManagerView';
 import { AeoManagerView } from './AeoManagerView';
@@ -59,7 +59,7 @@ export const SeoMarketingHub: React.FC<SeoMarketingHubProps> = ({
   const fetchBootstrap = useCallback(async () => {
     try {
       const res = await adminFetch('/api/admin/seo-marketing/bootstrap');
-      const json = await res.json();
+      const json = await safeParseJsonResponse(res);
       if (!res.ok || !json.ok) {
         throw new Error(json.error || 'Failed to load SEO & Marketing dashboard');
       }

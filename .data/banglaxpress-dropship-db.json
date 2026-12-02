@@ -470,12 +470,12 @@
       "connectionStatus": "connected",
       "authStatus": "oauth_token_active",
       "integrationProviderMode": "official_api",
-      "lastSyncAt": "2026-12-01T09:31:00.045Z",
+      "lastSyncAt": "2026-12-02T16:47:57.304Z",
       "lastTestedAt": "2026-11-14T18:43:10.429Z",
       "lastError": null,
       "syncInterval": "6h",
       "autoSyncEnabled": true,
-      "nextScheduledSyncAt": "2026-12-01T15:31:00.045Z",
+      "nextScheduledSyncAt": "2026-12-02T22:47:57.304Z",
       "importedProductsCount": 0,
       "activeProductsCount": 0,
       "supplierOrdersCount": 0,
@@ -731,6 +731,20 @@
   "supplier_inventory_history": [],
   "supplier_sync_logs": [
     {
+      "id": "sync-1796230077304-742",
+      "supplierId": "1688",
+      "trigger": "scheduled",
+      "status": "success",
+      "productsChecked": 0,
+      "productsUpdated": 0,
+      "unavailableDetected": 0,
+      "errorCount": 0,
+      "durationMs": 1,
+      "message": "No imported products queued for this supplier yet.",
+      "startedAt": "2026-12-02T16:47:57.303Z",
+      "finishedAt": "2026-12-02T16:47:57.304Z"
+    },
+    {
       "id": "sync-1796117460045-935",
       "supplierId": "1688",
       "trigger": "scheduled",
@@ -925,6 +939,17 @@
     }
   ],
   "integration_logs": [
+    {
+      "id": "log-1796230077304-881",
+      "timestamp": "2026-12-02T16:47:57.304Z",
+      "actor": "Sync Scheduler",
+      "actorRole": "inventory_manager",
+      "supplierId": "1688",
+      "action": "Scheduled price & stock sync (success)",
+      "category": "sync",
+      "status": "success",
+      "details": "No imported products queued for this supplier yet."
+    },
     {
       "id": "log-1796127180371-42",
       "timestamp": "2026-12-01T12:13:00.371Z",
@@ -3108,7 +3133,112 @@
       "bx_test_dedup_99",
       "bx_test_dedup_1"
     ],
-    "aiRecommendations": [],
+    "aiRecommendations": [
+      {
+        "id": "ai-rec-1796231366852-0",
+        "priority": "high",
+        "category": "seo",
+        "title": "Optimize All Products Catalog Metadata and Body Copy",
+        "evidence": "The All Products Catalog page has a score of 74, a short meta description of 90 chars, an absent focus keyword in the meta description, a missing Open Graph image, and thin body copy of only 13 words.",
+        "impactSummary": "Enhances visibility in search engine results pages, increases click-through rates with complete social sharing previews, and provides richer context for search engines.",
+        "actionType": "update_metadata",
+        "actionPayload": {
+          "pageKey": "static:all-products"
+        },
+        "status": "pending_review"
+      },
+      {
+        "id": "ai-rec-1796231366852-1",
+        "priority": "high",
+        "category": "seo",
+        "title": "Fix Frequently Asked Questions Page SEO Title and H1",
+        "evidence": "The Frequently Asked Questions page scored 78, with a meta description of 90 chars, a focus keyword \"banglaxpress faq cash on delivery\" missing from the SEO title, and a missing primary H1 heading.",
+        "impactSummary": "Improves keyword relevance and user navigation experience by establishing a clear document hierarchy.",
+        "actionType": "update_metadata",
+        "actionPayload": {
+          "pageKey": "cms:page-faq"
+        },
+        "status": "pending_review"
+      },
+      {
+        "id": "ai-rec-1796231366852-2",
+        "priority": "medium",
+        "category": "seo",
+        "title": "Enhance Computer & IT Accessories Metadata and Content",
+        "evidence": "The Computer & IT Accessories collection scored 79, featuring a short 61-character meta description, an absent focus keyword in the description, and thin body copy of 10 words.",
+        "impactSummary": "Richer category content and descriptive metadata improve search matching for specific IT and computer accessory queries.",
+        "actionType": "update_metadata",
+        "actionPayload": {
+          "pageKey": "collection:col-2"
+        },
+        "status": "pending_review"
+      },
+      {
+        "id": "ai-rec-1796231366852-3",
+        "priority": "medium",
+        "category": "seo",
+        "title": "Update Best Sellers Collection Metadata and Body Content",
+        "evidence": "The Best Sellers collection page scored 79 with a 61-character meta description, no focus keyword in the meta description, and only 8 words of body copy.",
+        "impactSummary": "Expands organic search reach and properly informs potential buyers about top-performing store offerings.",
+        "actionType": "update_metadata",
+        "actionPayload": {
+          "pageKey": "collection:col-4"
+        },
+        "status": "pending_review"
+      },
+      {
+        "id": "ai-rec-1796231366852-4",
+        "priority": "medium",
+        "category": "aeo",
+        "title": "Add Direct Answer Summaries and FAQs to Flash Deals",
+        "evidence": "Flash Deals & Offers has an AEO score of 60, zero FAQs, and lacks a concise 50-250 character direct-answer summary for AI answer extraction.",
+        "impactSummary": "Positions store promotional pages to be captured by AI-driven search engines and conversational assistant queries.",
+        "actionType": "add_faq",
+        "actionPayload": {
+          "pageKey": "landing:flash-deals"
+        },
+        "status": "pending_review"
+      },
+      {
+        "id": "ai-rec-1796231366852-5",
+        "priority": "high",
+        "category": "pixel",
+        "title": "Connect Meta Pixel and Enable CAPI",
+        "evidence": "Meta Pixel is currently configured as false, CAPI is disabled, and the meta_pixel integration status is not_connected.",
+        "impactSummary": "Enables accurate tracking of user events, strengthens attribution across iOS updates, and powers retargeting campaigns for the store's 6 total orders.",
+        "actionType": "manual_review",
+        "actionPayload": {
+          "pageKey": "meta_pixel"
+        },
+        "status": "pending_review"
+      },
+      {
+        "id": "ai-rec-1796231366852-6",
+        "priority": "medium",
+        "category": "analytics",
+        "title": "Connect Google Analytics 4 (GA4)",
+        "evidence": "GA4 integration is currently not connected and ga4Summary reports Not Connected.",
+        "impactSummary": "Provides foundational user behavior, traffic, and conversion analytics to inform future marketing decisions.",
+        "actionType": "manual_review",
+        "actionPayload": {
+          "pageKey": "ga4"
+        },
+        "status": "pending_review"
+      },
+      {
+        "id": "ai-rec-1796231366852-7",
+        "priority": "low",
+        "category": "technical",
+        "title": "Connect Google Search Console (GSC)",
+        "evidence": "GSC integration is currently not connected and gscSummary reports Not Connected.",
+        "impactSummary": "Unlocks organic search query data, indexing status, and click performance directly from Google.",
+        "actionType": "manual_review",
+        "actionPayload": {
+          "pageKey": "gsc"
+        },
+        "status": "pending_review"
+      }
+    ],
     "reportSchedule": {
       "dailySeoReportEnabled": false,
       "weeklyPerformanceReportEnabled": true,
@@ -3164,6 +3294,15 @@
       }
     ],
     "syncLogs": [
+      {
+        "id": "seo-log-1796231366852-834",
+        "timestamp": "2026-12-02T17:09:26.852Z",
+        "provider": "ai_assistant",
+        "action": "Generated 8 prioritized AI performance recommendations",
+        "status": "success",
+        "details": "Grounded in real store audit, orders, speed, and connected integrations.",
+        "actor": "AdminBX (Super Admin)"
+      },
       {
         "id": "seo-log-1795856904064-883",
         "timestamp": "2026-11-28T09:08:24.064Z",
@@ -5939,10 +6078,43 @@
       "passwordHash": "0d5388334841eeaafef263520b93a680:bc715e9938a194ee5a1c963ebc3094c3a081de81bdb23bffab654767dc56dab3da6f0845a6de8e426536d855a7ae65f8c6b13b392e5fda50d6888a9edf61d4fd",
       "createdAt": "2026-12-01T12:19:35.819Z",
       "updatedAt": "2026-12-01T12:19:35.819Z",
-      "lastLoginAt": "2026-12-01T12:19:39.673Z"
+      "lastLoginAt": "2026-12-02T17:09:20.397Z"
     }
   ],
   "admin_sessions": [
+    {
+      "tokenHash": "ce7f6bb02dba708df3ee785188070300a0375e6b1edf0bbc00d90a7a0104a3fb",
+      "adminId": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-02T17:09:20.398Z",
+      "expiresAt": "2026-12-09T17:09:20.398Z",
+      "lastActiveAt": "2026-12-02T17:09:20.398Z"
+    },
+    {
+      "tokenHash": "037416d46369edce8a3ee89ee61ec183827f94f00a52bacaa99377c4019d8c5d",
+      "adminId": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-02T17:01:58.124Z",
+      "expiresAt": "2026-12-09T17:01:58.124Z",
+      "lastActiveAt": "2026-12-02T17:01:58.124Z"
+    },
+    {
+      "tokenHash": "9d4b1550735d26d3e45e5c0fcdd35e457e4a1692f9b0d6dc96531b1bd0603c15",
+      "adminId": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-02T16:48:58.601Z",
+      "expiresAt": "2026-12-09T16:48:58.601Z",
+      "lastActiveAt": "2026-12-02T16:48:58.601Z"
+    },
     {
       "tokenHash": "a1f2cda0f9321257833fb2c1a092f6b9885936e1ee061901054643e5d6e769d7",
       "adminId": "adm-primary-01",

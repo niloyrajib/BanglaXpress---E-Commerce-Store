@@ -1,6 +1,7 @@
 import crypto from 'crypto';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import type { Product } from '../src/types.ts';
+import { generateGeminiContentResilient, stripMarkdownJsonFences } from './geminiClient.ts';
 import type {
   AeoAuditSummary,
   AeoEntityConfig,
@@ -2954,25 +2955,7 @@ export async function processMetaCapiEvent(
 // ============================================================
 // SERVER-SIDE GEMINI AI SEO WRITER & AI PERFORMANCE ASSISTANT
 // ============================================================
-function createGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error(
-      'GEMINI_API_KEY is not configured in the server environment. Set GEMINI_API_KEY in AI Studio Secrets to use AI SEO & Recommendations.'
-    );
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build'
-      }
-    }
-  });
-}
-
 export async function runAiSeoWriter(req: AiSeoWriterRequest): Promise<AiSeoWriterResult> {
-  const ai = createGeminiClient();
 
   const existingSummary = (req.existingSlugsAndKeywords || [])
     .slice(0, 35)
@@ -3004,8 +2987,7 @@ Existing Site Pages (for internal linking & cannibalization detection):
 ${existingSummary || '(No other pages supplied)'}
 `.trim();
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+  const { response, modelUsed } = await generateGeminiContentResilient({
     contents: prompt,
     config: {
       systemInstruction:
@@ -3063,14 +3045,14 @@ ${existingSummary || '(No other pages supplied)'}
     }
   });
 
-  const parsed = JSON.parse((response.text ?? '{}').trim()) as Omit<
+  const parsed = JSON.parse(stripMarkdownJsonFences(response.text)) as Omit<
     AiSeoWriterResult,
     'modelUsed' | 'generatedAt'
   >;
 
   return {
     ...parsed,
-    modelUsed: 'gemini-4-hydrogen',
+    modelUsed,
     generatedAt: new Date().toISOString()
   };
 }
@@ -3092,7 +3074,6 @@ export async function runAiPerformanceRecommendations(context: {
   connectedGscSummary?: GscReportPayload['summary'] | null;
   connectedMetaAdsSummary?: MetaAdsReportPayload['summary'] | null;
 }): Promise<AiRecommendationItem[]> {
-  const ai = createGeminiClient();
 
   const worstSeoPages = [...context.seoAudit.pages]
     .sort((a, b) => a.score - b.score)
@@ -3174,8 +3155,7 @@ ${JSON.stringify(
 )}
 `.trim();
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+  const { response } = await generateGeminiContentResilient({
     contents: prompt,
     config: {
       systemInstruction:
@@ -3218,7 +3198,7 @@ ${JSON.stringify(
     }
   });
 
-  const parsed = JSON.parse((response.text ?? '{"recommendations":[]}').trim()) as {
+  const parsed = JSON.parse(stripMarkdownJsonFences(response.text || '{"recommendations":[]}')) as {
     recommendations: Array<{
       priority: AiRecommendationItem['priority'];
       category: AiRecommendationItem['category'];

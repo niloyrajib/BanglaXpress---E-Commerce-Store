@@ -1624,7 +1624,8 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     const bootstrap = buildSeoMarketingBootstrap(
       seoState,
       db.custom_products || [],
-      db.collections || []
+      db.collections || [],
+      db.cms?.pages || []
     );
 
     const storeMetrics = req.body?.storeMetrics || {

@@ -1,5 +1,6 @@
-import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import dotenv from 'dotenv';
+dotenv.config({ override: true });
+import express, { type NextFunction, type Request, type Response } from 'express';
 import compression from 'compression';
 import path from 'path';
 import fs from 'fs';
@@ -6151,6 +6152,27 @@ async function startServer() {
 
   // 16d. Customer Authentication, Portal & Admin Customer Management Routes
   registerCustomerRoutes(app, getRequestActor);
+
+  // Ensure unmatched /api/* endpoints return JSON 404 (never fall through to Vite or SPA HTML)
+  app.use('/api', (req, res) => {
+    return res.status(404).json({
+      ok: false,
+      error: `API endpoint not found: ${req.method} ${req.originalUrl}`
+    });
+  });
+
+  // Global JSON error handler for /api/* routes
+  app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) return next(err);
+    if (req.originalUrl.startsWith('/api/')) {
+      const status = Number(err?.status || err?.statusCode) || 500;
+      return res.status(status).json({
+        ok: false,
+        error: err?.message || 'Unexpected server error.'
+      });
+    }
+    return next(err);
+  });
 
   // 17. Vite dev middleware or optimized static dist + SSR SEO/Bootstrap injection
   if (process.env.NODE_ENV !== 'production') {
