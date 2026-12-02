@@ -25,6 +25,7 @@ import {
   SupplierProductRecord
 } from '../../../types/dropship';
 import { dropshipApi } from '../../../utils/dropshipClient';
+import { parseAndValidateCjInput } from '../../../utils/cjInputParser';
 import { OFFICIAL_CATEGORIES } from '../../../utils/categoryTaxonomy';
 import { DropshipSubmenuTab } from './DropshipAnalyticsAndHistory';
 
@@ -143,10 +144,22 @@ export const DedicatedSupplierWorkspace: React.FC<DedicatedSupplierWorkspaceProp
     Array<{ supplierProduct: SupplierProductRecord; pricingPreview: BangladeshPricingBreakdown }>
   >([]);
 
-  // Direct Product ID / URL Lookup State
+  // Direct Product ID / URL Lookup & Review State
   const [lookupInput, setLookupInput] = useState('');
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupPreview, setLookupPreview] = useState<{
+    supplierProduct: SupplierProductRecord;
+    pricingPreview: BangladeshPricingBreakdown;
+  } | null>(null);
+  const [lookupCategory, setLookupCategory] = useState<string>(
+    OFFICIAL_CATEGORIES[0]?.name || 'Home & Kitchen'
+  );
+  const [committingLookup, setCommittingLookup] = useState(false);
+  const [lookupSuccessBanner, setLookupSuccessBanner] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [importingId, setImportingId] = useState<string | null>(null);
 
   // AliExpress OAuth 2.0 Callback / Code Exchange State
@@ -313,32 +326,96 @@ export const DedicatedSupplierWorkspace: React.FC<DedicatedSupplierWorkspaceProp
 
   const handleLookupAndImport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!lookupInput.trim()) return;
-    setLookingUp(true);
+    e.stopPropagation();
+    const trimmed = lookupInput.trim();
+    if (!trimmed) {
+      setLookupError(
+        supplierId === 'cjdropshipping'
+          ? 'Please enter a CJ Dropshipping product URL, Product ID (PID), or CJ SKU.'
+          : 'Please enter a valid product URL or Item ID.'
+      );
+      return;
+    }
+
     setLookupError(null);
+    setLookupSuccessBanner(null);
+
+    if (supplierId === 'cjdropshipping') {
+      const parsed = parseAndValidateCjInput(trimmed);
+      if (!parsed.valid) {
+        setLookupError(parsed.error || 'Invalid CJ Dropshipping URL, Product ID, or SKU.');
+        return;
+      }
+
+      setLookingUp(true);
+      try {
+        const preview = await dropshipApi.previewImport(
+          parsed.kind === 'url'
+            ? { url: parsed.value, supplierId }
+            : { supplierId, supplierProductId: parsed.extractedId }
+        );
+        setLookupPreview({
+          supplierProduct: preview.supplierProduct,
+          pricingPreview: preview.pricingPreview
+        });
+        showToast(`Retrieved "${preview.supplierProduct.title}" from CJ Dropshipping for review.`);
+      } catch (err: any) {
+        setLookupError(err?.message || 'Product lookup failed.');
+      } finally {
+        setLookingUp(false);
+      }
+      return;
+    }
+
+    const looksLikeUrl =
+      trimmed.includes('://') ||
+      /^www\./i.test(trimmed) ||
+      trimmed.includes('.com') ||
+      trimmed.includes('/');
+
+    setLookingUp(true);
     try {
-      const trimmed = lookupInput.trim();
-      const isUrl = trimmed.includes('://');
       const preview = await dropshipApi.previewImport(
-        isUrl
-          ? { url: trimmed, supplierId }
+        looksLikeUrl
+          ? { url: /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`, supplierId }
           : { supplierId, supplierProductId: trimmed }
       );
-      const commitRes = await dropshipApi.commitImport({
+      setLookupPreview({
         supplierProduct: preview.supplierProduct,
-        category: OFFICIAL_CATEGORIES[0]?.name || 'Home & Kitchen',
+        pricingPreview: preview.pricingPreview
+      });
+      showToast(`Retrieved "${preview.supplierProduct.title}" for review.`);
+    } catch (err: any) {
+      setLookupError(err?.message || 'Product lookup failed.');
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
+  const handleConfirmQuickImport = async () => {
+    if (!lookupPreview) return;
+    setCommittingLookup(true);
+    setLookupError(null);
+    try {
+      const commitRes = await dropshipApi.commitImport({
+        supplierProduct: lookupPreview.supplierProduct,
+        category: lookupCategory || OFFICIAL_CATEGORIES[0]?.name || 'Home & Kitchen',
         brand: supplier.name,
         approvalStatus: 'draft',
         pricingPreset: 'percentage_markup'
       });
       onBootstrapUpdate(commitRes.bootstrap);
+      setLookupPreview(null);
       setLookupInput('');
-      showToast(`Imported "${commitRes.importedProduct.title}" into Draft queue.`);
-      onOpenImportedProduct(commitRes.importedProduct.id);
+      setLookupSuccessBanner({
+        id: commitRes.importedProduct.id,
+        title: commitRes.importedProduct.title
+      });
+      showToast(`Imported "${commitRes.importedProduct.title}" into BanglaXpress.`);
     } catch (err: any) {
-      setLookupError(err?.message || 'Product lookup failed.');
+      setLookupError(err?.message || 'Failed to save imported product.');
     } finally {
-      setLookingUp(false);
+      setCommittingLookup(false);
     }
   };
 
@@ -879,6 +956,7 @@ export const DedicatedSupplierWorkspace: React.FC<DedicatedSupplierWorkspaceProp
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Direct Lookup by PID / SKU / URL */}
         <form
+          noValidate
           onSubmit={handleLookupAndImport}
           className="bg-white rounded-xl border border-neutral-200 p-4 space-y-3"
         >
@@ -896,9 +974,11 @@ export const DedicatedSupplierWorkspace: React.FC<DedicatedSupplierWorkspaceProp
           <div className="flex gap-2">
             <input
               type="text"
-              required
               value={lookupInput}
-              onChange={(e) => setLookupInput(e.target.value)}
+              onChange={(e) => {
+                setLookupInput(e.target.value);
+                if (lookupError) setLookupError(null);
+              }}
               placeholder={
                 supplierId === 'cjdropshipping'
                   ? 'PID, SKU, or CJ URL...'
@@ -918,6 +998,20 @@ export const DedicatedSupplierWorkspace: React.FC<DedicatedSupplierWorkspaceProp
             <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2">
               {lookupError}
             </p>
+          )}
+          {lookupSuccessBanner && (
+            <div className="text-[11px] text-[#006B3C] bg-emerald-50 border border-emerald-200 rounded-lg p-2 flex items-center justify-between gap-2">
+              <span className="font-medium truncate">
+                Saved "{lookupSuccessBanner.title}" to BanglaXpress!
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenImportedProduct(lookupSuccessBanner.id)}
+                className="font-bold underline shrink-0 cursor-pointer"
+              >
+                Edit Product
+              </button>
+            </div>
           )}
         </form>
 
@@ -972,6 +1066,124 @@ export const DedicatedSupplierWorkspace: React.FC<DedicatedSupplierWorkspaceProp
           )}
         </form>
       </div>
+
+      {/* Quick Import Retrieved Product Review Panel */}
+      {lookupPreview && (
+        <div className="bg-white rounded-xl border-2 border-[#006B3C]/30 p-5 space-y-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Quick Import Review — {supplier.name}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Verify supplier cost, BDT conversion ({lookupPreview.pricingPreview.supplierCurrency} 1 = BDT {lookupPreview.pricingPreview.exchangeRateUsed}), variants, and category before saving to BanglaXpress.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLookupPreview(null)}
+              className="px-2.5 py-1 rounded-lg border border-neutral-300 text-xs font-semibold text-slate-600 hover:bg-neutral-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-start">
+            <div className="aspect-square rounded-lg bg-neutral-100 border border-neutral-200 overflow-hidden">
+              {lookupPreview.supplierProduct.images[0] ? (
+                <img
+                  src={lookupPreview.supplierProduct.images[0]}
+                  alt={lookupPreview.supplierProduct.title}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-slate-400">
+                  <Package className="w-10 h-10" />
+                </div>
+              )}
+            </div>
+
+            <div className="md:col-span-3 space-y-3">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900">
+                  {lookupPreview.supplierProduct.title}
+                </h4>
+                <div className="flex flex-wrap gap-3 mt-1 text-[11px] font-mono text-slate-600">
+                  <span>PID: {lookupPreview.supplierProduct.supplierProductId}</span>
+                  <span>SKU: {lookupPreview.supplierProduct.sku}</span>
+                  <span>Variants: {lookupPreview.supplierProduct.variants.length}</span>
+                  <span>Images: {lookupPreview.supplierProduct.images.length}</span>
+                  <span>
+                    Stock:{' '}
+                    {lookupPreview.supplierProduct.availableStock !== null
+                      ? lookupPreview.supplierProduct.availableStock
+                      : 'Check variants'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                <div className="p-2.5 rounded-lg bg-neutral-50 border border-neutral-200">
+                  <span className="text-[10px] text-slate-500 block">Supplier Price</span>
+                  <span className="font-bold text-slate-900">
+                    {lookupPreview.pricingPreview.supplierCurrency}{' '}
+                    {lookupPreview.pricingPreview.supplierPrice}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-neutral-50 border border-neutral-200">
+                  <span className="text-[10px] text-slate-500 block">Converted Cost</span>
+                  <span className="font-bold text-slate-900">
+                    ৳{lookupPreview.pricingPreview.convertedCostBDT.toLocaleString()}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                  <span className="text-[10px] text-emerald-700 block">BanglaXpress Price</span>
+                  <span className="font-bold text-[#006B3C]">
+                    ৳{lookupPreview.pricingPreview.finalSellingPriceBDT.toLocaleString()}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-neutral-50 border border-neutral-200">
+                  <span className="text-[10px] text-slate-500 block">Est. Profit</span>
+                  <span className="font-bold text-slate-900">
+                    ৳{lookupPreview.pricingPreview.expectedProfitBDT.toLocaleString()} (
+                    {lookupPreview.pricingPreview.profitMarginPercent}%)
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-end gap-3 pt-1">
+                <div className="flex-1">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    BanglaXpress Store Category
+                  </label>
+                  <select
+                    value={lookupCategory}
+                    onChange={(e) => setLookupCategory(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-xs font-medium"
+                  >
+                    {OFFICIAL_CATEGORIES.map((cat) => (
+                      <option key={cat.id} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={committingLookup || !permissions.canImportAndEditProducts}
+                  onClick={handleConfirmQuickImport}
+                  className="px-4 py-2 rounded-lg bg-[#006B3C] hover:bg-[#004F2D] text-white text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {committingLookup
+                    ? 'Saving to BanglaXpress...'
+                    : 'Confirm & Import to BanglaXpress'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Live Search Results Grid */}
       {searchResults.length > 0 && (

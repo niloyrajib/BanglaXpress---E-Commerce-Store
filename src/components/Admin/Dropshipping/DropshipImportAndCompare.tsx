@@ -26,6 +26,7 @@ import {
   SupplierProductRecord
 } from '../../../types/dropship';
 import { dropshipApi } from '../../../utils/dropshipClient';
+import { parseAndValidateCjInput } from '../../../utils/cjInputParser';
 import { detectPlatformFromUrl } from '../../../utils/dropshipImporter';
 import { OFFICIAL_CATEGORIES } from '../../../utils/categoryTaxonomy';
 
@@ -122,11 +123,33 @@ export const DropshipImportAndCompare: React.FC<DropshipImportAndCompareProps> =
 
   const handleFetchByUrl = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!urlInput.trim()) return;
+    const trimmed = urlInput.trim();
+    if (!trimmed) {
+      setFetchError('Please enter a valid supplier product URL.');
+      return;
+    }
+
+    const platform = detectPlatformFromUrl(trimmed);
+    if (!platform) {
+      setFetchError(
+        'Unsupported product URL. Paste a valid cjdropshipping.com, aliexpress.com, alibaba.com, 1688.com, taobao.com, or tmall.com product link.'
+      );
+      return;
+    }
+
+    if (platform === 'cjdropshipping') {
+      const parsed = parseAndValidateCjInput(trimmed);
+      if (!parsed.valid) {
+        setFetchError(parsed.error || 'Invalid CJ Dropshipping URL.');
+        return;
+      }
+    }
+
     setIsFetchingPreview(true);
     setFetchError(null);
     try {
-      const res = await dropshipApi.previewImport({ url: urlInput.trim() });
+      const normalizedUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      const res = await dropshipApi.previewImport({ url: normalizedUrl, supplierId: platform });
       setPreviewProduct(res.supplierProduct);
       setPreviewPricing(res.pricingPreview);
     } catch (err: any) {
@@ -138,13 +161,26 @@ export const DropshipImportAndCompare: React.FC<DropshipImportAndCompareProps> =
 
   const handleFetchById = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!idInput.trim()) return;
+    const trimmed = idInput.trim();
+    if (!trimmed) {
+      setFetchError('Please enter a valid supplier Product ID or SKU.');
+      return;
+    }
+
+    if (idPlatform === 'cjdropshipping') {
+      const parsed = parseAndValidateCjInput(trimmed);
+      if (!parsed.valid) {
+        setFetchError(parsed.error || 'Invalid CJ Dropshipping Product ID or SKU.');
+        return;
+      }
+    }
+
     setIsFetchingPreview(true);
     setFetchError(null);
     try {
       const res = await dropshipApi.previewImport({
         supplierId: idPlatform,
-        supplierProductId: idInput.trim()
+        supplierProductId: trimmed
       });
       setPreviewProduct(res.supplierProduct);
       setPreviewPricing(res.pricingPreview);

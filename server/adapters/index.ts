@@ -131,6 +131,6 @@ export function detectMarketplaceFromUrl(url: string): DropshipPlatform | null {
   if (lower.includes('taobao.com')) return 'taobao';
   if (lower.includes('aliexpress.com') || lower.includes('aliexpress.us')) return 'aliexpress';
   if (lower.includes('alibaba.com')) return 'alibaba';
-  if (lower.includes('cjdropshipping.com')) return 'cjdropshipping';
+  if (lower.includes('cjdropshipping.com') || lower.includes('cjdropship.com')) return 'cjdropshipping';
   return null;
 }

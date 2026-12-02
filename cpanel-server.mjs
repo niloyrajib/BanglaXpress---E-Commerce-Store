@@ -4,6 +4,7 @@ import express2 from "express";
 import compression from "compression";
 import path5 from "path";
 import fs5 from "fs";
+import { fileURLToPath as fileURLToPath3 } from "url";
 import dns2 from "dns";
 import net from "net";
 
@@ -757,7 +758,7 @@ function getServerGeminiApiKey() {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
     throw new Error(
-      "GEMINI_API_KEY is not configured in the server environment. Configure GEMINI_API_KEY in Settings > Secrets or server .env."
+      "GEMINI_API_KEY is not configured in the server environment. Configure GEMINI_API_KEY in cPanel Node.js App Environment Variables, server .env, or Settings > Secrets."
     );
   }
   return apiKey;
@@ -10135,10 +10136,11 @@ function createPartnerGatewayAdapter(platform) {
     });
     const json = await res.json().catch(() => null);
     if (!res.ok || !json) {
+      const safeStatus = res.status === 401 || res.status === 403 ? 502 : res.status >= 400 ? res.status : 502;
       throw new SupplierIntegrationError(
         "UPSTREAM_API_ERROR",
         json?.message || `${meta.name} partner gateway returned HTTP ${res.status}.`,
-        res.status >= 400 ? res.status : 502
+        safeStatus
       );
     }
     return json;
@@ -10357,7 +10359,7 @@ async function callAliExpressTopApi(method, bizParams, creds) {
     throw new SupplierIntegrationError(
       "CREDENTIALS_MISSING",
       "AliExpress App Key and App Secret are required. Configure ALIEXPRESS_APP_KEY and ALIEXPRESS_APP_SECRET in environment variables or Connect Suppliers.",
-      401
+      422
     );
   }
   const params = {
@@ -10419,7 +10421,7 @@ async function exchangeAliExpressOAuthCode(codeOrCallbackUrl, creds) {
     throw new SupplierIntegrationError(
       "CREDENTIALS_MISSING",
       "ALIEXPRESS_APP_KEY and ALIEXPRESS_APP_SECRET are required to exchange OAuth code.",
-      401
+      422
     );
   }
   const code = extractAliExpressAuthCode(codeOrCallbackUrl);
@@ -11392,7 +11394,20 @@ async function cjRateLimitedFetch(url, init, maxRetries = 2) {
         await new Promise((r) => setTimeout(r, 1150 - elapsed));
       }
       lastCjRequestTime = Date.now();
-      const res = await fetch(url, init);
+      let res;
+      try {
+        res = await fetch(url, init);
+      } catch (networkErr) {
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1e3 * (attempt + 1)));
+          continue;
+        }
+        throw new SupplierIntegrationError(
+          "UPSTREAM_API_ERROR",
+          `CJ Dropshipping API is temporarily unreachable (${networkErr?.message || "network error"}). Please try again shortly.`,
+          503
+        );
+      }
       const json = await res.json().catch(() => null);
       const msg = String(json?.message || "");
       const isQpsLimit = res.status === 429 || String(json?.code) === "1600200" || msg.toLowerCase().includes("qps limit") || msg.toLowerCase().includes("too many requests");
@@ -11402,7 +11417,11 @@ async function cjRateLimitedFetch(url, init, maxRetries = 2) {
       }
       return { res, json };
     }
-    throw new Error("CJ request retries exhausted");
+    throw new SupplierIntegrationError(
+      "UPSTREAM_API_ERROR",
+      "CJ Dropshipping API request retries exhausted. Please wait a moment and try again.",
+      503
+    );
   };
   const next = cjQueuePromise.then(execute, execute);
   cjQueuePromise = next.catch(() => {
@@ -11462,7 +11481,7 @@ async function getValidAccessToken(creds) {
     throw new SupplierIntegrationError(
       "CREDENTIALS_MISSING",
       "CJ Dropshipping API key is not configured. Add your CJ Open API 2.0 key in environment variables or Connect Suppliers.",
-      401
+      422
     );
   }
   const trimmedKey = creds.apiKey.trim();
@@ -11515,19 +11534,28 @@ async function getValidAccessToken(creds) {
       }
     }
   }
-  const res = await fetch(`${CJ_BASE_URL}/authentication/getAccessToken`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ apiKey: trimmedKey })
-  });
+  let res;
+  try {
+    res = await fetch(`${CJ_BASE_URL}/authentication/getAccessToken`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKey: trimmedKey })
+    });
+  } catch (networkErr) {
+    throw new SupplierIntegrationError(
+      "UPSTREAM_API_ERROR",
+      `CJ Dropshipping authentication server is temporarily unavailable (${networkErr?.message || "network error"}). Your BanglaXpress admin session remains active.`,
+      503
+    );
+  }
   const json = await res.json().catch(() => null);
   if (!res.ok || !json?.result || !json?.data?.accessToken) {
-    const msg = json?.message || `CJ Dropshipping authentication failed (HTTP ${res.status}). Verify your CJ Open API Key.`;
+    const msg = json?.message || `CJ Dropshipping authentication failed (upstream HTTP ${res.status}). Verify your CJ Open API Key in Connect Suppliers.`;
     const isRateLimit = res.status === 429 || String(json?.code) === "1600200" || String(msg).toLowerCase().includes("qps") || String(msg).toLowerCase().includes("rate") || String(msg).toLowerCase().includes("5 minutes");
     throw new SupplierIntegrationError(
       isRateLimit ? "RATE_LIMITED" : "UPSTREAM_API_ERROR",
       msg,
-      isRateLimit ? 429 : 401
+      isRateLimit ? 429 : res.status >= 500 ? 503 : 502
     );
   }
   const issuedToken = String(json.data.accessToken);
@@ -11547,25 +11575,104 @@ async function getValidAccessToken(creds) {
     freshlyIssued: true
   };
 }
-function extractCjProductId(input) {
-  if (input.supplierProductId?.trim()) {
-    return input.supplierProductId.trim();
+function isCjUpstreamAuthError(res, json) {
+  const code = String(json?.code || "");
+  const msg = String(json?.message || "").toLowerCase();
+  return res.status === 401 || res.status === 403 || code === "1600001" || code === "1600002" || code === "1600100" || msg.includes("token") && (msg.includes("invalid") || msg.includes("expire") || msg.includes("auth"));
+}
+async function cjAuthorizedFetch(url, creds, init = {}) {
+  const firstToken = await getValidAccessToken(creds);
+  const buildInit = (token) => {
+    const headers = new Headers(init.headers || {});
+    headers.set("CJ-Access-Token", token);
+    return { ...init, headers };
+  };
+  let attemptResult = await cjRateLimitedFetch(url, buildInit(firstToken.accessToken));
+  if (isCjUpstreamAuthError(attemptResult.res, attemptResult.json) && !firstToken.freshlyIssued) {
+    memoryTokenCache = null;
+    const refreshed = await getValidAccessToken({
+      ...creds,
+      accessToken: "",
+      tokenExpiresAt: null
+    });
+    attemptResult = await cjRateLimitedFetch(url, buildInit(refreshed.accessToken));
   }
-  const url = (input.url || "").trim();
-  if (!url) {
+  return attemptResult;
+}
+function isCjDomainHost(hostname) {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  return host === "cjdropshipping.com" || host.endsWith(".cjdropshipping.com") || host === "cjdropship.com" || host.endsWith(".cjdropship.com");
+}
+function looksLikeUrlInput(raw) {
+  const lower = raw.toLowerCase();
+  return lower.includes("://") || lower.startsWith("www.") || lower.includes(".com") || lower.includes(".net") || lower.includes(".html") || lower.includes("/") || lower.includes("?");
+}
+function extractCjProductId(input) {
+  const rawCandidate = (input.url || input.supplierProductId || "").trim();
+  if (!rawCandidate) {
     throw new SupplierIntegrationError(
       "INVALID_INPUT",
-      "Provide a valid CJ Dropshipping product URL or Product ID (PID).",
+      "Provide a valid CJ Dropshipping product URL, Product ID (PID), or CJ SKU.",
       400
     );
   }
-  const pMatch = url.match(/-p-([A-Za-z0-9-]+)\.html/i) || url.match(/[?&]pid=([A-Za-z0-9-]+)/i) || url.match(/\/product\/([A-Za-z0-9-]+)$/i) || url.match(/([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})/i) || url.match(/(\d{15,25})/);
-  if (pMatch?.[1]) return pMatch[1];
-  throw new SupplierIntegrationError(
-    "INVALID_INPUT",
-    "Could not parse a valid CJ Product ID (PID) from the supplied URL. Try entering the CJ Product ID or SKU directly.",
-    400
-  );
+  if (/^(?:javascript|data|vbscript|file):/i.test(rawCandidate)) {
+    throw new SupplierIntegrationError(
+      "INVALID_INPUT",
+      "Unsupported URL scheme. Paste a valid cjdropshipping.com product URL, PID, or CJ SKU.",
+      400
+    );
+  }
+  const isUrlMode = Boolean(input.url?.trim()) || looksLikeUrlInput(rawCandidate);
+  if (isUrlMode) {
+    const normalizedUrl = /^https?:\/\//i.test(rawCandidate) ? rawCandidate : `https://${rawCandidate}`;
+    let parsed;
+    try {
+      parsed = new URL(normalizedUrl);
+    } catch {
+      throw new SupplierIntegrationError(
+        "INVALID_INPUT",
+        "Invalid URL format. Please enter a valid cjdropshipping.com product link, CJ Product ID (PID), or CJ SKU.",
+        400
+      );
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new SupplierIntegrationError(
+        "INVALID_INPUT",
+        "Only http:// and https:// CJ Dropshipping URLs are supported.",
+        400
+      );
+    }
+    if (!isCjDomainHost(parsed.hostname)) {
+      throw new SupplierIntegrationError(
+        "INVALID_INPUT",
+        `Unsupported domain "${parsed.hostname}". Please enter a cjdropshipping.com product URL, CJ Product ID (PID), or CJ SKU.`,
+        400
+      );
+    }
+    const paramId = parsed.searchParams.get("pid") || parsed.searchParams.get("productId") || parsed.searchParams.get("id");
+    if (paramId && /^[A-Za-z0-9_-]{4,64}$/.test(paramId.trim())) {
+      return paramId.trim();
+    }
+    const pathAndQuery = `${parsed.pathname}${parsed.search}`;
+    const pMatch = pathAndQuery.match(/(?:\/|-)p-([A-Za-z0-9_-]{4,64})(?:\.html|[/?#]|$)/i) || parsed.pathname.match(/\/product(?:-detail)?\/([A-Za-z0-9_-]{6,64})(?:\.html)?$/i) || pathAndQuery.match(/([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})/i) || pathAndQuery.match(/(\d{12,25})/);
+    if (pMatch?.[1] && pMatch[1].toLowerCase() !== "product-detail") {
+      return pMatch[1];
+    }
+    throw new SupplierIntegrationError(
+      "INVALID_INPUT",
+      "Could not parse a valid CJ Product ID (PID) from the supplied URL. Try entering the CJ Product ID or SKU directly.",
+      400
+    );
+  }
+  if (!/^[A-Za-z0-9_-]{4,64}$/.test(rawCandidate)) {
+    throw new SupplierIntegrationError(
+      "INVALID_INPUT",
+      "Invalid CJ Product ID or SKU format. Use letters, numbers, hyphens, or underscores without spaces.",
+      400
+    );
+  }
+  return rawCandidate;
 }
 function normalizeCjProduct(raw) {
   const pid = String(raw.pid || raw.id || "");
@@ -11722,7 +11829,6 @@ var CjDropshippingAdapter = class {
     }
   }
   async searchProducts(query, creds) {
-    const { accessToken } = await getValidAccessToken(creds);
     const page = Math.max(1, query.page || 1);
     const pageSize = Math.min(50, Math.max(1, query.pageSize || 12));
     const url = new URL(`${CJ_BASE_URL}/product/list`);
@@ -11734,14 +11840,12 @@ var CjDropshippingAdapter = class {
     if (query.category?.trim()) {
       url.searchParams.set("categoryId", query.category.trim());
     }
-    const { res, json } = await cjRateLimitedFetch(url.toString(), {
-      headers: { "CJ-Access-Token": accessToken }
-    });
+    const { res, json } = await cjAuthorizedFetch(url.toString(), creds);
     if (!res.ok || !json?.result) {
       throw new SupplierIntegrationError(
         res.status === 429 ? "RATE_LIMITED" : "UPSTREAM_API_ERROR",
-        json?.message || `CJ product search failed (HTTP ${res.status})`,
-        res.status === 429 ? 429 : 502
+        json?.message || `CJ product search failed (upstream HTTP ${res.status})`,
+        res.status === 429 ? 429 : res.status >= 500 ? 503 : 502
       );
     }
     const list = Array.isArray(json.data?.list) ? json.data.list : [];
@@ -11761,20 +11865,46 @@ var CjDropshippingAdapter = class {
   }
   async fetchProductByUrlOrId(input, creds) {
     const pidOrSku = extractCjProductId(input);
-    const { accessToken } = await getValidAccessToken(creds);
-    const url = new URL(`${CJ_BASE_URL}/product/query`);
-    if (pidOrSku.toUpperCase().startsWith("CJ") && !pidOrSku.includes("-")) {
-      url.searchParams.set("productSku", pidOrSku);
-    } else {
-      url.searchParams.set("pid", pidOrSku);
+    const isUuid = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/i.test(pidOrSku);
+    const isLikelySku = !isUuid && /^CJ/i.test(pidOrSku);
+    const queryCjProduct = async (paramName) => {
+      const url = new URL(`${CJ_BASE_URL}/product/query`);
+      url.searchParams.set(paramName, pidOrSku);
+      return cjAuthorizedFetch(url.toString(), creds);
+    };
+    let { res, json } = await queryCjProduct(isLikelySku ? "productSku" : "pid");
+    if (isLikelySku && (!res.ok || !json?.result || !json?.data) && !isCjUpstreamAuthError(res, json) && res.status !== 429 && res.status < 500) {
+      const fallbackAttempt = await queryCjProduct("pid");
+      if (fallbackAttempt.res.ok && fallbackAttempt.json?.result && fallbackAttempt.json?.data) {
+        res = fallbackAttempt.res;
+        json = fallbackAttempt.json;
+      }
     }
-    const { res, json } = await cjRateLimitedFetch(url.toString(), {
-      headers: { "CJ-Access-Token": accessToken }
-    });
     if (!res.ok || !json?.result || !json?.data) {
+      if (res.status === 429 || String(json?.code) === "1600200") {
+        throw new SupplierIntegrationError(
+          "RATE_LIMITED",
+          json?.message || "CJ Dropshipping API rate limit reached. Please wait a few seconds and retry.",
+          429
+        );
+      }
+      if (isCjUpstreamAuthError(res, json)) {
+        throw new SupplierIntegrationError(
+          "UPSTREAM_API_ERROR",
+          json?.message || `CJ Dropshipping API rejected credentials (upstream HTTP ${res.status}). Your BanglaXpress admin session remains active\u2014verify your CJ API Key in Connect Suppliers.`,
+          502
+        );
+      }
+      if (res.status >= 500) {
+        throw new SupplierIntegrationError(
+          "UPSTREAM_API_ERROR",
+          json?.message || `CJ Dropshipping API is temporarily unavailable (upstream HTTP ${res.status}).`,
+          503
+        );
+      }
       throw new SupplierIntegrationError(
         "NOT_FOUND",
-        json?.message || `CJ product query failed for ID "${pidOrSku}" (HTTP ${res.status})`,
+        json?.message || `CJ product query failed for ID "${pidOrSku}" (upstream HTTP ${res.status})`,
         404
       );
     }
@@ -11784,9 +11914,10 @@ var CjDropshippingAdapter = class {
         const firstVid = product.variants[0].supplierVariantId;
         const stockUrl = new URL(`${CJ_BASE_URL}/product/stock/queryByVid`);
         stockUrl.searchParams.set("vid", firstVid);
-        const { res: stockRes, json: stockJson } = await cjRateLimitedFetch(stockUrl.toString(), {
-          headers: { "CJ-Access-Token": accessToken }
-        });
+        const { res: stockRes, json: stockJson } = await cjAuthorizedFetch(
+          stockUrl.toString(),
+          creds
+        );
         if (stockRes.ok && stockJson?.result && Array.isArray(stockJson.data)) {
           const totalInv = stockJson.data.reduce(
             (sum, w) => sum + (Number(w?.totalInventoryNum ?? w?.storageNum) || 0),
@@ -11805,7 +11936,6 @@ var CjDropshippingAdapter = class {
     return this.fetchProductByUrlOrId({ supplierProductId }, creds);
   }
   async submitOrder(order, shippingAddress, creds) {
-    const { accessToken } = await getValidAccessToken(creds);
     const payload = {
       orderNumber: order.bxOrderId,
       shippingZip: shippingAddress.postalCode || "1000",
@@ -11822,19 +11952,18 @@ var CjDropshippingAdapter = class {
         quantity: item.quantity
       }))
     };
-    const { res, json } = await cjRateLimitedFetch(`${CJ_BASE_URL}/shopping/order/createOrderV2`, {
+    const { res, json } = await cjAuthorizedFetch(`${CJ_BASE_URL}/shopping/order/createOrderV2`, creds, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "CJ-Access-Token": accessToken
+        "Content-Type": "application/json"
       },
       body: JSON.stringify(payload)
     });
     if (!res.ok || !json?.result || !json?.data) {
       throw new SupplierIntegrationError(
         "UPSTREAM_API_ERROR",
-        json?.message || `CJ order creation failed (HTTP ${res.status})`,
-        400
+        json?.message || `CJ order creation failed (upstream HTTP ${res.status})`,
+        isCjUpstreamAuthError(res, json) || res.status >= 500 ? 502 : 400
       );
     }
     const externalId = String(json.data.orderId || json.data.orderNum || json.data);
@@ -11848,17 +11977,14 @@ var CjDropshippingAdapter = class {
     if (!trackingNumber) {
       throw new SupplierIntegrationError("INVALID_INPUT", "Tracking number is required.", 400);
     }
-    const { accessToken } = await getValidAccessToken(creds);
     const url = new URL(`${CJ_BASE_URL}/logistic/trackInfo`);
     url.searchParams.set("trackNumber", trackingNumber);
-    const { res, json } = await cjRateLimitedFetch(url.toString(), {
-      headers: { "CJ-Access-Token": accessToken }
-    });
+    const { res, json } = await cjAuthorizedFetch(url.toString(), creds);
     if (!res.ok || !json?.result || !Array.isArray(json.data) || json.data.length === 0) {
       throw new SupplierIntegrationError(
-        "NOT_FOUND",
+        isCjUpstreamAuthError(res, json) ? "UPSTREAM_API_ERROR" : "NOT_FOUND",
         json?.message || `No CJ tracking details found for ${trackingNumber}.`,
-        404
+        isCjUpstreamAuthError(res, json) ? 502 : 404
       );
     }
     const info = json.data[0];
@@ -11989,7 +12115,7 @@ function detectMarketplaceFromUrl(url) {
   if (lower.includes("taobao.com")) return "taobao";
   if (lower.includes("aliexpress.com") || lower.includes("aliexpress.us")) return "aliexpress";
   if (lower.includes("alibaba.com")) return "alibaba";
-  if (lower.includes("cjdropshipping.com")) return "cjdropshipping";
+  if (lower.includes("cjdropshipping.com") || lower.includes("cjdropship.com")) return "cjdropshipping";
   return null;
 }
 
@@ -19014,7 +19140,32 @@ var resolveCategoryBySlug = (slug, categories, products) => {
 };
 
 // server.ts
-dotenv.config({ override: true });
+(() => {
+  const placeholderValues = /* @__PURE__ */ new Set(["", "MY_GEMINI_API_KEY", "MY_APP_URL"]);
+  const moduleDir = path5.dirname(fileURLToPath3(import.meta.url));
+  const envCandidates = Array.from(
+    /* @__PURE__ */ new Set([
+      path5.resolve(moduleDir, ".env"),
+      path5.resolve(moduleDir, "..", ".env"),
+      path5.resolve(process.cwd(), ".env")
+    ])
+  );
+  for (const envPath of envCandidates) {
+    if (!fs5.existsSync(envPath)) continue;
+    try {
+      const parsed = dotenv.parse(fs5.readFileSync(envPath, "utf8"));
+      for (const [key, rawVal] of Object.entries(parsed)) {
+        const val = String(rawVal ?? "").trim();
+        if (!val) continue;
+        const current = String(process.env[key] ?? "").trim();
+        if (!current || placeholderValues.has(current)) {
+          process.env[key] = rawVal;
+        }
+      }
+    } catch {
+    }
+  }
+})();
 var rawPort = Number(process.env.APP_PORT || process.env.PORT || 3e3);
 var PORT = rawPort === 8080 ? 3e3 : rawPort;
 function getRequestActor(req) {
@@ -19057,13 +19208,15 @@ function getRequestActor(req) {
 }
 function sendError(res, err, fallbackStatus = 400) {
   if (err instanceof SupplierIntegrationError) {
-    return res.status(err.statusCode).json({
+    const safeStatus = err.statusCode === 401 || err.statusCode === 403 ? err.code === "CREDENTIALS_MISSING" ? 422 : 502 : err.statusCode;
+    return res.status(safeStatus).json({
       error: err.message,
       code: err.code
     });
   }
   const message = err instanceof Error ? err.message : "Unexpected server error";
-  return res.status(fallbackStatus).json({ error: message, code: "SERVER_ERROR" });
+  const safeFallback = fallbackStatus === 401 || fallbackStatus === 403 ? 500 : fallbackStatus;
+  return res.status(safeFallback).json({ error: message, code: "SERVER_ERROR" });
 }
 async function startServer() {
   const app = express2();
@@ -19607,7 +19760,8 @@ async function startServer() {
       return res.status(403).json({ error: "Role lacks product import permissions." });
     }
     const { url, supplierProductId, supplierId: explicitSupplier } = req.body || {};
-    const detectedFromUrl = url ? detectMarketplaceFromUrl(String(url)) : null;
+    const rawUrlCandidate = typeof url === "string" && url.trim() ? url.trim() : typeof supplierProductId === "string" && /(?:https?:\/\/|cjdropship|aliexpress|alibaba|1688|taobao|tmall|\.html)/i.test(supplierProductId) ? supplierProductId.trim() : "";
+    const detectedFromUrl = rawUrlCandidate ? detectMarketplaceFromUrl(rawUrlCandidate) : null;
     const supplierId = explicitSupplier || detectedFromUrl;
     if (!supplierId) {
       return res.status(400).json({

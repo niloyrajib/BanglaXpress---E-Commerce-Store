@@ -940,6 +940,61 @@
   ],
   "integration_logs": [
     {
+      "id": "log-1796233379042-939",
+      "timestamp": "2026-12-02T17:42:59.042Z",
+      "actor": "AdminBX (Super Admin)",
+      "actorRole": "super_admin",
+      "supplierId": "cjdropshipping",
+      "action": "Fetched product preview (2612020908291641400)",
+      "category": "import",
+      "status": "success",
+      "details": "KML Cross-border AI Printer With Smart Voice And Screen Thermal Printing retrieved via official_api"
+    },
+    {
+      "id": "log-1796233377040-542",
+      "timestamp": "2026-12-02T17:42:57.040Z",
+      "actor": "AdminBX (Super Admin)",
+      "actorRole": "super_admin",
+      "supplierId": "cjdropshipping",
+      "action": "Fetched product preview (2612020908291641400)",
+      "category": "import",
+      "status": "success",
+      "details": "KML Cross-border AI Printer With Smart Voice And Screen Thermal Printing retrieved via official_api"
+    },
+    {
+      "id": "log-1796233374564-636",
+      "timestamp": "2026-12-02T17:42:54.564Z",
+      "actor": "AdminBX (Super Admin)",
+      "actorRole": "super_admin",
+      "supplierId": "cjdropshipping",
+      "action": "Supplier catalog search (\"smart watch\")",
+      "category": "import",
+      "status": "success",
+      "details": "Returned 2 records (total 24455)."
+    },
+    {
+      "id": "log-1796233372992-218",
+      "timestamp": "2026-12-02T17:42:52.992Z",
+      "actor": "AdminBX (Super Admin)",
+      "actorRole": "super_admin",
+      "supplierId": "cjdropshipping",
+      "action": "Product preview failed (NONEXISTENTPID99999)",
+      "category": "import",
+      "status": "error",
+      "details": "Product not found: pid:NONEXISTENTPID99999"
+    },
+    {
+      "id": "log-1796233372140-387",
+      "timestamp": "2026-12-02T17:42:52.140Z",
+      "actor": "AdminBX (Super Admin)",
+      "actorRole": "super_admin",
+      "supplierId": "cjdropshipping",
+      "action": "Product preview failed (https://example.com/not-cj)",
+      "category": "import",
+      "status": "error",
+      "details": "Unsupported domain \"example.com\". Please enter a cjdropshipping.com product URL, CJ Product ID (PID), or CJ SKU."
+    },
+    {
       "id": "log-1796230077304-881",
       "timestamp": "2026-12-02T16:47:57.304Z",
       "actor": "Sync Scheduler",
@@ -3135,12 +3190,12 @@
     ],
     "aiRecommendations": [
       {
-        "id": "ai-rec-1796231366852-0",
+        "id": "ai-rec-1796233404722-0",
         "priority": "high",
         "category": "seo",
-        "title": "Optimize All Products Catalog Metadata and Body Copy",
-        "evidence": "The All Products Catalog page has a score of 74, a short meta description of 90 chars, an absent focus keyword in the meta description, a missing Open Graph image, and thin body copy of only 13 words.",
-        "impactSummary": "Enhances visibility in search engine results pages, increases click-through rates with complete social sharing previews, and provides richer context for search engines.",
+        "title": "Optimize Meta Description and Add Content for All Products Catalog",
+        "evidence": "The All Products Catalog page (/all-products) has an SEO score of 74, with a meta description of 90 characters, missing focus keyword in meta description, missing Open Graph image, and only 13 words of body copy.",
+        "impactSummary": "Improving the meta description length, incorporating focus keywords, adding an Open Graph image, and expanding body copy will enhance click-through rates and search engine visibility.",
         "actionType": "update_metadata",
         "actionPayload": {
           "pageKey": "static:all-products"
@@ -3148,12 +3203,12 @@
         "status": "pending_review"
       },
       {
-        "id": "ai-rec-1796231366852-1",
+        "id": "ai-rec-1796233404722-1",
         "priority": "high",
         "category": "seo",
-        "title": "Fix Frequently Asked Questions Page SEO Title and H1",
-        "evidence": "The Frequently Asked Questions page scored 78, with a meta description of 90 chars, a focus keyword \"banglaxpress faq cash on delivery\" missing from the SEO title, and a missing primary H1 heading.",
-        "impactSummary": "Improves keyword relevance and user navigation experience by establishing a clear document hierarchy.",
+        "title": "Improve FAQ Page SEO Title and Meta Description",
+        "evidence": "The Frequently Asked Questions page (/faq) has a score of 78, a 90-character meta description, a missing primary H1 heading, and a focus keyword that is not strongly reflected in the SEO title.",
+        "impactSummary": "Fixing the H1 heading and aligning the SEO title with the focus keyword will improve keyword relevance and organic search rankings.",
         "actionType": "update_metadata",
         "actionPayload": {
           "pageKey": "cms:page-faq"
@@ -3161,12 +3216,12 @@
         "status": "pending_review"
       },
       {
-        "id": "ai-rec-1796231366852-2",
+        "id": "ai-rec-1796233404722-2",
         "priority": "medium",
         "category": "seo",
-        "title": "Enhance Computer & IT Accessories Metadata and Content",
-        "evidence": "The Computer & IT Accessories collection scored 79, featuring a short 61-character meta description, an absent focus keyword in the description, and thin body copy of 10 words.",
-        "impactSummary": "Richer category content and descriptive metadata improve search matching for specific IT and computer accessory queries.",
+        "title": "Expand Thin Content and Fix Meta Descriptions for Collections",
+        "evidence": "Multiple collection pages (Computer & IT Accessories, Best Sellers, Health & Fitness, Men's Caps) have SEO scores of 79, meta descriptions ranging between 48 to 61 characters, and thin body copy between 6 to 10 words.",
+        "impactSummary": "Expanding descriptive body copy and lengthening meta descriptions to the recommended 120-160 characters will help search engines better index and rank category pages.",
         "actionType": "update_metadata",
         "actionPayload": {
           "pageKey": "collection:col-2"
@@ -3174,25 +3229,38 @@
         "status": "pending_review"
       },
       {
-        "id": "ai-rec-1796231366852-3",
+        "id": "ai-rec-1796233404722-3",
         "priority": "medium",
         "category": "seo",
-        "title": "Update Best Sellers Collection Metadata and Body Content",
-        "evidence": "The Best Sellers collection page scored 79 with a 61-character meta description, no focus keyword in the meta description, and only 8 words of body copy.",
-        "impactSummary": "Expands organic search reach and properly informs potential buyers about top-performing store offerings.",
+        "title": "Add Missing H1 Heading and Meta Details to Contact Us",
+        "evidence": "The Contact Us page (/contact-us) has an SEO score of 81, a 79-character meta description, lacks a focus keyword in the meta description, and is missing a primary H1 heading.",
+        "impactSummary": "Adding a primary H1 heading and completing the meta description structure will improve on-page SEO compliance and user clarity.",
         "actionType": "update_metadata",
         "actionPayload": {
-          "pageKey": "collection:col-4"
+          "pageKey": "cms:page-contact"
         },
         "status": "pending_review"
       },
       {
-        "id": "ai-rec-1796231366852-4",
+        "id": "ai-rec-1796233404722-4",
         "priority": "medium",
+        "category": "seo",
+        "title": "Optimize Blog SEO Title Length and Body Copy",
+        "evidence": "The blog post on smartwatches has an SEO score of 82, an SEO title length of 66 characters (exceeding the 30-60 character recommendation), and thin body copy of 24 words.",
+        "impactSummary": "Shortening the title to optimal limits and enriching the article body will improve readability and prevent title truncation in search results.",
+        "actionType": "update_metadata",
+        "actionPayload": {
+          "pageKey": "blog:buying-guide-smartwatches-bd"
+        },
+        "status": "pending_review"
+      },
+      {
+        "id": "ai-rec-1796233404722-5",
+        "priority": "high",
         "category": "aeo",
-        "title": "Add Direct Answer Summaries and FAQs to Flash Deals",
-        "evidence": "Flash Deals & Offers has an AEO score of 60, zero FAQs, and lacks a concise 50-250 character direct-answer summary for AI answer extraction.",
-        "impactSummary": "Positions store promotional pages to be captured by AI-driven search engines and conversational assistant queries.",
+        "title": "Add Direct-Answer Summaries and FAQs for AEO Readiness",
+        "evidence": "The overall AEO score is 61, with 33 pages missing FAQs and weak direct answers, including landing pages like Flash Deals and core policies.",
+        "impactSummary": "Adding structured FAQ pairs and concise 50-250 character direct-answer summaries will enable AI search engines and answer engines to extract content more effectively.",
         "actionType": "add_faq",
         "actionPayload": {
           "pageKey": "landing:flash-deals"
@@ -3200,41 +3268,28 @@
         "status": "pending_review"
       },
       {
-        "id": "ai-rec-1796231366852-5",
-        "priority": "high",
+        "id": "ai-rec-1796233404722-6",
+        "priority": "critical",
         "category": "pixel",
-        "title": "Connect Meta Pixel and Enable CAPI",
-        "evidence": "Meta Pixel is currently configured as false, CAPI is disabled, and the meta_pixel integration status is not_connected.",
-        "impactSummary": "Enables accurate tracking of user events, strengthens attribution across iOS updates, and powers retargeting campaigns for the store's 6 total orders.",
+        "title": "Configure Meta Pixel and Conversions API",
+        "evidence": "Meta Pixel is currently unconfigured, CAPI is disabled without a token, and the integration status is Not Connected across meta_pixel and meta_ads.",
+        "impactSummary": "Enabling the Meta Pixel and Conversions API is critical for tracking user events, attributing ad performance accurately, and preparing for future marketing campaigns.",
         "actionType": "manual_review",
         "actionPayload": {
-          "pageKey": "meta_pixel"
+          "pageKey": "integration:meta_pixel"
         },
         "status": "pending_review"
       },
       {
-        "id": "ai-rec-1796231366852-6",
-        "priority": "medium",
+        "id": "ai-rec-1796233404722-7",
+        "priority": "high",
         "category": "analytics",
-        "title": "Connect Google Analytics 4 (GA4)",
-        "evidence": "GA4 integration is currently not connected and ga4Summary reports Not Connected.",
-        "impactSummary": "Provides foundational user behavior, traffic, and conversion analytics to inform future marketing decisions.",
+        "title": "Connect Google Analytics 4 and Google Search Console",
+        "evidence": "Both GA4 and GSC integrations are currently marked as connected=false and status is not_connected.",
+        "impactSummary": "Connecting Google Analytics 4 and Search Console will unlock vital traffic, behavior, and organic search performance data for BanglaXpress (https://banglaxpress.store).",
         "actionType": "manual_review",
         "actionPayload": {
-          "pageKey": "ga4"
-        },
-        "status": "pending_review"
-      },
-      {
-        "id": "ai-rec-1796231366852-7",
-        "priority": "low",
-        "category": "technical",
-        "title": "Connect Google Search Console (GSC)",
-        "evidence": "GSC integration is currently not connected and gscSummary reports Not Connected.",
-        "impactSummary": "Unlocks organic search query data, indexing status, and click performance directly from Google.",
-        "actionType": "manual_review",
-        "actionPayload": {
-          "pageKey": "gsc"
+          "pageKey": "integration:ga4"
         },
         "status": "pending_review"
       }
@@ -3294,6 +3349,15 @@
       }
     ],
     "syncLogs": [
+      {
+        "id": "seo-log-1796233404722-748",
+        "timestamp": "2026-12-02T17:43:24.722Z",
+        "provider": "ai_assistant",
+        "action": "Generated 8 prioritized AI performance recommendations",
+        "status": "success",
+        "details": "Grounded in real store audit, orders, speed, and connected integrations.",
+        "actor": "AdminBX (Super Admin)"
+      },
       {
         "id": "seo-log-1796231366852-834",
         "timestamp": "2026-12-02T17:09:26.852Z",
@@ -6078,7 +6142,7 @@
       "passwordHash": "0d5388334841eeaafef263520b93a680:bc715e9938a194ee5a1c963ebc3094c3a081de81bdb23bffab654767dc56dab3da6f0845a6de8e426536d855a7ae65f8c6b13b392e5fda50d6888a9edf61d4fd",
       "createdAt": "2026-12-01T12:19:35.819Z",
       "updatedAt": "2026-12-01T12:19:35.819Z",
-      "lastLoginAt": "2026-12-02T17:09:20.397Z"
+      "lastLoginAt": "2026-12-02T17:42:52.126Z"
     }
   ],
   "admin_sessions": [

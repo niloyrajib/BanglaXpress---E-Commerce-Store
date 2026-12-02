@@ -1,11 +1,40 @@
 import dotenv from 'dotenv';
-dotenv.config({ override: true });
 import express, { type NextFunction, type Request, type Response } from 'express';
 import compression from 'compression';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import dns from 'dns';
 import net from 'net';
+
+// Load .env from both the executable directory (cPanel/Passenger) and cwd without overwriting valid host secrets with blanks
+(() => {
+  const placeholderValues = new Set(['', 'MY_GEMINI_API_KEY', 'MY_APP_URL']);
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const envCandidates = Array.from(
+    new Set([
+      path.resolve(moduleDir, '.env'),
+      path.resolve(moduleDir, '..', '.env'),
+      path.resolve(process.cwd(), '.env')
+    ])
+  );
+  for (const envPath of envCandidates) {
+    if (!fs.existsSync(envPath)) continue;
+    try {
+      const parsed = dotenv.parse(fs.readFileSync(envPath, 'utf8'));
+      for (const [key, rawVal] of Object.entries(parsed)) {
+        const val = String(rawVal ?? '').trim();
+        if (!val) continue;
+        const current = String(process.env[key] ?? '').trim();
+        if (!current || placeholderValues.has(current)) {
+          process.env[key] = rawVal;
+        }
+      }
+    } catch {
+      // ignore malformed .env
+    }
+  }
+})();
 import type { Coupon, DropshipPlatform, HostingProviderType, Order, Product, StoreDomainRecord, ThemeConfig } from './src/types.ts';
 import type {
   AdminRole,
@@ -145,13 +174,21 @@ function getRequestActor(req: Request): { actor: string; role: AdminRole; permis
 
 function sendError(res: Response, err: unknown, fallbackStatus = 400) {
   if (err instanceof SupplierIntegrationError) {
-    return res.status(err.statusCode).json({
+    // Never emit 401/403 from supplier integration adapters so third-party supplier auth failures never expire the BanglaXpress admin session.
+    const safeStatus =
+      err.statusCode === 401 || err.statusCode === 403
+        ? err.code === 'CREDENTIALS_MISSING'
+          ? 422
+          : 502
+        : err.statusCode;
+    return res.status(safeStatus).json({
       error: err.message,
       code: err.code
     });
   }
   const message = err instanceof Error ? err.message : 'Unexpected server error';
-  return res.status(fallbackStatus).json({ error: message, code: 'SERVER_ERROR' });
+  const safeFallback = fallbackStatus === 401 || fallbackStatus === 403 ? 500 : fallbackStatus;
+  return res.status(safeFallback).json({ error: message, code: 'SERVER_ERROR' });
 }
 
 async function startServer() {
@@ -858,7 +895,14 @@ async function startServer() {
     }
 
     const { url, supplierProductId, supplierId: explicitSupplier } = req.body || {};
-    const detectedFromUrl = url ? detectMarketplaceFromUrl(String(url)) : null;
+    const rawUrlCandidate =
+      typeof url === 'string' && url.trim()
+        ? url.trim()
+        : typeof supplierProductId === 'string' &&
+          /(?:https?:\/\/|cjdropship|aliexpress|alibaba|1688|taobao|tmall|\.html)/i.test(supplierProductId)
+        ? supplierProductId.trim()
+        : '';
+    const detectedFromUrl = rawUrlCandidate ? detectMarketplaceFromUrl(rawUrlCandidate) : null;
     const supplierId = (explicitSupplier || detectedFromUrl) as DropshipPlatform | null;
 
     if (!supplierId) {

@@ -5,6 +5,14 @@
 const fs = require('fs');
 const path = require('path');
 
+try {
+  if (process.cwd() !== __dirname) {
+    process.chdir(__dirname);
+  }
+} catch {
+  // Ignore chdir failure in restricted environments
+}
+
 if (!process.env.NODE_ENV) {
   process.env.NODE_ENV = 'production';
 }

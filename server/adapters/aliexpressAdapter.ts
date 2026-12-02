@@ -87,7 +87,7 @@ async function callAliExpressTopApi(
     throw new SupplierIntegrationError(
       'CREDENTIALS_MISSING',
       'AliExpress App Key and App Secret are required. Configure ALIEXPRESS_APP_KEY and ALIEXPRESS_APP_SECRET in environment variables or Connect Suppliers.',
-      401
+      422
     );
   }
 
@@ -165,7 +165,7 @@ export async function exchangeAliExpressOAuthCode(
     throw new SupplierIntegrationError(
       'CREDENTIALS_MISSING',
       'ALIEXPRESS_APP_KEY and ALIEXPRESS_APP_SECRET are required to exchange OAuth code.',
-      401
+      422
     );
   }
 

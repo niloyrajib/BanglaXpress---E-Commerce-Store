@@ -76,11 +76,17 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
     headers
   });
   if (res.status === 401) {
-    clearAdminSession();
-    try {
-      window.dispatchEvent(new Event(BX_ADMIN_SESSION_EXPIRED_EVENT));
-    } catch {
-      // ignore
+    const body = await res
+      .clone()
+      .json()
+      .catch(() => null);
+    if (body?.code === 'ADMIN_UNAUTHORIZED') {
+      clearAdminSession();
+      try {
+        window.dispatchEvent(new Event(BX_ADMIN_SESSION_EXPIRED_EVENT));
+      } catch {
+        // ignore
+      }
     }
   }
   return res;

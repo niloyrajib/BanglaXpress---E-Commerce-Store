@@ -597,10 +597,12 @@ export function createPartnerGatewayAdapter(
 
     const json = await res.json().catch(() => null);
     if (!res.ok || !json) {
+      const safeStatus =
+        res.status === 401 || res.status === 403 ? 502 : res.status >= 400 ? res.status : 502;
       throw new SupplierIntegrationError(
         'UPSTREAM_API_ERROR',
         json?.message || `${meta.name} partner gateway returned HTTP ${res.status}.`,
-        res.status >= 400 ? res.status : 502
+        safeStatus
       );
     }
     return json;

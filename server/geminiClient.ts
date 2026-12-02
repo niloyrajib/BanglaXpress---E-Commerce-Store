@@ -10,7 +10,7 @@ export function getServerGeminiApiKey(): string {
   const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error(
-      'GEMINI_API_KEY is not configured in the server environment. Configure GEMINI_API_KEY in Settings > Secrets or server .env.'
+      'GEMINI_API_KEY is not configured in the server environment. Configure GEMINI_API_KEY in cPanel Node.js App Environment Variables, server .env, or Settings > Secrets.'
     );
   }
   return apiKey;

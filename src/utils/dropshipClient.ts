@@ -51,9 +51,25 @@ async function apiRequest<T>(
       ...(options.headers || {})
     }
   });
-  const data = await res.json().catch(() => ({}));
+  const rawText = await res.text().catch(() => '');
+  let data: any = {};
+  if (rawText) {
+    const trimmed = rawText.trim();
+    if (!trimmed.startsWith('<')) {
+      try {
+        data = JSON.parse(trimmed);
+      } catch {
+        data = {};
+      }
+    }
+  }
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (HTTP ${res.status})`);
+    throw new Error(
+      data?.error ||
+        (res.status >= 500
+          ? `Supplier API service error (HTTP ${res.status}). Your admin session remains active—please try again.`
+          : `Request failed (HTTP ${res.status})`)
+    );
   }
   return data as T;
 }
