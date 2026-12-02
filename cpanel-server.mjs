@@ -1,5 +1,5 @@
 // server.ts
-import "dotenv/config";
+import dotenv from "dotenv";
 import express2 from "express";
 import compression from "compression";
 import path5 from "path";
@@ -744,7 +744,92 @@ async function performLiveSslCheck(domain, autoRenewSupported) {
 
 // server/seoMarketingService.ts
 import crypto3 from "crypto";
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
+
+// server/geminiClient.ts
+import { GoogleGenAI } from "@google/genai";
+var GEMINI_TEXT_MODEL_CHAIN = [
+  "gemini-4-hydrogen",
+  "gemini-3.1-flash-lite",
+  "gemini-3.5-flash-lite"
+];
+function getServerGeminiApiKey() {
+  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
+    throw new Error(
+      "GEMINI_API_KEY is not configured in the server environment. Configure GEMINI_API_KEY in Settings > Secrets or server .env."
+    );
+  }
+  return apiKey;
+}
+function createServerGeminiClient() {
+  const apiKey = getServerGeminiApiKey();
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      timeout: 2e4,
+      headers: {
+        "User-Agent": "aistudio-build"
+      }
+    }
+  });
+}
+function extractCleanGeminiErrorMessage(err) {
+  const rawMsg = err instanceof Error ? err.message : typeof err === "string" ? err : "Unexpected error communicating with Gemini AI service.";
+  const trimmed = rawMsg.trim();
+  const jsonStart = trimmed.indexOf("{");
+  if (jsonStart !== -1) {
+    try {
+      const parsed = JSON.parse(trimmed.slice(jsonStart));
+      const nestedMsg = parsed?.error?.message || parsed?.message;
+      const status = parsed?.error?.status;
+      if (nestedMsg) {
+        return status ? `${nestedMsg} (${status})` : nestedMsg;
+      }
+    } catch {
+    }
+  }
+  return trimmed;
+}
+function isRetryableOrFallbackableError(err) {
+  const status = Number(err?.status || err?.code || 0);
+  const msg = String(err?.message || "").toLowerCase();
+  return status === 404 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || msg.includes("unavailable") || msg.includes("high demand") || msg.includes("resource_exhausted") || msg.includes("not found") || msg.includes("deadline") || msg.includes("timeout") || msg.includes("econnreset");
+}
+function stripMarkdownJsonFences(rawText) {
+  const text = String(rawText ?? "").trim();
+  if (!text) return "{}";
+  if (text.startsWith("```")) {
+    return text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  }
+  return text;
+}
+async function generateGeminiContentResilient(params) {
+  const ai = createServerGeminiClient();
+  const { preferredModel, ...restParams } = params;
+  const candidateModels = preferredModel ? Array.from(/* @__PURE__ */ new Set([preferredModel, ...GEMINI_TEXT_MODEL_CHAIN])) : [...GEMINI_TEXT_MODEL_CHAIN];
+  let lastError = null;
+  for (let i = 0; i < candidateModels.length; i++) {
+    const model = candidateModels[i];
+    try {
+      const response = await ai.models.generateContent({
+        ...restParams,
+        model
+      });
+      return { response, modelUsed: model };
+    } catch (err) {
+      lastError = err;
+      const hasNext = i < candidateModels.length - 1;
+      if (!hasNext || !isRetryableOrFallbackableError(err)) {
+        throw new Error(extractCleanGeminiErrorMessage(err));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250 * (i + 1)));
+    }
+  }
+  throw new Error(extractCleanGeminiErrorMessage(lastError));
+}
+
+// server/seoMarketingService.ts
 var DEFAULT_PRIMARY_SITE_URL = "https://banglaxpress.store";
 var META_STANDARD_EVENTS = [
   "PageView",
@@ -2938,24 +3023,7 @@ async function processMetaCapiEvent(state, input) {
   }
   return logEntry;
 }
-function createGeminiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
-    throw new Error(
-      "GEMINI_API_KEY is not configured in the server environment. Set GEMINI_API_KEY in AI Studio Secrets to use AI SEO & Recommendations."
-    );
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build"
-      }
-    }
-  });
-}
 async function runAiSeoWriter(req) {
-  const ai = createGeminiClient();
   const existingSummary = (req.existingSlugsAndKeywords || []).slice(0, 35).map((x) => `${x.path} | kw: ${x.focusKeyword} | title: ${x.title}`).join("\n");
   const prompt = `
 You are an expert Technical SEO & E-commerce Copywriter optimizing a page on BanglaXpress (https://banglaxpress.store, Bangladesh e-commerce store in BDT \u09F3).
@@ -2981,8 +3049,7 @@ Page To Optimize:
 Existing Site Pages (for internal linking & cannibalization detection):
 ${existingSummary || "(No other pages supplied)"}
 `.trim();
-  const response = await ai.models.generateContent({
-    model: "gemini-4-hydrogen",
+  const { response, modelUsed } = await generateGeminiContentResilient({
     contents: prompt,
     config: {
       systemInstruction: "You are a factual SEO & AEO Content Engineer for BanglaXpress. Output strictly valid JSON matching the schema. Do not fabricate metrics or unprovided product specifications.",
@@ -3038,15 +3105,14 @@ ${existingSummary || "(No other pages supplied)"}
       }
     }
   });
-  const parsed = JSON.parse((response.text ?? "{}").trim());
+  const parsed = JSON.parse(stripMarkdownJsonFences(response.text));
   return {
     ...parsed,
-    modelUsed: "gemini-4-hydrogen",
+    modelUsed,
     generatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
 async function runAiPerformanceRecommendations(context) {
-  const ai = createGeminiClient();
   const worstSeoPages = [...context.seoAudit.pages].sort((a, b) => a.score - b.score).slice(0, 8).map((p) => ({
     pageKey: p.pageKey,
     name: p.entityName,
@@ -3116,8 +3182,7 @@ ${JSON.stringify(
     2
   )}
 `.trim();
-  const response = await ai.models.generateContent({
-    model: "gemini-4-hydrogen",
+  const { response } = await generateGeminiContentResilient({
     contents: prompt,
     config: {
       systemInstruction: "You are a Senior E-commerce SEO, Performance & Marketing Intelligence Advisor. Ground every single recommendation strictly in the real JSON snapshot provided. Never hallucinate unavailable metrics.",
@@ -3158,7 +3223,7 @@ ${JSON.stringify(
       }
     }
   });
-  const parsed = JSON.parse((response.text ?? '{"recommendations":[]}').trim());
+  const parsed = JSON.parse(stripMarkdownJsonFences(response.text || '{"recommendations":[]}'));
   return (parsed.recommendations || []).map((rec, idx) => ({
     id: `ai-rec-${Date.now()}-${idx}`,
     priority: rec.priority,
@@ -12055,7 +12120,7 @@ function computeBangladeshPricing(params) {
 }
 
 // server/geminiAssistant.ts
-import { GoogleGenAI as GoogleGenAI2, Type as Type2 } from "@google/genai";
+import { Type as Type2 } from "@google/genai";
 
 // src/utils/categoryTaxonomy.ts
 var OFFICIAL_CATEGORIES = [
@@ -12071,20 +12136,6 @@ var OFFICIAL_CATEGORIES = [
 
 // server/geminiAssistant.ts
 async function runGeminiProductAssistant(payload) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
-    throw new Error(
-      "GEMINI_API_KEY is not configured in the server environment. Configure your Gemini API key in Settings > Secrets to run AI enrichment."
-    );
-  }
-  const ai = new GoogleGenAI2({
-    apiKey,
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build"
-      }
-    }
-  });
   const allowedCategoryList = OFFICIAL_CATEGORIES.map((c) => c.name).join(", ");
   const specsJson = JSON.stringify(payload.specifications || {}, null, 2);
   const prompt = `
@@ -12103,8 +12154,7 @@ Retrieved Supplier Source:
 - Raw Specifications JSON: ${specsJson}
 - Task Mode: ${payload.task}
 `.trim();
-  const response = await ai.models.generateContent({
-    model: "gemini-4-hydrogen",
+  const { response, modelUsed } = await generateGeminiContentResilient({
     contents: prompt,
     config: {
       systemInstruction: "You are a factual E-commerce Catalog & SEO/AEO Merchandising Assistant for BanglaXpress. Strictly ground every word in the provided supplier source fields. Do not fabricate specs, warranties, or claims.",
@@ -12163,7 +12213,7 @@ Retrieved Supplier Source:
       }
     }
   });
-  const text = (response.text ?? "{}").trim();
+  const text = stripMarkdownJsonFences(response.text);
   const parsed = JSON.parse(text);
   const summarizedSpecifications = {};
   (parsed.specEntries || []).forEach((item) => {
@@ -12183,7 +12233,7 @@ Retrieved Supplier Source:
     seoMetaTitle: parsed.seoMetaTitle || parsed.suggestedTitleEn,
     seoMetaDescription: parsed.seoMetaDescription || parsed.shortDescriptionEn,
     faqs: Array.isArray(parsed.faqs) ? parsed.faqs.slice(0, 6) : [],
-    modelUsed: "gemini-4-hydrogen"
+    modelUsed
   };
 }
 
@@ -13666,7 +13716,8 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     const bootstrap = buildSeoMarketingBootstrap(
       seoState,
       db.custom_products || [],
-      db.collections || []
+      db.collections || [],
+      db.cms?.pages || []
     );
     const storeMetrics = req.body?.storeMetrics || {
       totalProducts: (db.custom_products || []).length,
@@ -18963,6 +19014,7 @@ var resolveCategoryBySlug = (slug, categories, products) => {
 };
 
 // server.ts
+dotenv.config({ override: true });
 var rawPort = Number(process.env.APP_PORT || process.env.PORT || 3e3);
 var PORT = rawPort === 8080 ? 3e3 : rawPort;
 function getRequestActor(req) {
@@ -23917,6 +23969,23 @@ async function startServer() {
   registerSeoMarketingRoutes(app, getRequestActor);
   registerCmsRoutes(app, getRequestActor);
   registerCustomerRoutes(app, getRequestActor);
+  app.use("/api", (req, res) => {
+    return res.status(404).json({
+      ok: false,
+      error: `API endpoint not found: ${req.method} ${req.originalUrl}`
+    });
+  });
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (req.originalUrl.startsWith("/api/")) {
+      const status = Number(err?.status || err?.statusCode) || 500;
+      return res.status(status).json({
+        ok: false,
+        error: err?.message || "Unexpected server error."
+      });
+    }
+    return next(err);
+  });
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
