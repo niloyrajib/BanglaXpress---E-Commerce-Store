@@ -54,7 +54,8 @@ import { createPaymentTransaction, ensurePaymentCollections } from './payment/pa
 import {
   generatePaymentTransactionIds,
   sanitizeIdempotencyKey,
-  sanitizePaymentMethodLabel
+  sanitizePaymentMethodLabel,
+  signOrderPaymentCapabilityToken
 } from './payment/paymentSecurity.ts';
 
 type GetActorFn = (req: Request) => { actor: string; role: AdminRole; permissions: RolePermissions };
@@ -1675,7 +1676,12 @@ export function registerCustomerRoutes(
       (o) => o.id === cleanOrderId || (cleanClientRequestId && o.clientRequestId === cleanClientRequestId)
     );
     if (existing) {
-      return res.status(200).json({ ok: true, deduplicated: true, order: existing });
+      return res.status(200).json({
+        ok: true,
+        deduplicated: true,
+        order: existing,
+        orderPaymentToken: signOrderPaymentCapabilityToken(existing)
+      });
     }
 
     // Recipient validation & normalization
@@ -1733,7 +1739,7 @@ export function registerCustomerRoutes(
 
     const paymentMethod = sanitizePlainText(String(rawOrder.paymentMethod || 'cod'), 48).trim() || 'cod';
     const cleanTrxId = rawOrder.trxId ? sanitizePlainText(String(rawOrder.trxId), 80).trim() : '';
-    if (paymentMethod !== 'cod' && !cleanTrxId) {
+    if (paymentMethod !== 'cod' && paymentMethod !== 'zinipay' && !cleanTrxId) {
       return res.status(400).json({
         ok: false,
         code: 'TRX_ID_REQUIRED',
@@ -1964,8 +1970,8 @@ export function registerCustomerRoutes(
 
     db.store_orders.unshift(persistedOrder);
 
-    // Record initial pending manual payment transaction for non-COD checkouts (never auto-marked paid)
-    if (paymentMethod !== 'cod') {
+    // Record initial pending manual payment transaction for non-COD manual checkouts (zinipay creates its gateway transaction on /initiate)
+    if (paymentMethod !== 'cod' && paymentMethod !== 'zinipay') {
       ensurePaymentCollections(db);
       const { id: payTxId, internalTransactionId } = generatePaymentTransactionIds();
       const nowIso = new Date().toISOString();
@@ -2015,7 +2021,8 @@ export function registerCustomerRoutes(
 
     return res.status(201).json({
       ok: true,
-      order: persistedOrder
+      order: persistedOrder,
+      orderPaymentToken: signOrderPaymentCapabilityToken(persistedOrder)
     });
   });
 

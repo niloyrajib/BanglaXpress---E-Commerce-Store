@@ -22,6 +22,7 @@ export interface PublicStoreConfigSnapshot {
   nagadEnabled: boolean;
   nagadMerchantNo: string;
   sslEnabled: boolean;
+  ziniPayEnabled?: boolean;
   customGateways: Array<{
     id: string;
     name: string;
@@ -86,7 +87,9 @@ export const PRIVATE_UTILITY_ROUTES = new Set([
   '/checkout',
   '/wishlist',
   '/compare',
-  '/search'
+  '/search',
+  '/payment/success',
+  '/payment/cancel'
 ]);
 
 export const KNOWN_CMS_PATHS = new Set([

@@ -9,56 +9,14 @@ import type {
   VerifyPaymentResult
 } from '../paymentTypes.ts';
 
+import { ziniPayAdapter } from './ziniPayAdapter.ts';
+
 /**
- * Milestone 1 Provider Foundation Adapters.
- * Note: Live external gateway API endpoints, merchant signatures, and network calls
- * are intentionally deferred to future milestones once official provider specs
- * and credentials are configured.
+ * Provider Adapter Registry.
+ * - `zinipay` uses live ZiNi Pay API v1 adapter (`ziniPayAdapter.ts`).
+ * - `manual` supports offline/manual MFS verification by authorized admins.
+ * - `banglaqr` and `future_custom` remain registered Milestone 1 foundations.
  */
-
-class ZiniPayFoundationAdapter implements PaymentProviderAdapter {
-  readonly providerId: PaymentProviderId = 'zinipay';
-  readonly displayName = 'ZiNi Pay';
-  readonly isLiveIntegrationReady = false;
-
-  async initializePayment(input: InitializePaymentInput): Promise<InitializePaymentResult> {
-    return {
-      ok: true,
-      provider: this.providerId,
-      status: 'pending',
-      providerTransactionId: null,
-      providerReference: input.providerReference || null,
-      paymentUrl: null,
-      deferredLiveIntegration: true,
-      message:
-        'ZiNi Pay foundation registered (Milestone 1). Live gateway initialization is deferred to Milestone 2.'
-    };
-  }
-
-  async verifyPayment(input: VerifyPaymentInput): Promise<VerifyPaymentResult> {
-    return {
-      ok: false,
-      verified: false,
-      status: input.transaction.status,
-      providerTransactionId: input.transaction.providerTransactionId,
-      providerReference: input.transaction.providerReference,
-      deferredLiveIntegration: true,
-      reason:
-        'ZiNi Pay live server-to-server verification is not enabled in Milestone 1.'
-    };
-  }
-
-  async processCallback(_input: CallbackProcessInput): Promise<CallbackProcessResult> {
-    return {
-      ok: false,
-      verified: false,
-      status: 'failed',
-      deferredLiveIntegration: true,
-      message:
-        'ZiNi Pay webhook signature verification will be enabled in Milestone 2 with official credentials.'
-    };
-  }
-}
 
 class BanglaQRFoundationAdapter implements PaymentProviderAdapter {
   readonly providerId: PaymentProviderId = 'banglaqr';
@@ -75,7 +33,7 @@ class BanglaQRFoundationAdapter implements PaymentProviderAdapter {
       paymentUrl: null,
       deferredLiveIntegration: true,
       message:
-        'BanglaQR foundation registered (Milestone 1). Live QR generation and bank verification are deferred.'
+        'BanglaQR foundation registered. Live QR generation and bank verification are deferred.'
     };
   }
 
@@ -87,7 +45,7 @@ class BanglaQRFoundationAdapter implements PaymentProviderAdapter {
       providerTransactionId: input.transaction.providerTransactionId,
       providerReference: input.transaction.providerReference,
       deferredLiveIntegration: true,
-      reason: 'BanglaQR live verification is not enabled in Milestone 1.'
+      reason: 'BanglaQR live verification is not enabled yet.'
     };
   }
 
@@ -174,7 +132,7 @@ class FutureCustomFoundationAdapter implements PaymentProviderAdapter {
       providerTransactionId: input.transaction.providerTransactionId,
       providerReference: input.transaction.providerReference,
       deferredLiveIntegration: true,
-      reason: 'Custom gateway verification is not enabled in Milestone 1.'
+      reason: 'Custom gateway verification is not enabled yet.'
     };
   }
 
@@ -184,13 +142,13 @@ class FutureCustomFoundationAdapter implements PaymentProviderAdapter {
       verified: false,
       status: 'failed',
       deferredLiveIntegration: true,
-      message: 'Custom gateway callbacks are not enabled in Milestone 1.'
+      message: 'Custom gateway callbacks are not enabled yet.'
     };
   }
 }
 
 const ADAPTER_REGISTRY: Record<PaymentProviderId, PaymentProviderAdapter> = {
-  zinipay: new ZiniPayFoundationAdapter(),
+  zinipay: ziniPayAdapter,
   banglaqr: new BanglaQRFoundationAdapter(),
   manual: new ManualPaymentFoundationAdapter(),
   future_custom: new FutureCustomFoundationAdapter()
@@ -211,3 +169,4 @@ export function listRegisteredPaymentProviders(): Array<{
     isLiveIntegrationReady: adapter.isLiveIntegrationReady
   }));
 }
+

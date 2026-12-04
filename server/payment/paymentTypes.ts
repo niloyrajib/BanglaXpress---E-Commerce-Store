@@ -25,10 +25,16 @@ export interface PaymentTransactionRecord {
   paymentMethod: string;
   status: PaymentTransactionStatus;
   providerTransactionId: string | null;
+  providerInvoiceId?: string | null;
   providerReference: string | null;
+  providerPaymentMethod?: string | null;
   paymentUrl: string | null;
   idempotencyKey: string | null;
   failureReason: string | null;
+  callbackTokenHash?: string | null;
+  callbackTokenExpiresAt?: string | null;
+  verificationAttempts?: number;
+  lastVerificationAttemptAt?: string | null;
   createdAt: string;
   updatedAt: string;
   expiresAt: string | null;
@@ -56,13 +62,27 @@ export interface PublicPaymentTransaction {
   currency: string;
   paymentMethod: string;
   status: PaymentTransactionStatus;
+  providerInvoiceId?: string | null;
   providerReference: string | null;
+  providerPaymentMethod?: string | null;
   paymentUrl: string | null;
   failureReason: string | null;
   createdAt: string;
   updatedAt: string;
   expiresAt: string | null;
   verifiedAt: string | null;
+}
+
+export interface ZiniPayConfigRecord {
+  enabled: boolean;
+  environment: 'sandbox' | 'live';
+  apiBaseUrl: string;
+  encryptedApiKey: string;
+  webhookUrl: string;
+  redirectUrl: string;
+  cancelUrl: string;
+  reconcileMinIntervalMs: number;
+  updatedAt: string;
 }
 
 export interface InitializePaymentInput {
@@ -72,8 +92,11 @@ export interface InitializePaymentInput {
   currency: string;
   paymentMethod: string;
   providerReference?: string | null;
+  customerName?: string;
   customerEmail?: string;
   customerPhone?: string;
+  customerId?: string | null;
+  callbackToken?: string | null;
 }
 
 export interface InitializePaymentResult {
@@ -81,6 +104,7 @@ export interface InitializePaymentResult {
   provider: PaymentProviderId;
   status: PaymentTransactionStatus;
   providerTransactionId: string | null;
+  providerInvoiceId?: string | null;
   providerReference: string | null;
   paymentUrl: string | null;
   deferredLiveIntegration: boolean;
@@ -90,15 +114,23 @@ export interface InitializePaymentResult {
 export interface VerifyPaymentInput {
   transaction: PaymentTransactionRecord;
   providerTransactionId?: string | null;
+  providerInvoiceId?: string | null;
   providerReference?: string | null;
+  expectedAmount?: number;
 }
+
+export type ZiniPayProviderStatus = 'PENDING' | 'COMPLETED' | 'FAILED';
 
 export interface VerifyPaymentResult {
   ok: boolean;
   verified: boolean;
   status: PaymentTransactionStatus;
+  providerStatus?: ZiniPayProviderStatus | string;
   providerTransactionId: string | null;
+  providerInvoiceId?: string | null;
   providerReference: string | null;
+  providerPaymentMethod?: string | null;
+  reportedAmount?: number | null;
   deferredLiveIntegration: boolean;
   reason: string;
 }
@@ -116,6 +148,10 @@ export interface CallbackProcessResult {
   verified: boolean;
   status: PaymentWebhookProcessingStatus;
   suggestedTransactionStatus?: PaymentTransactionStatus;
+  invoiceId?: string | null;
+  valId?: string | null;
+  reportedStatus?: string | null;
+  requiresServerVerification?: boolean;
   deferredLiveIntegration: boolean;
   message: string;
 }
@@ -128,3 +164,4 @@ export interface PaymentProviderAdapter {
   verifyPayment(input: VerifyPaymentInput): Promise<VerifyPaymentResult>;
   processCallback(input: CallbackProcessInput): Promise<CallbackProcessResult>;
 }
+

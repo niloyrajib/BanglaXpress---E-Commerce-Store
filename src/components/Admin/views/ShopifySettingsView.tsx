@@ -355,6 +355,21 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
 
   const [codEnabled, setCodEnabled] = useState(true);
 
+  // BanglaXpress Pay – ZiNi Pay Gateway (Live API v1)
+  const [ziniEnabled, setZiniEnabled] = useState(false);
+  const [ziniEnv, setZiniEnv] = useState<'sandbox' | 'live'>('live');
+  const [ziniBaseUrl, setZiniBaseUrl] = useState('https://api.zinipay.com');
+  const [ziniApiKeyInput, setZiniApiKeyInput] = useState('');
+  const [ziniHasApiKey, setZiniHasApiKey] = useState(false);
+  const [ziniKeySource, setZiniKeySource] = useState<'database' | 'env' | 'none'>('none');
+  const [ziniIsConfigured, setZiniIsConfigured] = useState(false);
+  const [ziniWebhookUrl, setZiniWebhookUrl] = useState('https://banglaxpress.store/api/payments/webhooks/zinipay');
+  const [ziniRedirectUrl, setZiniRedirectUrl] = useState('https://banglaxpress.store/api/payments/zinipay/return');
+  const [ziniCancelUrl, setZiniCancelUrl] = useState('https://banglaxpress.store/api/payments/zinipay/cancel');
+  const [ziniSaving, setZiniSaving] = useState(false);
+  const [ziniReconciling, setZiniReconciling] = useState(false);
+  const [ziniStatusNote, setZiniStatusNote] = useState<string | null>(null);
+
   // Custom Gateways List
   const [customGateways, setCustomGateways] = useState<CustomPaymentGateway[]>(() => {
     try {
@@ -417,6 +432,24 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
           const mb = (data.mediaTotalBytes / (1024 * 1024)).toFixed(1);
           setCdnStorageUsed(`${mb} MB`);
         }
+      })
+      .catch(() => {});
+
+    adminFetch('/api/admin/payments/zinipay/config')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active || !data?.ok || !data.config) return;
+        const cfg = data.config;
+        setZiniEnabled(Boolean(cfg.enabled));
+        setZiniEnv(cfg.environment === 'sandbox' ? 'sandbox' : 'live');
+        if (cfg.apiBaseUrl) setZiniBaseUrl(cfg.apiBaseUrl);
+        setZiniApiKeyInput(cfg.apiKeyMasked || '');
+        setZiniHasApiKey(Boolean(cfg.hasApiKey));
+        setZiniKeySource(cfg.keySource || 'none');
+        setZiniIsConfigured(Boolean(cfg.isConfigured));
+        if (cfg.webhookUrl) setZiniWebhookUrl(cfg.webhookUrl);
+        if (cfg.redirectUrl) setZiniRedirectUrl(cfg.redirectUrl);
+        if (cfg.cancelUrl) setZiniCancelUrl(cfg.cancelUrl);
       })
       .catch(() => {});
 
@@ -868,6 +901,75 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
     }
   };
 
+  const handleSaveZiniPayConfig = async (clearKey = false) => {
+    setZiniSaving(true);
+    setZiniStatusNote(null);
+    try {
+      const payload: Record<string, unknown> = {
+        enabled: ziniEnabled,
+        environment: ziniEnv,
+        apiBaseUrl: ziniBaseUrl.trim(),
+        webhookUrl: ziniWebhookUrl.trim(),
+        redirectUrl: ziniRedirectUrl.trim(),
+        cancelUrl: ziniCancelUrl.trim()
+      };
+      if (clearKey) {
+        payload.clearApiKey = true;
+      } else if (ziniApiKeyInput.trim() && !ziniApiKeyInput.includes('••••')) {
+        payload.apiKey = ziniApiKeyInput.trim();
+      }
+      const res = await adminFetch('/api/admin/payments/zinipay/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Failed to save ZiNi Pay configuration.');
+      }
+      const cfg = data.config;
+      setZiniEnabled(Boolean(cfg.enabled));
+      setZiniEnv(cfg.environment === 'sandbox' ? 'sandbox' : 'live');
+      if (cfg.apiBaseUrl) setZiniBaseUrl(cfg.apiBaseUrl);
+      setZiniApiKeyInput(cfg.apiKeyMasked || '');
+      setZiniHasApiKey(Boolean(cfg.hasApiKey));
+      setZiniKeySource(cfg.keySource || 'none');
+      setZiniIsConfigured(Boolean(cfg.isConfigured));
+      try {
+        window.dispatchEvent(new Event('bx_store_config_updated'));
+      } catch {}
+      showToast('ZiNi Pay (BanglaXpress Pay) কনফিগারেশন নিরাপদভাবে এনক্রিপ্ট করে সেভ করা হয়েছে!');
+    } catch (err: any) {
+      setZiniStatusNote(err?.message || 'ZiNi Pay সেভ করতে সমস্যা হয়েছে।');
+      showToast(err?.message || 'ZiNi Pay সেভ করতে সমস্যা হয়েছে।');
+    } finally {
+      setZiniSaving(false);
+    }
+  };
+
+  const handleReconcileZiniPay = async () => {
+    setZiniReconciling(true);
+    setZiniStatusNote(null);
+    try {
+      const res = await adminFetch('/api/admin/payments/zinipay/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit: 15, force: true })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Reconciliation request failed.');
+      }
+      const msg = `Reconciled ${data.scanned} pending: ${data.settled} settled, ${data.stillPending} pending, ${data.failed} failed.`;
+      setZiniStatusNote(msg);
+      showToast(msg);
+    } catch (err: any) {
+      showToast(err?.message || 'Reconciliation failed.');
+    } finally {
+      setZiniReconciling(false);
+    }
+  };
+
   const handleSaveAll = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (activeTab === 'domains' && domainsPanelRef.current) {
@@ -993,7 +1095,7 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
     { id: 'general', label: 'Store details', icon: Store, group: 'General', desc: 'Basic info, address, currency & formats' },
     { id: 'plan', label: 'Billing', icon: Receipt, group: 'General', desc: 'Upcoming bills, payment methods, past bills, billing profile' },
     { id: 'users', label: 'Users & permissions', icon: Users, group: 'General', desc: 'Staff members, roles, 2-step verification' },
-    { id: 'payments', label: 'Payments', icon: CreditCard, group: 'Sales & Checkout', desc: 'bKash, Nagad, SSLCommerz, Custom APIs', badge: `${(bkashEnabled?1:0)+(nagadEnabled?1:0)+(sslEnabled?1:0)+(codEnabled?1:0)+customGateways.filter(g=>g.enabled).length} Active` },
+    { id: 'payments', label: 'Payments', icon: CreditCard, group: 'Sales & Checkout', desc: 'ZiNi Pay, bKash, Nagad, Custom APIs', badge: `${(ziniIsConfigured?1:0)+(bkashEnabled?1:0)+(nagadEnabled?1:0)+(sslEnabled?1:0)+(codEnabled?1:0)+customGateways.filter(g=>g.enabled).length} Active` },
     { id: 'vendor_payments', label: 'Vendor Payment Rules', icon: Sliders, group: 'Sales & Checkout', desc: 'Vendor-wise MFS restriction & advance rules', highlight: true },
     { id: 'checkout', label: 'Checkout', icon: ShoppingCart, group: 'Sales & Checkout', desc: '1-Click Fast order, phone required, abandoned recovery' },
     { id: 'customer_accounts', label: 'Customer accounts', icon: UserCheck, group: 'Sales & Checkout', desc: 'OTP mobile login, guest checkout' },
@@ -1444,11 +1546,11 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
                     <CreditCard className="w-5 h-5 text-gray-800" />
                     <h2 className="text-sm font-bold text-gray-900">Payment Gateways & API Integrations</h2>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                      {(bkashEnabled ? 1 : 0) + (nagadEnabled ? 1 : 0) + (sslEnabled ? 1 : 0) + (codEnabled ? 1 : 0) + customGateways.filter(g => g.enabled).length} Methods Active
+                      {(ziniIsConfigured ? 1 : 0) + (bkashEnabled ? 1 : 0) + (nagadEnabled ? 1 : 0) + (sslEnabled ? 1 : 0) + (codEnabled ? 1 : 0) + customGateways.filter(g => g.enabled).length} Methods Active
                     </span>
                   </div>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    অফিসিয়াল বাংলাদেশি MFS (বিকাশ, নগদ) ছাড়াও যেকোনো নতুন পেমেন্ট মেথড বা ব্যাংক API সরাসরি ইন্টিগ্রেট করুন।
+                    অফিসিয়াল বাংলাদেশি MFS (বিকাশ, নগদ), BanglaXpress Pay (ZiNi Pay) ছাড়াও যেকোনো নতুন পেমেন্ট মেথড বা ব্যাংক API সরাসরি ইন্টিগ্রেট করুন।
                   </p>
                 </div>
 
@@ -1461,6 +1563,169 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
                   <Plus className="w-4 h-4" />
                   <span>Create New Payment Method with API</span>
                 </button>
+              </div>
+
+              {/* BanglaXpress Pay – ZiNi Pay Gateway (Live Server-Verified API v1) */}
+              <div className="bg-white p-5 rounded-xl border border-emerald-200 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#006B3C] text-white flex items-center justify-center font-black text-sm">
+                      ZP
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm font-bold text-gray-900">
+                          BanglaXpress Pay – ZiNi Pay API v1
+                        </h3>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            ziniIsConfigured
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {ziniIsConfigured
+                            ? `Configured (${ziniKeySource})`
+                            : ziniHasApiKey
+                            ? 'Disabled'
+                            : 'API Key Required'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        Official ZiNi Pay gateway with server-side /v1/payment/verify verification, encrypted credentials, and automatic reconciliation.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-lg text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setZiniEnv('sandbox')}
+                        className={`px-2 py-1 rounded font-semibold ${
+                          ziniEnv === 'sandbox' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'
+                        }`}
+                      >
+                        Sandbox
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZiniEnv('live')}
+                        className={`px-2 py-1 rounded font-semibold ${
+                          ziniEnv === 'live' ? 'bg-[#006B3C] text-white shadow-xs' : 'text-gray-500'
+                        }`}
+                      >
+                        Live
+                      </button>
+                    </div>
+
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-gray-800">
+                      <input
+                        type="checkbox"
+                        checked={ziniEnabled}
+                        onChange={(e) => setZiniEnabled(e.target.checked)}
+                        className="w-4 h-4 accent-[#006B3C] rounded"
+                      />
+                      <span>Enabled</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="block font-semibold text-gray-700 mb-1">
+                      ZiNi Pay API Key (Encrypted at Rest)
+                    </label>
+                    <input
+                      type="password"
+                      value={ziniApiKeyInput}
+                      onChange={(e) => setZiniApiKeyInput(e.target.value)}
+                      placeholder={ziniHasApiKey ? 'Stored securely (enter new key to rotate)' : 'Paste ZiNi Pay zini-api-key'}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-hidden font-mono text-xs focus:border-[#006B3C] bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-gray-700 mb-1">API Base URL</label>
+                    <input
+                      type="text"
+                      value={ziniBaseUrl}
+                      onChange={(e) => setZiniBaseUrl(e.target.value)}
+                      placeholder="https://api.zinipay.com"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-hidden font-mono text-xs focus:border-[#006B3C] bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-gray-700 mb-1">Webhook URL</label>
+                    <input
+                      type="text"
+                      value={ziniWebhookUrl}
+                      onChange={(e) => setZiniWebhookUrl(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-hidden font-mono text-xs focus:border-[#006B3C] bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-gray-700 mb-1">Browser Return URL</label>
+                    <input
+                      type="text"
+                      value={ziniRedirectUrl}
+                      onChange={(e) => setZiniRedirectUrl(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-hidden font-mono text-xs focus:border-[#006B3C] bg-white"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-gray-700 mb-1">Browser Cancel URL</label>
+                    <input
+                      type="text"
+                      value={ziniCancelUrl}
+                      onChange={(e) => setZiniCancelUrl(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-hidden font-mono text-xs focus:border-[#006B3C] bg-white"
+                    />
+                  </div>
+                </div>
+
+                {ziniStatusNote && (
+                  <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-lg">
+                    {ziniStatusNote}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleReconcileZiniPay()}
+                      disabled={ziniReconciling}
+                      className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-[#006B3C] ${ziniReconciling ? 'animate-spin' : ''}`} />
+                      <span>{ziniReconciling ? 'Reconciling...' : 'Reconcile Pending Payments'}</span>
+                    </button>
+                    {ziniHasApiKey && ziniKeySource === 'database' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveZiniPayConfig(true)}
+                        disabled={ziniSaving}
+                        className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-semibold cursor-pointer"
+                      >
+                        Clear Stored Key
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveZiniPayConfig(false)}
+                    disabled={ziniSaving}
+                    className="px-4 py-1.5 bg-[#006B3C] hover:bg-[#005530] disabled:opacity-60 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{ziniSaving ? 'Saving...' : 'Save ZiNi Pay Config'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* bKash Merchant Checkout API */}

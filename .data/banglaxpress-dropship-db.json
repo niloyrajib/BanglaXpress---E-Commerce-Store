@@ -3776,6 +3776,82 @@
     "encryptedMetaCapiToken": "yOrzGrJoLN4igJvN.gCygZGxmyTrZHsX7eV1/xw==.zbfhfG8PCMm0BPNwjUii7zaehEh7Y0XkpvDNIZ5lPOOUwQj0ZmiP6xE2lu1o4SsS6qmeGpe+tfvap0sc6g3JFXu/lbKY+prKk3m24DAPF0+nk9pDMIKltzZMrFukLUvj79rpMmIQa6ECSp47aPMedrqT3Rp66wCgcGbu1RZStA0TXHmQQWKblREFNGjTKI2AzND/peyAOGSOoIMZ7X6ueJZrQxTGrl+6BI+Z79P0QhcY49NuBPj/a6njeWztNbUV++421mib+nI5CAkm",
     "metaPixelEvents": [
       {
+        "id": "mpe-1796372649896-830",
+        "timestamp": "2026-12-04T08:24:09.497Z",
+        "eventName": "PageView",
+        "eventId": "bx_PageView_1796372650159_tbp25y",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796372447356-612",
+        "timestamp": "2026-12-04T08:20:46.948Z",
+        "eventName": "PageView",
+        "eventId": "bx_PageView_1796372447616_qykt1c",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796372197182-836",
+        "timestamp": "2026-12-04T08:16:36.962Z",
+        "eventName": "PageView",
+        "eventId": "bx_PageView_1796372197630_331ivs",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796371923432-660",
+        "timestamp": "2026-12-04T08:12:02.949Z",
+        "eventName": "PageView",
+        "eventId": "bx_PageView_1796371923530_uk0puw",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
         "id": "mpe-1796371505584-365",
         "timestamp": "2026-12-04T08:05:05.394Z",
         "eventName": "ViewContent",
@@ -4135,6 +4211,10 @@
       "ORD-TEST-DEDUP-999"
     ],
     "recentEventIds": [
+      "bx_PageView_1796372650159_tbp25y",
+      "bx_PageView_1796372447616_qykt1c",
+      "bx_PageView_1796372197630_331ivs",
+      "bx_PageView_1796371923530_uk0puw",
       "bx_ViewContent_1796371506010_yospih",
       "bx_ViewContent_1796371505878_9ljvl7",
       "bx_PageView_1796371505795_kz2ub6",

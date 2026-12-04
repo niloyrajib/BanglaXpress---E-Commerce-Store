@@ -43,7 +43,8 @@ import {
 import { cleanupDemoReviewsAndSync } from './reviewService.ts';
 import type {
   PaymentTransactionRecord,
-  PaymentWebhookEventRecord
+  PaymentWebhookEventRecord,
+  ZiniPayConfigRecord
 } from './payment/paymentTypes.ts';
 import {
   normalizePaymentTransactions,
@@ -416,6 +417,7 @@ export interface StoreSettingsDbRecord {
   sslStoreId: string;
   sslSandbox: boolean;
   customGateways: CustomPaymentGatewayDbRecord[];
+  ziniPay?: ZiniPayConfigRecord;
   smsProvider: string;
   smsSenderId: string;
   smsApiTokenEncrypted: string;
@@ -1468,6 +1470,17 @@ function createDefaultStoreSettings(now: string): StoreSettingsDbRecord {
     sslStoreId: '',
     sslSandbox: false,
     customGateways: [],
+    ziniPay: {
+      enabled: false,
+      environment: 'live',
+      apiBaseUrl: 'https://api.zinipay.com',
+      encryptedApiKey: '',
+      webhookUrl: 'https://banglaxpress.store/api/payments/webhooks/zinipay',
+      redirectUrl: 'https://banglaxpress.store/api/payments/zinipay/return',
+      cancelUrl: 'https://banglaxpress.store/api/payments/zinipay/cancel',
+      reconcileMinIntervalMs: 60000,
+      updatedAt: now
+    },
     smsProvider: 'SSLWireless SMS',
     smsSenderId: 'BanglaXpress',
     smsApiTokenEncrypted: '',
@@ -2383,6 +2396,12 @@ export function readDb(): DropshipDatabaseState {
               customGateways: Array.isArray(parsed.store_settings.customGateways)
                 ? parsed.store_settings.customGateways
                 : [],
+              ziniPay: {
+                ...base.store_settings!.ziniPay!,
+                ...(parsed.store_settings.ziniPay && typeof parsed.store_settings.ziniPay === 'object'
+                  ? parsed.store_settings.ziniPay
+                  : {})
+              },
               locations: Array.isArray(parsed.store_settings.locations)
                 ? parsed.store_settings.locations
                 : base.store_settings!.locations

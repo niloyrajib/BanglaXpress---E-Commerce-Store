@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { Order } from '../../src/types.ts';
-import { decryptSecret, encryptSecret, maskSecret } from '../crypto.ts';
+import { decryptSecret, deriveHmacKey, encryptSecret, maskSecret } from '../crypto.ts';
 import { sanitizePlainText } from '../contactEmailService.ts';
 import type {
   PaymentProviderId,
@@ -215,7 +215,9 @@ export function toSafePublicTransaction(
     currency: tx.currency,
     paymentMethod: tx.paymentMethod,
     status: tx.status,
+    providerInvoiceId: tx.providerInvoiceId ?? null,
     providerReference: tx.providerReference,
+    providerPaymentMethod: tx.providerPaymentMethod ?? null,
     paymentUrl: tx.paymentUrl,
     failureReason: tx.failureReason,
     createdAt: tx.createdAt,
@@ -275,11 +277,27 @@ export function normalizePaymentTransactions(raw: unknown): PaymentTransactionRe
       status: rec.status,
       providerTransactionId:
         typeof rec.providerTransactionId === 'string' ? rec.providerTransactionId : null,
+      providerInvoiceId:
+        typeof rec.providerInvoiceId === 'string' ? rec.providerInvoiceId : null,
       providerReference:
         typeof rec.providerReference === 'string' ? rec.providerReference : null,
+      providerPaymentMethod:
+        typeof rec.providerPaymentMethod === 'string' ? rec.providerPaymentMethod : null,
       paymentUrl: typeof rec.paymentUrl === 'string' ? rec.paymentUrl : null,
       idempotencyKey: typeof rec.idempotencyKey === 'string' ? rec.idempotencyKey : null,
       failureReason: typeof rec.failureReason === 'string' ? rec.failureReason : null,
+      callbackTokenHash:
+        typeof rec.callbackTokenHash === 'string' ? rec.callbackTokenHash : null,
+      callbackTokenExpiresAt:
+        typeof rec.callbackTokenExpiresAt === 'string' ? rec.callbackTokenExpiresAt : null,
+      verificationAttempts:
+        typeof rec.verificationAttempts === 'number' && Number.isFinite(rec.verificationAttempts)
+          ? rec.verificationAttempts
+          : 0,
+      lastVerificationAttemptAt:
+        typeof rec.lastVerificationAttemptAt === 'string'
+          ? rec.lastVerificationAttemptAt
+          : null,
       createdAt:
         typeof rec.createdAt === 'string' && rec.createdAt
           ? rec.createdAt
@@ -333,4 +351,241 @@ export function normalizePaymentWebhookEvents(raw: unknown): PaymentWebhookEvent
   }
   return valid;
 }
+
+// ---------- ZiNi Pay Security & URL / Token Helpers ----------
+
+function isPrivateOrLoopbackHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host === '::1'
+  ) {
+    return true;
+  }
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    const parts = host.split('.').map(Number);
+    if (parts[0] === 127 || parts[0] === 10 || parts[0] === 0) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+  }
+  return false;
+}
+
+export function validateZiniPayBaseUrl(rawUrl: unknown): {
+  valid: boolean;
+  normalizedUrl: string;
+  error?: string;
+} {
+  const raw = String(rawUrl || 'https://api.zinipay.com').trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') {
+      return {
+        valid: false,
+        normalizedUrl: raw,
+        error: 'ZiNi Pay API Base URL must use HTTPS.'
+      };
+    }
+    if (parsed.username || parsed.password) {
+      return { valid: false, normalizedUrl: raw, error: 'API URL must not contain credentials.' };
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (isPrivateOrLoopbackHost(host)) {
+      return { valid: false, normalizedUrl: raw, error: 'Private or loopback API hosts are not allowed.' };
+    }
+    if (host !== 'zinipay.com' && !host.endsWith('.zinipay.com')) {
+      return {
+        valid: false,
+        normalizedUrl: raw,
+        error: 'API Base URL must point to an official zinipay.com domain.'
+      };
+    }
+    return { valid: true, normalizedUrl: `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '') };
+  } catch {
+    return { valid: false, normalizedUrl: raw, error: 'Invalid ZiNi Pay API Base URL.' };
+  }
+}
+
+export function validateZiniPayPaymentUrl(rawUrl: unknown): {
+  valid: boolean;
+  url: string;
+  error?: string;
+} {
+  const raw = String(rawUrl || '').trim();
+  if (!raw) {
+    return { valid: false, url: '', error: 'ZiNi Pay returned an empty payment URL.' };
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') {
+      return { valid: false, url: '', error: 'Payment checkout URL must use HTTPS.' };
+    }
+    if (parsed.username || parsed.password) {
+      return { valid: false, url: '', error: 'Payment checkout URL must not embed credentials.' };
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (isPrivateOrLoopbackHost(host)) {
+      return { valid: false, url: '', error: 'Rejected non-public payment checkout host.' };
+    }
+    if (host !== 'zinipay.com' && !host.endsWith('.zinipay.com')) {
+      return {
+        valid: false,
+        url: '',
+        error: `Unexpected payment checkout domain "${host}". Expected zinipay.com.`
+      };
+    }
+    return { valid: true, url: parsed.toString() };
+  } catch {
+    return { valid: false, url: '', error: 'Malformed ZiNi Pay payment URL.' };
+  }
+}
+
+export function extractZiniPayInvoiceId(
+  explicitInvoiceId: unknown,
+  paymentUrl?: string | null
+): string | null {
+  if (typeof explicitInvoiceId === 'string' && explicitInvoiceId.trim()) {
+    const cleaned = sanitizePlainText(explicitInvoiceId, 120).trim();
+    if (/^[A-Za-z0-9_.-]{4,120}$/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+  if (paymentUrl) {
+    try {
+      const parsed = new URL(paymentUrl);
+      const segments = parsed.pathname.split('/').filter(Boolean);
+      const tail = segments[segments.length - 1];
+      if (tail && /^[A-Za-z0-9_.-]{4,120}$/.test(tail)) {
+        return tail;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function isKnownPlaceholderSandboxKey(apiKey: string): boolean {
+  const normalized = String(apiKey || '').trim().toLowerCase();
+  if (!normalized) return false;
+  const knownPlaceholders = new Set([
+    'your_api_key',
+    'your_zini_api_key',
+    'zini_test_key',
+    'sandbox_test_key',
+    'demo_api_key',
+    '1234567890'
+  ]);
+  return (
+    knownPlaceholders.has(normalized) ||
+    normalized.startsWith('your_') ||
+    normalized.includes('example') ||
+    normalized.includes('placeholder')
+  );
+}
+
+export function generateUnpredictableCallbackToken(): {
+  rawToken: string;
+  tokenHash: string;
+  expiresAt: string;
+} {
+  const rawToken = crypto.randomBytes(24).toString('base64url');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  return { rawToken, tokenHash, expiresAt };
+}
+
+export function hashCallbackToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
+}
+
+export function validateSafeStoreRedirectPath(
+  rawUrl: unknown,
+  fallbackPath: string
+): string {
+  const fallback = fallbackPath.startsWith('/') ? fallbackPath : '/';
+  const raw = String(rawUrl || '').trim();
+  if (!raw) return fallback;
+  if (raw.startsWith('/') && !raw.startsWith('//')) {
+    return raw.slice(0, 300);
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === 'banglaxpress.store' ||
+        host.endsWith('.banglaxpress.store') ||
+        host.endsWith('.run.app')
+      ) {
+        return `${parsed.origin}${parsed.pathname}`;
+      }
+    }
+  } catch {
+    // fallback safely
+  }
+  return fallback;
+}
+
+function getCapabilitySigningKey(): Buffer {
+  const envKey = String(
+    process.env.PAYMENT_CAPABILITY_SECRET || ''
+  ).trim();
+  if (envKey.length >= 16) {
+    return crypto.createHash('sha256').update(`bx-cap:${envKey}`).digest();
+  }
+  return deriveHmacKey('order-payment-capability-v1');
+}
+
+export function signOrderPaymentCapabilityToken(order: {
+  id: string;
+  phone: string;
+}): string {
+  const exp = Date.now() + 24 * 60 * 60 * 1000;
+  const phoneTail = String(order.phone || '').replace(/\D/g, '').slice(-4);
+  const payload = Buffer.from(
+    JSON.stringify({ oid: order.id, pt: phoneTail, exp }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getCapabilitySigningKey())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyOrderPaymentCapabilityToken(
+  token: unknown,
+  order: Order | undefined
+): boolean {
+  if (!order || typeof token !== 'string' || !token.includes('.')) return false;
+  const [payloadB64, sigB64] = token.split('.');
+  if (!payloadB64 || !sigB64) return false;
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', getCapabilitySigningKey())
+      .update(payloadB64)
+      .digest('base64url');
+    const a = Buffer.from(sigB64);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      oid?: string;
+      pt?: string;
+      exp?: number;
+    };
+    if (!parsed || parsed.oid !== order.id) return false;
+    if (!parsed.exp || parsed.exp < Date.now()) return false;
+    const expectedTail = String(order.phone || '').replace(/\D/g, '').slice(-4);
+    return Boolean(expectedTail && parsed.pt === expectedTail);
+  } catch {
+    return false;
+  }
+}
+
 

@@ -78,6 +78,9 @@ function maskSecret(secret) {
   if (s.length <= 6) return "\u2022\u2022\u2022\u2022\u2022\u2022";
   return `${s.slice(0, 4)}\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022${s.slice(-4)}`;
 }
+function deriveHmacKey(purpose) {
+  return crypto.createHmac("sha256", getMasterKey()).update(`banglaxpress:${purpose}`).digest();
+}
 
 // server/contactEmailService.ts
 import crypto8 from "crypto";
@@ -3643,6 +3646,10 @@ function sanitizePaymentMethodLabel(rawMethod) {
   if (!cleaned) return "manual";
   return cleaned.replace(/[^a-z0-9_-]/g, "_").slice(0, 48) || "manual";
 }
+function computeWebhookPayloadHash(payload) {
+  const serialized = typeof payload === "string" ? payload : JSON.stringify(payload ?? {});
+  return crypto5.createHash("sha256").update(serialized).digest("hex");
+}
 function generatePaymentTransactionIds() {
   const randomHex = crypto5.randomBytes(6).toString("hex").toUpperCase();
   const stamp = Date.now().toString(36).toUpperCase();
@@ -3655,6 +3662,19 @@ function canCustomerAccessOrderPayment(order, customerId) {
   if (!order || !customerId) return false;
   return Boolean(order.customerId && order.customerId === customerId);
 }
+var ALLOWED_TRANSITIONS = {
+  pending: ["processing", "paid", "failed", "expired", "cancelled"],
+  processing: ["paid", "failed", "expired", "cancelled"],
+  paid: ["refunded"],
+  failed: ["pending"],
+  expired: ["pending"],
+  cancelled: [],
+  refunded: []
+};
+function isAllowedTransactionStatusTransition(fromStatus, toStatus) {
+  if (fromStatus === toStatus) return true;
+  return (ALLOWED_TRANSITIONS[fromStatus] || []).includes(toStatus);
+}
 function toSafePublicTransaction(tx) {
   return {
     id: tx.id,
@@ -3665,7 +3685,9 @@ function toSafePublicTransaction(tx) {
     currency: tx.currency,
     paymentMethod: tx.paymentMethod,
     status: tx.status,
+    providerInvoiceId: tx.providerInvoiceId ?? null,
     providerReference: tx.providerReference,
+    providerPaymentMethod: tx.providerPaymentMethod ?? null,
     paymentUrl: tx.paymentUrl,
     failureReason: tx.failureReason,
     createdAt: tx.createdAt,
@@ -3673,6 +3695,15 @@ function toSafePublicTransaction(tx) {
     expiresAt: tx.expiresAt,
     verifiedAt: tx.verifiedAt
   };
+}
+function encryptPaymentCredential(plaintext) {
+  return encryptSecret(plaintext);
+}
+function decryptPaymentCredential(ciphertext) {
+  return decryptSecret(ciphertext);
+}
+function maskPaymentCredential(secret) {
+  return maskSecret(secret);
 }
 function normalizePaymentTransactions(raw) {
   if (!Array.isArray(raw)) return [];
@@ -3696,10 +3727,16 @@ function normalizePaymentTransactions(raw) {
       paymentMethod: typeof rec.paymentMethod === "string" && rec.paymentMethod.trim() ? rec.paymentMethod : "manual",
       status: rec.status,
       providerTransactionId: typeof rec.providerTransactionId === "string" ? rec.providerTransactionId : null,
+      providerInvoiceId: typeof rec.providerInvoiceId === "string" ? rec.providerInvoiceId : null,
       providerReference: typeof rec.providerReference === "string" ? rec.providerReference : null,
+      providerPaymentMethod: typeof rec.providerPaymentMethod === "string" ? rec.providerPaymentMethod : null,
       paymentUrl: typeof rec.paymentUrl === "string" ? rec.paymentUrl : null,
       idempotencyKey: typeof rec.idempotencyKey === "string" ? rec.idempotencyKey : null,
       failureReason: typeof rec.failureReason === "string" ? rec.failureReason : null,
+      callbackTokenHash: typeof rec.callbackTokenHash === "string" ? rec.callbackTokenHash : null,
+      callbackTokenExpiresAt: typeof rec.callbackTokenExpiresAt === "string" ? rec.callbackTokenExpiresAt : null,
+      verificationAttempts: typeof rec.verificationAttempts === "number" && Number.isFinite(rec.verificationAttempts) ? rec.verificationAttempts : 0,
+      lastVerificationAttemptAt: typeof rec.lastVerificationAttemptAt === "string" ? rec.lastVerificationAttemptAt : null,
       createdAt: typeof rec.createdAt === "string" && rec.createdAt ? rec.createdAt : (/* @__PURE__ */ new Date()).toISOString(),
       updatedAt: typeof rec.updatedAt === "string" && rec.updatedAt ? rec.updatedAt : (/* @__PURE__ */ new Date()).toISOString(),
       expiresAt: typeof rec.expiresAt === "string" ? rec.expiresAt : null,
@@ -3733,6 +3770,178 @@ function normalizePaymentWebhookEvents(raw) {
     });
   }
   return valid;
+}
+function isPrivateOrLoopbackHost(hostname) {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "::1") {
+    return true;
+  }
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    const parts = host.split(".").map(Number);
+    if (parts[0] === 127 || parts[0] === 10 || parts[0] === 0) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+  }
+  return false;
+}
+function validateZiniPayBaseUrl(rawUrl) {
+  const raw = String(rawUrl || "https://api.zinipay.com").trim().replace(/\/+$/, "");
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") {
+      return {
+        valid: false,
+        normalizedUrl: raw,
+        error: "ZiNi Pay API Base URL must use HTTPS."
+      };
+    }
+    if (parsed.username || parsed.password) {
+      return { valid: false, normalizedUrl: raw, error: "API URL must not contain credentials." };
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (isPrivateOrLoopbackHost(host)) {
+      return { valid: false, normalizedUrl: raw, error: "Private or loopback API hosts are not allowed." };
+    }
+    if (host !== "zinipay.com" && !host.endsWith(".zinipay.com")) {
+      return {
+        valid: false,
+        normalizedUrl: raw,
+        error: "API Base URL must point to an official zinipay.com domain."
+      };
+    }
+    return { valid: true, normalizedUrl: `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "") };
+  } catch {
+    return { valid: false, normalizedUrl: raw, error: "Invalid ZiNi Pay API Base URL." };
+  }
+}
+function validateZiniPayPaymentUrl(rawUrl) {
+  const raw = String(rawUrl || "").trim();
+  if (!raw) {
+    return { valid: false, url: "", error: "ZiNi Pay returned an empty payment URL." };
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") {
+      return { valid: false, url: "", error: "Payment checkout URL must use HTTPS." };
+    }
+    if (parsed.username || parsed.password) {
+      return { valid: false, url: "", error: "Payment checkout URL must not embed credentials." };
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (isPrivateOrLoopbackHost(host)) {
+      return { valid: false, url: "", error: "Rejected non-public payment checkout host." };
+    }
+    if (host !== "zinipay.com" && !host.endsWith(".zinipay.com")) {
+      return {
+        valid: false,
+        url: "",
+        error: `Unexpected payment checkout domain "${host}". Expected zinipay.com.`
+      };
+    }
+    return { valid: true, url: parsed.toString() };
+  } catch {
+    return { valid: false, url: "", error: "Malformed ZiNi Pay payment URL." };
+  }
+}
+function extractZiniPayInvoiceId(explicitInvoiceId, paymentUrl) {
+  if (typeof explicitInvoiceId === "string" && explicitInvoiceId.trim()) {
+    const cleaned = sanitizePlainText(explicitInvoiceId, 120).trim();
+    if (/^[A-Za-z0-9_.-]{4,120}$/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+  if (paymentUrl) {
+    try {
+      const parsed = new URL(paymentUrl);
+      const segments = parsed.pathname.split("/").filter(Boolean);
+      const tail = segments[segments.length - 1];
+      if (tail && /^[A-Za-z0-9_.-]{4,120}$/.test(tail)) {
+        return tail;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+function isKnownPlaceholderSandboxKey(apiKey) {
+  const normalized = String(apiKey || "").trim().toLowerCase();
+  if (!normalized) return false;
+  const knownPlaceholders = /* @__PURE__ */ new Set([
+    "your_api_key",
+    "your_zini_api_key",
+    "zini_test_key",
+    "sandbox_test_key",
+    "demo_api_key",
+    "1234567890"
+  ]);
+  return knownPlaceholders.has(normalized) || normalized.startsWith("your_") || normalized.includes("example") || normalized.includes("placeholder");
+}
+function generateUnpredictableCallbackToken() {
+  const rawToken = crypto5.randomBytes(24).toString("base64url");
+  const tokenHash = crypto5.createHash("sha256").update(rawToken).digest("hex");
+  const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1e3).toISOString();
+  return { rawToken, tokenHash, expiresAt };
+}
+function hashCallbackToken(rawToken) {
+  return crypto5.createHash("sha256").update(String(rawToken || "")).digest("hex");
+}
+function validateSafeStoreRedirectPath(rawUrl, fallbackPath) {
+  const fallback = fallbackPath.startsWith("/") ? fallbackPath : "/";
+  const raw = String(rawUrl || "").trim();
+  if (!raw) return fallback;
+  if (raw.startsWith("/") && !raw.startsWith("//")) {
+    return raw.slice(0, 300);
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      const host = parsed.hostname.toLowerCase();
+      if (host === "banglaxpress.store" || host.endsWith(".banglaxpress.store") || host.endsWith(".run.app")) {
+        return `${parsed.origin}${parsed.pathname}`;
+      }
+    }
+  } catch {
+  }
+  return fallback;
+}
+function getCapabilitySigningKey() {
+  const envKey = String(
+    process.env.PAYMENT_CAPABILITY_SECRET || ""
+  ).trim();
+  if (envKey.length >= 16) {
+    return crypto5.createHash("sha256").update(`bx-cap:${envKey}`).digest();
+  }
+  return deriveHmacKey("order-payment-capability-v1");
+}
+function signOrderPaymentCapabilityToken(order) {
+  const exp = Date.now() + 24 * 60 * 60 * 1e3;
+  const phoneTail = String(order.phone || "").replace(/\D/g, "").slice(-4);
+  const payload = Buffer.from(
+    JSON.stringify({ oid: order.id, pt: phoneTail, exp }),
+    "utf8"
+  ).toString("base64url");
+  const sig = crypto5.createHmac("sha256", getCapabilitySigningKey()).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+function verifyOrderPaymentCapabilityToken(token, order) {
+  if (!order || typeof token !== "string" || !token.includes(".")) return false;
+  const [payloadB64, sigB64] = token.split(".");
+  if (!payloadB64 || !sigB64) return false;
+  try {
+    const expectedSig = crypto5.createHmac("sha256", getCapabilitySigningKey()).update(payloadB64).digest("base64url");
+    const a = Buffer.from(sigB64);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto5.timingSafeEqual(a, b)) return false;
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    if (!parsed || parsed.oid !== order.id) return false;
+    if (!parsed.exp || parsed.exp < Date.now()) return false;
+    const expectedTail = String(order.phone || "").replace(/\D/g, "").slice(-4);
+    return Boolean(expectedTail && parsed.pt === expectedTail);
+  } catch {
+    return false;
+  }
 }
 
 // server/cmsService.ts
@@ -7550,6 +7759,17 @@ function createDefaultStoreSettings(now) {
     sslStoreId: "",
     sslSandbox: false,
     customGateways: [],
+    ziniPay: {
+      enabled: false,
+      environment: "live",
+      apiBaseUrl: "https://api.zinipay.com",
+      encryptedApiKey: "",
+      webhookUrl: "https://banglaxpress.store/api/payments/webhooks/zinipay",
+      redirectUrl: "https://banglaxpress.store/api/payments/zinipay/return",
+      cancelUrl: "https://banglaxpress.store/api/payments/zinipay/cancel",
+      reconcileMinIntervalMs: 6e4,
+      updatedAt: now
+    },
     smsProvider: "SSLWireless SMS",
     smsSenderId: "BanglaXpress",
     smsApiTokenEncrypted: "",
@@ -8319,6 +8539,10 @@ function readDb() {
         ...base.store_settings,
         ...parsed.store_settings,
         customGateways: Array.isArray(parsed.store_settings.customGateways) ? parsed.store_settings.customGateways : [],
+        ziniPay: {
+          ...base.store_settings.ziniPay,
+          ...parsed.store_settings.ziniPay && typeof parsed.store_settings.ziniPay === "object" ? parsed.store_settings.ziniPay : {}
+        },
         locations: Array.isArray(parsed.store_settings.locations) ? parsed.store_settings.locations : base.store_settings.locations
       } : base.store_settings,
       vendor_payment_configs: parsed.vendor_payment_configs && typeof parsed.vendor_payment_configs === "object" ? {
@@ -16275,7 +16499,7 @@ function registerCmsRoutes(app, getRequestActor2) {
 }
 
 // server/customerRoutes.ts
-import crypto14 from "crypto";
+import crypto15 from "crypto";
 
 // src/utils/bulkPricing.ts
 function normalizeBulkTiers(tiers) {
@@ -16778,6 +17002,7 @@ async function sendCustomerAccountStatusEmail(params) {
 }
 
 // server/payment/paymentRepository.ts
+import crypto14 from "crypto";
 var PAYMENT_PERSISTENCE_CONCURRENCY_NOTE = "Single-process JSON file persistence: idempotency & webhook dedupe are atomic per Node.js process only (not multi-worker clustered).";
 function ensurePaymentCollections(db) {
   if (!Array.isArray(db.payment_transactions)) {
@@ -16820,12 +17045,104 @@ function getPaymentTransactionsByOrderId(orderId, dbOverride) {
   ensurePaymentCollections(db);
   return db.payment_transactions.filter((tx) => tx.orderId === cleanOrderId);
 }
+function findZiniPayTransactionByReference(criteria, dbOverride) {
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  const cleanValId = String(criteria.valId || "").trim();
+  const cleanInvoiceId = String(criteria.invoiceId || "").trim();
+  if (cleanValId) {
+    const byVal = db.payment_transactions.find(
+      (tx) => tx.provider === "zinipay" && tx.internalTransactionId === cleanValId
+    );
+    if (byVal) return byVal;
+  }
+  if (cleanInvoiceId) {
+    return db.payment_transactions.find(
+      (tx) => tx.provider === "zinipay" && (tx.providerInvoiceId === cleanInvoiceId || tx.providerReference === cleanInvoiceId)
+    );
+  }
+  return void 0;
+}
+function findTransactionByCallbackTokenHash(tokenHash, dbOverride) {
+  const cleanHash = String(tokenHash || "").trim();
+  if (!cleanHash) return void 0;
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  return db.payment_transactions.find((tx) => tx.callbackTokenHash === cleanHash);
+}
+function findPaidTransactionByProviderTxnId(provider, providerTxnId, excludeTransactionId, dbOverride) {
+  const cleanTxn = String(providerTxnId || "").trim();
+  if (!cleanTxn) return void 0;
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  return db.payment_transactions.find(
+    (tx) => tx.provider === provider && tx.status === "paid" && tx.providerTransactionId === cleanTxn && tx.id !== excludeTransactionId
+  );
+}
+function updatePaymentTransaction(idOrInternalId, patch, dbOverride) {
+  const key = String(idOrInternalId || "").trim();
+  if (!key) return void 0;
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  const idx = db.payment_transactions.findIndex(
+    (tx) => tx.id === key || tx.internalTransactionId === key
+  );
+  if (idx < 0) return void 0;
+  const updated = {
+    ...db.payment_transactions[idx],
+    ...patch,
+    updatedAt: patch.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+  };
+  db.payment_transactions[idx] = updated;
+  if (!dbOverride) {
+    writeDb(db);
+  }
+  return updated;
+}
 function findTransactionByIdempotencyKey(idempotencyKey, dbOverride) {
   const cleanKey = String(idempotencyKey || "").trim();
   if (!cleanKey) return void 0;
   const db = dbOverride || readDb();
   ensurePaymentCollections(db);
   return db.payment_transactions.find((tx) => tx.idempotencyKey === cleanKey);
+}
+function findWebhookEvent(criteria, dbOverride) {
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  return db.payment_webhook_events.find((evt) => {
+    if (criteria.provider && evt.provider !== criteria.provider) return false;
+    if (criteria.eventReference && evt.eventReference === criteria.eventReference) {
+      return true;
+    }
+    if (criteria.payloadHash && evt.payloadHash === criteria.payloadHash) {
+      return true;
+    }
+    return false;
+  });
+}
+function recordWebhookEvent(input, dbOverride) {
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const record = {
+    id: input.id || `pay_wh_${Date.now()}_${crypto14.randomBytes(4).toString("hex")}`,
+    provider: input.provider,
+    eventReference: input.eventReference,
+    transactionId: input.transactionId,
+    payloadHash: input.payloadHash,
+    processingStatus: input.processingStatus,
+    receivedAt: input.receivedAt || now,
+    processedAt: input.processedAt ?? null,
+    errorMessage: input.errorMessage ?? null
+  };
+  db.payment_webhook_events.unshift(record);
+  if (db.payment_webhook_events.length > 2e3) {
+    db.payment_webhook_events = db.payment_webhook_events.slice(0, 2e3);
+  }
+  if (!dbOverride) {
+    writeDb(db);
+  }
+  return record;
 }
 function listPaymentTransactions(filters = {}, dbOverride) {
   const db = dbOverride || readDb();
@@ -17138,7 +17455,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     const rawVerifyToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: emailCheck.email,
@@ -17154,7 +17471,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = 7 * 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -17277,7 +17594,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = rememberMe ? 30 * 24 * 3600 : 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -17388,7 +17705,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     const rawToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: customer.email,
@@ -17596,7 +17913,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -17960,7 +18277,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const label = body.label === "Office" || body.label === "Other" ? body.label : "Home";
     db.customer_addresses.unshift({
-      id: `addr-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `addr-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId,
       label,
       fullName,
@@ -18104,7 +18421,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     }
     const label = stripHeaderInjection(sanitizePlainText(body.label || "", 60), 60) || `${String(type).toUpperCase()} Option`;
     db.customer_payment_options.unshift({
-      id: `pm-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `pm-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId,
       type,
       label,
@@ -18201,7 +18518,12 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
       (o) => o.id === cleanOrderId || cleanClientRequestId && o.clientRequestId === cleanClientRequestId
     );
     if (existing) {
-      return res.status(200).json({ ok: true, deduplicated: true, order: existing });
+      return res.status(200).json({
+        ok: true,
+        deduplicated: true,
+        order: existing,
+        orderPaymentToken: signOrderPaymentCapabilityToken(existing)
+      });
     }
     const recipientName = sanitizePlainText(rawOrder.customerName || "", 120).trim();
     if (recipientName.length < 2) {
@@ -18248,7 +18570,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     }
     const paymentMethod = sanitizePlainText(String(rawOrder.paymentMethod || "cod"), 48).trim() || "cod";
     const cleanTrxId = rawOrder.trxId ? sanitizePlainText(String(rawOrder.trxId), 80).trim() : "";
-    if (paymentMethod !== "cod" && !cleanTrxId) {
+    if (paymentMethod !== "cod" && paymentMethod !== "zinipay" && !cleanTrxId) {
       return res.status(400).json({
         ok: false,
         code: "TRX_ID_REQUIRED",
@@ -18411,7 +18733,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
       db.processed_order_stock_ids.push(persistedOrder.id);
     }
     db.store_orders.unshift(persistedOrder);
-    if (paymentMethod !== "cod") {
+    if (paymentMethod !== "cod" && paymentMethod !== "zinipay") {
       ensurePaymentCollections(db);
       const { id: payTxId, internalTransactionId } = generatePaymentTransactionIds();
       const nowIso = (/* @__PURE__ */ new Date()).toISOString();
@@ -18459,7 +18781,8 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     }
     return res.status(201).json({
       ok: true,
-      order: persistedOrder
+      order: persistedOrder,
+      orderPaymentToken: signOrderPaymentCapabilityToken(persistedOrder)
     });
   });
   app.post("/api/customer/orders/:orderId/cancel", requireCustomerAuth, (req, res) => {
@@ -18491,7 +18814,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
       }
     ];
     db.customer_cancellations.unshift({
-      id: `can-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `can-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId,
       orderId: order.id,
       reason,
@@ -18540,7 +18863,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     db.customer_returns.unshift({
-      id: `ret-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `ret-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId,
       orderId,
       reason,
@@ -18627,7 +18950,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
       return res.status(404).json({ ok: false, error: "Product not found." });
     }
     db.customer_reviews.unshift({
-      id: `rev-${Date.now()}-${crypto14.randomBytes(3).toString("hex")}`,
+      id: `rev-${Date.now()}-${crypto15.randomBytes(3).toString("hex")}`,
       customerId,
       customerName: customer.fullName,
       orderId: resolvedOrderId,
@@ -19295,7 +19618,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -19352,7 +19675,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
       return res.status(404).json({ ok: false, error: "Customer not found." });
     }
     db.customer_admin_notes.unshift({
-      id: `cnote-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
+      id: `cnote-${Date.now()}-${crypto15.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       adminId: actor,
       adminName: actor,
@@ -19445,7 +19768,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
 }
 
 // server/reviewRoutes.ts
-import crypto15 from "crypto";
+import crypto16 from "crypto";
 var reviewWriteRateMap = /* @__PURE__ */ new Map();
 var helpfulVoteRateMap = /* @__PURE__ */ new Map();
 function registerReviewRoutes(app, getRequestActor2, onReviewsMutated) {
@@ -19586,7 +19909,7 @@ function registerReviewRoutes(app, getRequestActor2, onReviewsMutated) {
     const purchaseCheck = checkCustomerDeliveredPurchase(db, customerId, product.id);
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const newReview = {
-      id: `rev-${Date.now()}-${crypto15.randomBytes(3).toString("hex")}`,
+      id: `rev-${Date.now()}-${crypto16.randomBytes(3).toString("hex")}`,
       customerId,
       customerName: customer.fullName,
       orderId: purchaseCheck.deliveredOrderId || "",
@@ -19948,46 +20271,551 @@ function registerReviewRoutes(app, getRequestActor2, onReviewsMutated) {
   });
 }
 
-// server/payment/providers/providerInterface.ts
-var ZiniPayFoundationAdapter = class {
+// server/payment/ziniPayConfig.ts
+function getDefaultOrigin(primaryDomain) {
+  const envUrl = String(process.env.APP_URL || "").trim().replace(/\/+$/, "");
+  if (envUrl && /^https:\/\//i.test(envUrl) && !envUrl.includes("MY_APP_URL")) {
+    return envUrl;
+  }
+  const cleanDomain = String(primaryDomain || "banglaxpress.store").replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/.*$/, "").trim();
+  return `https://${cleanDomain || "banglaxpress.store"}`;
+}
+function getResolvedZiniPayConfig() {
+  const db = readDb();
+  const saved = db.store_settings?.ziniPay;
+  const origin = getDefaultOrigin(db.domain_config?.primaryDomain);
+  const dbApiKey = saved?.encryptedApiKey ? decryptPaymentCredential(saved.encryptedApiKey).trim() : "";
+  const envApiKey = String(process.env.ZINIPAY_API_KEY || "").trim();
+  const apiKey = dbApiKey || envApiKey;
+  const keySource = dbApiKey ? "database" : envApiKey ? "env" : "none";
+  const envEnabledRaw = String(process.env.ZINIPAY_ENABLED || "").trim().toLowerCase();
+  const envEnabled = envEnabledRaw === "true" ? true : envEnabledRaw === "false" ? false : void 0;
+  const enabled = typeof saved?.enabled === "boolean" ? saved.enabled || Boolean(envEnabled && !dbApiKey && envApiKey) : Boolean(envEnabled);
+  const envModeRaw = String(process.env.ZINIPAY_ENVIRONMENT || "").trim().toLowerCase();
+  const environment = saved?.environment === "sandbox" || envModeRaw === "sandbox" ? "sandbox" : "live";
+  const rawBaseUrl = saved?.apiBaseUrl && saved.apiBaseUrl.trim() || String(process.env.ZINIPAY_API_BASE_URL || "").trim() || "https://api.zinipay.com";
+  const baseCheck = validateZiniPayBaseUrl(rawBaseUrl);
+  const apiBaseUrl = baseCheck.valid ? baseCheck.normalizedUrl : "https://api.zinipay.com";
+  const webhookUrl = saved?.webhookUrl && saved.webhookUrl.trim() || String(process.env.ZINIPAY_WEBHOOK_URL || "").trim() || `${origin}/api/payments/webhooks/zinipay`;
+  const redirectUrl = saved?.redirectUrl && saved.redirectUrl.trim() || String(process.env.ZINIPAY_REDIRECT_URL || "").trim() || `${origin}/api/payments/zinipay/return`;
+  const cancelUrl = saved?.cancelUrl && saved.cancelUrl.trim() || String(process.env.ZINIPAY_CANCEL_URL || "").trim() || `${origin}/api/payments/zinipay/cancel`;
+  const envCooldown = Number(process.env.ZINIPAY_VERIFY_COOLDOWN_MS);
+  const reconcileMinIntervalMs = Number.isFinite(envCooldown) && envCooldown >= 5e3 ? Math.floor(envCooldown) : Number(saved?.reconcileMinIntervalMs) >= 5e3 ? Math.floor(Number(saved?.reconcileMinIntervalMs)) : 6e4;
+  const envSchedulerMs = Number(process.env.ZINIPAY_RECONCILE_INTERVAL_MS);
+  const reconcileSchedulerIntervalMs = Number.isFinite(envSchedulerMs) && envSchedulerMs >= 3e4 ? Math.floor(envSchedulerMs) : 3e5;
+  const isPlaceholderRejected = environment === "live" && isKnownPlaceholderSandboxKey(apiKey);
+  const isConfigured = Boolean(
+    enabled && apiKey && apiKey.length >= 10 && !isPlaceholderRejected
+  );
+  return {
+    enabled,
+    environment,
+    apiBaseUrl,
+    apiKey,
+    keySource,
+    webhookUrl,
+    redirectUrl,
+    cancelUrl,
+    reconcileMinIntervalMs,
+    reconcileSchedulerIntervalMs,
+    updatedAt: saved?.updatedAt || (/* @__PURE__ */ new Date()).toISOString(),
+    isConfigured
+  };
+}
+function getMaskedZiniPayConfigForAdmin() {
+  const resolved = getResolvedZiniPayConfig();
+  return {
+    provider: "zinipay",
+    displayName: "ZiNi Pay",
+    enabled: resolved.enabled,
+    environment: resolved.environment,
+    apiBaseUrl: resolved.apiBaseUrl,
+    apiKeyMasked: resolved.apiKey ? maskPaymentCredential(resolved.apiKey) : "",
+    hasApiKey: Boolean(resolved.apiKey),
+    keySource: resolved.keySource,
+    webhookUrl: resolved.webhookUrl,
+    redirectUrl: resolved.redirectUrl,
+    cancelUrl: resolved.cancelUrl,
+    reconcileMinIntervalMs: resolved.reconcileMinIntervalMs,
+    isConfigured: resolved.isConfigured,
+    updatedAt: resolved.updatedAt
+  };
+}
+function validateCallbackOrWebhookUrl(rawUrl, label) {
+  const trimmed = sanitizePlainText(String(rawUrl || ""), 300).trim();
+  if (!trimmed) return "";
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`${label} must be a valid URL.`);
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error(`${label} must use HTTPS or HTTP.`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error(`${label} must not embed credentials.`);
+  }
+  return parsed.toString();
+}
+function updateZiniPayConfigFromAdmin(input) {
+  const db = readDb();
+  const prev = db.store_settings?.ziniPay || {
+    enabled: false,
+    environment: "live",
+    apiBaseUrl: "https://api.zinipay.com",
+    encryptedApiKey: "",
+    webhookUrl: "https://banglaxpress.store/api/payments/webhooks/zinipay",
+    redirectUrl: "https://banglaxpress.store/api/payments/zinipay/return",
+    cancelUrl: "https://banglaxpress.store/api/payments/zinipay/cancel",
+    reconcileMinIntervalMs: 6e4,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  const nextEnvironment = input.environment === "sandbox" ? "sandbox" : input.environment === "live" ? "live" : prev.environment;
+  let nextApiBaseUrl = prev.apiBaseUrl;
+  if (input.apiBaseUrl !== void 0 && String(input.apiBaseUrl).trim()) {
+    const check = validateZiniPayBaseUrl(input.apiBaseUrl);
+    if (!check.valid) {
+      throw new Error(check.error || "Invalid ZiNi Pay API Base URL.");
+    }
+    nextApiBaseUrl = check.normalizedUrl;
+  }
+  let nextEncryptedApiKey = prev.encryptedApiKey || "";
+  if (input.clearApiKey === true) {
+    nextEncryptedApiKey = "";
+  } else if (input.apiKey !== void 0) {
+    const rawKey = String(input.apiKey || "").trim();
+    if (rawKey && !rawKey.includes("\u2022\u2022\u2022\u2022")) {
+      if (nextEnvironment === "live" && isKnownPlaceholderSandboxKey(rawKey)) {
+        throw new Error(
+          "Rejected documentation example/placeholder key for live ZiNi Pay configuration."
+        );
+      }
+      if (rawKey.length < 10) {
+        throw new Error("ZiNi Pay API key appears too short.");
+      }
+      nextEncryptedApiKey = encryptPaymentCredential(rawKey);
+    }
+  }
+  const nextWebhookUrl = input.webhookUrl !== void 0 ? validateCallbackOrWebhookUrl(input.webhookUrl, "Webhook URL") || prev.webhookUrl : prev.webhookUrl;
+  const nextRedirectUrl = input.redirectUrl !== void 0 ? validateCallbackOrWebhookUrl(input.redirectUrl, "Redirect URL") || prev.redirectUrl : prev.redirectUrl;
+  const nextCancelUrl = input.cancelUrl !== void 0 ? validateCallbackOrWebhookUrl(input.cancelUrl, "Cancel URL") || prev.cancelUrl : prev.cancelUrl;
+  const rawInterval = Number(input.reconcileMinIntervalMs);
+  const nextInterval = input.reconcileMinIntervalMs !== void 0 && Number.isFinite(rawInterval) ? Math.max(5e3, Math.min(36e5, Math.floor(rawInterval))) : prev.reconcileMinIntervalMs;
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const nextRecord = {
+    enabled: input.enabled !== void 0 ? Boolean(input.enabled) : prev.enabled,
+    environment: nextEnvironment,
+    apiBaseUrl: nextApiBaseUrl,
+    encryptedApiKey: nextEncryptedApiKey,
+    webhookUrl: nextWebhookUrl,
+    redirectUrl: nextRedirectUrl,
+    cancelUrl: nextCancelUrl,
+    reconcileMinIntervalMs: nextInterval,
+    updatedAt: nowIso
+  };
+  if (db.store_settings) {
+    db.store_settings.ziniPay = nextRecord;
+    db.store_settings.updatedAt = nowIso;
+  }
+  appendAuditLog(db, {
+    actor: input.actor,
+    actorRole: input.role,
+    action: `Updated ZiNi Pay configuration (Enabled: ${nextRecord.enabled ? "Yes" : "No"}, Env: ${nextRecord.environment})`,
+    category: "security",
+    status: "success",
+    details: `Base URL: ${nextRecord.apiBaseUrl}; API Key updated: ${Boolean(input.apiKey && !String(input.apiKey).includes("\u2022\u2022\u2022\u2022")) || Boolean(input.clearApiKey)}`
+  });
+  writeDb(db);
+  return getMaskedZiniPayConfigForAdmin();
+}
+
+// server/payment/providers/ziniPayAdapter.ts
+var customFetchOverride = null;
+function getHttpFetch() {
+  return customFetchOverride || fetch;
+}
+function appendQueryParam(baseUrl, key, value) {
+  try {
+    const parsed = new URL(baseUrl);
+    parsed.searchParams.set(key, value);
+    return parsed.toString();
+  } catch {
+    const sep = baseUrl.includes("?") ? "&" : "?";
+    return `${baseUrl}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+  }
+}
+var ZiniPayAdapter = class {
   constructor() {
     this.providerId = "zinipay";
     this.displayName = "ZiNi Pay";
-    this.isLiveIntegrationReady = false;
+  }
+  get isLiveIntegrationReady() {
+    return getResolvedZiniPayConfig().isConfigured;
   }
   async initializePayment(input) {
+    const config = getResolvedZiniPayConfig();
+    if (!config.enabled) {
+      throw new Error("ZiNi Pay gateway is currently disabled in payment settings.");
+    }
+    if (!config.apiKey) {
+      throw new Error("ZiNi Pay API key is not configured on the server.");
+    }
+    if (config.environment === "live" && isKnownPlaceholderSandboxKey(config.apiKey)) {
+      throw new Error("Live ZiNi Pay mode cannot use a placeholder or example API key.");
+    }
+    const baseCheck = validateZiniPayBaseUrl(config.apiBaseUrl);
+    if (!baseCheck.valid) {
+      throw new Error(baseCheck.error || "Invalid ZiNi Pay API base URL.");
+    }
+    const db = readDb();
+    const order = db.store_orders.find((o) => o.id === input.orderId);
+    if (!order) {
+      throw new Error("Associated order not found.");
+    }
+    const authoritativeAmount = Math.round(Number(order.total) * 100) / 100;
+    if (!Number.isFinite(authoritativeAmount) || authoritativeAmount <= 0) {
+      throw new Error("Order total must be positive for ZiNi Pay invoice creation.");
+    }
+    const cleanCustomerName = sanitizePlainText(order.customerName || input.customerName || "Customer", 80).trim() || "Customer";
+    const rawEmail = String(
+      order.customerEmail || order.registeredCustomerEmail || input.customerEmail || ""
+    ).trim();
+    const cleanCustomerEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail.slice(0, 120) : "customer@orders.banglaxpress.store";
+    const compactMetadata = {
+      order_id: String(order.id).slice(0, 64),
+      customer_id: String(order.customerId || input.customerId || "guest").slice(0, 64)
+    };
+    if (Buffer.byteLength(JSON.stringify(compactMetadata), "utf8") > 512) {
+      throw new Error("Payment metadata exceeds ZiNi Pay size limit.");
+    }
+    const redirectUrl = input.callbackToken ? appendQueryParam(config.redirectUrl, "cb", input.callbackToken) : config.redirectUrl;
+    const cancelUrl = input.callbackToken ? appendQueryParam(config.cancelUrl, "cb", input.callbackToken) : config.cancelUrl;
+    const payload = {
+      cus_name: cleanCustomerName,
+      cus_email: cleanCustomerEmail,
+      amount: authoritativeAmount,
+      metadata: compactMetadata,
+      redirect_url: redirectUrl,
+      cancel_url: cancelUrl,
+      val_id: input.internalTransactionId,
+      webhook_url: config.webhookUrl
+    };
+    const transport = getHttpFetch();
+    const endpoint = `${baseCheck.normalizedUrl}/v1/payment/create`;
+    let response;
+    try {
+      response = await transport(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "zini-api-key": config.apiKey
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15e3)
+      });
+    } catch (err) {
+      throw new Error(
+        `Failed to reach ZiNi Pay invoice service: ${err instanceof Error ? err.message : "Network error"}`
+      );
+    }
+    let data = null;
+    try {
+      const parsed = await response.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        data = parsed;
+      }
+    } catch {
+      throw new Error(`ZiNi Pay returned non-JSON response (HTTP ${response.status}).`);
+    }
+    if (!response.ok || !data || data.status !== true) {
+      const errMessage = sanitizePlainText(
+        String(data?.message || data?.error || `HTTP ${response.status}`),
+        200
+      );
+      throw new Error(`ZiNi Pay invoice creation failed: ${errMessage}`);
+    }
+    const urlCheck = validateZiniPayPaymentUrl(data.payment_url);
+    if (!urlCheck.valid) {
+      throw new Error(urlCheck.error || "ZiNi Pay returned an invalid checkout URL.");
+    }
+    if (typeof data.val_id === "string" && data.val_id.trim() && data.val_id.trim() !== input.internalTransactionId) {
+      throw new Error("ZiNi Pay invoice response val_id mismatch.");
+    }
+    const invoiceId = extractZiniPayInvoiceId(data.invoice_id, urlCheck.url);
+    if (!invoiceId) {
+      throw new Error("ZiNi Pay did not return a recognizable invoice identifier.");
+    }
     return {
       ok: true,
       provider: this.providerId,
       status: "pending",
       providerTransactionId: null,
-      providerReference: input.providerReference || null,
-      paymentUrl: null,
-      deferredLiveIntegration: true,
-      message: "ZiNi Pay foundation registered (Milestone 1). Live gateway initialization is deferred to Milestone 2."
+      providerInvoiceId: invoiceId,
+      providerReference: invoiceId,
+      paymentUrl: urlCheck.url,
+      deferredLiveIntegration: false,
+      message: sanitizePlainText(String(data.message || "ZiNi Pay invoice created."), 160) || "ZiNi Pay invoice created."
     };
   }
   async verifyPayment(input) {
+    const config = getResolvedZiniPayConfig();
+    if (!config.apiKey) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerTransactionId: input.transaction.providerTransactionId,
+        providerInvoiceId: input.transaction.providerInvoiceId ?? null,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: "ZiNi Pay API key is not configured on the server."
+      };
+    }
+    const invoiceId = sanitizePaymentReference(
+      input.providerInvoiceId || input.transaction.providerInvoiceId || input.providerReference || input.transaction.providerReference,
+      120
+    ) || "";
+    if (!invoiceId) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerTransactionId: input.transaction.providerTransactionId,
+        providerInvoiceId: null,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: "Missing stored ZiNi Pay invoice_id for verification."
+      };
+    }
+    const baseCheck = validateZiniPayBaseUrl(config.apiBaseUrl);
+    if (!baseCheck.valid) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerTransactionId: input.transaction.providerTransactionId,
+        providerInvoiceId: invoiceId,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: baseCheck.error || "Invalid ZiNi Pay API base URL."
+      };
+    }
+    const transport = getHttpFetch();
+    const endpoint = `${baseCheck.normalizedUrl}/v1/payment/verify`;
+    let response;
+    try {
+      response = await transport(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "zini-api-key": config.apiKey
+        },
+        body: JSON.stringify({ invoice_id: invoiceId }),
+        signal: AbortSignal.timeout(15e3)
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerTransactionId: input.transaction.providerTransactionId,
+        providerInvoiceId: invoiceId,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: `ZiNi Pay verification request failed: ${err instanceof Error ? err.message : "Network error"}`
+      };
+    }
+    let data = null;
+    try {
+      const parsed = await response.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        data = parsed;
+      }
+    } catch {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerTransactionId: input.transaction.providerTransactionId,
+        providerInvoiceId: invoiceId,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: `ZiNi Pay verification returned non-JSON response (HTTP ${response.status}).`
+      };
+    }
+    if (!response.ok || !data) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerTransactionId: input.transaction.providerTransactionId,
+        providerInvoiceId: invoiceId,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: `ZiNi Pay verification error (HTTP ${response.status}): ${sanitizePlainText(
+          String(data?.message || data?.error || "Request rejected"),
+          160
+        )}`
+      };
+    }
+    const providerStatus = String(data.status || "").trim().toUpperCase();
+    if (providerStatus === "PENDING") {
+      return {
+        ok: true,
+        verified: false,
+        status: "pending",
+        providerStatus: "PENDING",
+        providerTransactionId: input.transaction.providerTransactionId,
+        providerInvoiceId: invoiceId,
+        providerReference: input.transaction.providerReference,
+        providerPaymentMethod: typeof data.payment_method === "string" ? sanitizePaymentMethodLabel(data.payment_method) : null,
+        reportedAmount: Number.isFinite(Number(data.amount)) ? Number(data.amount) : null,
+        deferredLiveIntegration: false,
+        reason: "Payment is still pending confirmation at ZiNi Pay."
+      };
+    }
+    if (providerStatus === "FAILED") {
+      return {
+        ok: true,
+        verified: false,
+        status: "failed",
+        providerStatus: "FAILED",
+        providerTransactionId: sanitizePaymentReference(data.transaction_id, 120) || input.transaction.providerTransactionId,
+        providerInvoiceId: invoiceId,
+        providerReference: input.transaction.providerReference,
+        providerPaymentMethod: typeof data.payment_method === "string" ? sanitizePaymentMethodLabel(data.payment_method) : null,
+        reportedAmount: Number.isFinite(Number(data.amount)) ? Number(data.amount) : null,
+        deferredLiveIntegration: false,
+        reason: sanitizePlainText(
+          String(data.message || "Payment reported as FAILED by ZiNi Pay."),
+          180
+        )
+      };
+    }
+    if (providerStatus !== "COMPLETED") {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerStatus: providerStatus || "UNKNOWN",
+        providerTransactionId: input.transaction.providerTransactionId,
+        providerInvoiceId: invoiceId,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: `Unrecognized ZiNi Pay verification status "${providerStatus || "EMPTY"}".`
+      };
+    }
+    const verifiedInvoiceId = sanitizePaymentReference(data.invoice_id, 120);
+    if (!verifiedInvoiceId || verifiedInvoiceId !== invoiceId) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerStatus: "COMPLETED",
+        providerTransactionId: null,
+        providerInvoiceId: verifiedInvoiceId,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: "Verified invoice_id does not match stored ZiNi Pay invoice."
+      };
+    }
+    const verifiedValId = sanitizePaymentReference(data.val_id, 120);
+    if (!verifiedValId || verifiedValId !== input.transaction.internalTransactionId) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerStatus: "COMPLETED",
+        providerTransactionId: null,
+        providerInvoiceId: verifiedInvoiceId,
+        providerReference: input.transaction.providerReference,
+        deferredLiveIntegration: false,
+        reason: "Verified val_id does not match internal transaction reference."
+      };
+    }
+    const expectedAmount = typeof input.expectedAmount === "number" ? input.expectedAmount : input.transaction.amount;
+    const reportedAmount = Number(data.amount);
+    if (!Number.isFinite(reportedAmount) || reportedAmount <= 0 || Math.abs(reportedAmount - expectedAmount) > 0.01) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerStatus: "COMPLETED",
+        providerTransactionId: null,
+        providerInvoiceId: verifiedInvoiceId,
+        providerReference: input.transaction.providerReference,
+        reportedAmount: Number.isFinite(reportedAmount) ? reportedAmount : null,
+        deferredLiveIntegration: false,
+        reason: "Verified payment amount does not match authoritative order total."
+      };
+    }
+    const providerTxnId = sanitizePaymentReference(data.transaction_id, 120);
+    if (!providerTxnId) {
+      return {
+        ok: false,
+        verified: false,
+        status: input.transaction.status,
+        providerStatus: "COMPLETED",
+        providerTransactionId: null,
+        providerInvoiceId: verifiedInvoiceId,
+        providerReference: input.transaction.providerReference,
+        reportedAmount,
+        deferredLiveIntegration: false,
+        reason: "ZiNi Pay COMPLETED response is missing provider transaction_id."
+      };
+    }
+    const actualMethod = sanitizePaymentMethodLabel(
+      data.payment_method || input.transaction.paymentMethod || "zinipay"
+    );
     return {
-      ok: false,
-      verified: false,
-      status: input.transaction.status,
-      providerTransactionId: input.transaction.providerTransactionId,
-      providerReference: input.transaction.providerReference,
-      deferredLiveIntegration: true,
-      reason: "ZiNi Pay live server-to-server verification is not enabled in Milestone 1."
+      ok: true,
+      verified: true,
+      status: "paid",
+      providerStatus: "COMPLETED",
+      providerTransactionId: providerTxnId,
+      providerInvoiceId: verifiedInvoiceId,
+      providerReference: verifiedInvoiceId,
+      providerPaymentMethod: actualMethod,
+      reportedAmount,
+      deferredLiveIntegration: false,
+      reason: "Payment verified as COMPLETED by ZiNi Pay."
     };
   }
-  async processCallback(_input) {
+  async processCallback(input) {
+    const raw = input.rawPayload && typeof input.rawPayload === "object" && !Array.isArray(input.rawPayload) ? input.rawPayload : {};
+    const invoiceId = sanitizePaymentReference(raw.invoice_id, 120);
+    const valId = sanitizePaymentReference(raw.val_id, 120);
+    const reportedStatus = sanitizePlainText(String(raw.status ?? ""), 40).trim() || null;
+    if (!invoiceId && !valId) {
+      return {
+        ok: false,
+        verified: false,
+        status: "failed",
+        invoiceId: null,
+        valId: null,
+        reportedStatus,
+        requiresServerVerification: false,
+        deferredLiveIntegration: false,
+        message: "ZiNi Pay callback payload is missing invoice_id and val_id."
+      };
+    }
     return {
-      ok: false,
+      ok: true,
       verified: false,
-      status: "failed",
-      deferredLiveIntegration: true,
-      message: "ZiNi Pay webhook signature verification will be enabled in Milestone 2 with official credentials."
+      status: "received",
+      invoiceId,
+      valId,
+      reportedStatus,
+      requiresServerVerification: true,
+      deferredLiveIntegration: false,
+      message: "ZiNi Pay callback notification validated; awaiting authoritative server-to-server verification."
     };
   }
 };
+var ziniPayAdapter = new ZiniPayAdapter();
+
+// server/payment/providers/providerInterface.ts
 var BanglaQRFoundationAdapter = class {
   constructor() {
     this.providerId = "banglaqr";
@@ -20003,7 +20831,7 @@ var BanglaQRFoundationAdapter = class {
       providerReference: input.providerReference || null,
       paymentUrl: null,
       deferredLiveIntegration: true,
-      message: "BanglaQR foundation registered (Milestone 1). Live QR generation and bank verification are deferred."
+      message: "BanglaQR foundation registered. Live QR generation and bank verification are deferred."
     };
   }
   async verifyPayment(input) {
@@ -20014,7 +20842,7 @@ var BanglaQRFoundationAdapter = class {
       providerTransactionId: input.transaction.providerTransactionId,
       providerReference: input.transaction.providerReference,
       deferredLiveIntegration: true,
-      reason: "BanglaQR live verification is not enabled in Milestone 1."
+      reason: "BanglaQR live verification is not enabled yet."
     };
   }
   async processCallback(_input) {
@@ -20093,7 +20921,7 @@ var FutureCustomFoundationAdapter = class {
       providerTransactionId: input.transaction.providerTransactionId,
       providerReference: input.transaction.providerReference,
       deferredLiveIntegration: true,
-      reason: "Custom gateway verification is not enabled in Milestone 1."
+      reason: "Custom gateway verification is not enabled yet."
     };
   }
   async processCallback(_input) {
@@ -20102,12 +20930,12 @@ var FutureCustomFoundationAdapter = class {
       verified: false,
       status: "failed",
       deferredLiveIntegration: true,
-      message: "Custom gateway callbacks are not enabled in Milestone 1."
+      message: "Custom gateway callbacks are not enabled yet."
     };
   }
 };
 var ADAPTER_REGISTRY = {
-  zinipay: new ZiniPayFoundationAdapter(),
+  zinipay: ziniPayAdapter,
   banglaqr: new BanglaQRFoundationAdapter(),
   manual: new ManualPaymentFoundationAdapter(),
   future_custom: new FutureCustomFoundationAdapter()
@@ -20123,6 +20951,657 @@ function listRegisteredPaymentProviders() {
   }));
 }
 
+// server/payment/verification/paymentVerification.ts
+function verifyTransactionIntegrity(order, tx) {
+  if (!tx) {
+    return { valid: false, expired: false, reason: "Payment transaction record not found." };
+  }
+  if (!order || order.id !== tx.orderId) {
+    return { valid: false, expired: false, reason: "Linked order record not found for payment." };
+  }
+  if (Math.abs(Number(order.total) - Number(tx.amount)) > 0.01) {
+    return {
+      valid: false,
+      expired: false,
+      reason: "Payment amount does not match authoritative order total."
+    };
+  }
+  if (String(tx.currency || "").toUpperCase() !== "BDT") {
+    return {
+      valid: false,
+      expired: false,
+      reason: `Unsupported transaction currency "${tx.currency}".`
+    };
+  }
+  if (tx.expiresAt) {
+    const expiresMs = Date.parse(tx.expiresAt);
+    if (!Number.isNaN(expiresMs) && expiresMs <= Date.now() && tx.status === "pending") {
+      return { valid: false, expired: true, reason: "Payment transaction has expired." };
+    }
+  }
+  return { valid: true, expired: false };
+}
+var inFlightVerifications = /* @__PURE__ */ new Map();
+var MAX_RECONCILE_ATTEMPTS = 8;
+async function verifyPaymentWithProvider(transactionId, options = {}) {
+  const initialDb = readDb();
+  const initialTx = getPaymentTransactionById(transactionId, initialDb);
+  if (!initialTx) {
+    return {
+      ok: false,
+      verified: false,
+      status: "failed",
+      providerTransactionId: null,
+      providerReference: null,
+      deferredLiveIntegration: false,
+      reason: "Payment transaction not found."
+    };
+  }
+  if (options.expectedOrderId && initialTx.orderId !== options.expectedOrderId) {
+    return {
+      ok: false,
+      verified: false,
+      status: initialTx.status,
+      providerTransactionId: initialTx.providerTransactionId,
+      providerInvoiceId: initialTx.providerInvoiceId ?? null,
+      providerReference: initialTx.providerReference,
+      deferredLiveIntegration: false,
+      reason: "Transaction does not belong to the expected order.",
+      transaction: initialTx
+    };
+  }
+  const existingFlight = inFlightVerifications.get(initialTx.id);
+  if (existingFlight) {
+    return existingFlight;
+  }
+  const runPromise = executeAuthoritativeVerification(initialTx.id, options).finally(() => {
+    inFlightVerifications.delete(initialTx.id);
+  });
+  inFlightVerifications.set(initialTx.id, runPromise);
+  return runPromise;
+}
+async function executeAuthoritativeVerification(canonicalTxId, options) {
+  const db = readDb();
+  const tx = getPaymentTransactionById(canonicalTxId, db);
+  if (!tx) {
+    return {
+      ok: false,
+      verified: false,
+      status: "failed",
+      providerTransactionId: null,
+      providerReference: null,
+      deferredLiveIntegration: false,
+      reason: "Payment transaction not found."
+    };
+  }
+  const order = db.store_orders.find((o) => o.id === tx.orderId);
+  if (options.expectedOrderId && tx.orderId !== options.expectedOrderId) {
+    return {
+      ok: false,
+      verified: false,
+      status: tx.status,
+      providerTransactionId: tx.providerTransactionId,
+      providerInvoiceId: tx.providerInvoiceId ?? null,
+      providerReference: tx.providerReference,
+      deferredLiveIntegration: false,
+      reason: "Transaction does not belong to the expected order.",
+      transaction: tx
+    };
+  }
+  if (tx.status === "paid") {
+    if (order && order.paymentStatus !== "paid") {
+      order.paymentStatus = "paid";
+      writeDb(db);
+    }
+    return {
+      ok: true,
+      verified: true,
+      alreadyPaid: true,
+      status: "paid",
+      providerStatus: "COMPLETED",
+      providerTransactionId: tx.providerTransactionId,
+      providerInvoiceId: tx.providerInvoiceId ?? null,
+      providerReference: tx.providerReference,
+      providerPaymentMethod: tx.providerPaymentMethod ?? tx.paymentMethod,
+      reportedAmount: tx.amount,
+      deferredLiveIntegration: false,
+      reason: "Payment transaction is already verified and paid.",
+      transaction: tx
+    };
+  }
+  if (order && order.paymentStatus === "paid") {
+    return {
+      ok: false,
+      verified: false,
+      status: tx.status,
+      providerTransactionId: tx.providerTransactionId,
+      providerInvoiceId: tx.providerInvoiceId ?? null,
+      providerReference: tx.providerReference,
+      deferredLiveIntegration: false,
+      reason: "Order is already marked paid by another transaction.",
+      transaction: tx
+    };
+  }
+  const integrity = verifyTransactionIntegrity(order, tx);
+  if (!integrity.valid) {
+    if (integrity.expired && isAllowedTransactionStatusTransition(tx.status, "expired")) {
+      const expiredTx = updatePaymentTransaction(
+        tx.id,
+        { status: "expired", failureReason: integrity.reason || "Transaction expired." },
+        db
+      );
+      writeDb(db);
+      return {
+        ok: false,
+        verified: false,
+        status: "expired",
+        providerTransactionId: tx.providerTransactionId,
+        providerInvoiceId: tx.providerInvoiceId ?? null,
+        providerReference: tx.providerReference,
+        deferredLiveIntegration: false,
+        reason: integrity.reason || "Payment transaction expired.",
+        transaction: expiredTx || tx
+      };
+    }
+    return {
+      ok: false,
+      verified: false,
+      status: tx.status,
+      providerTransactionId: tx.providerTransactionId,
+      providerInvoiceId: tx.providerInvoiceId ?? null,
+      providerReference: tx.providerReference,
+      deferredLiveIntegration: false,
+      reason: integrity.reason || "Transaction integrity verification failed.",
+      transaction: tx
+    };
+  }
+  if (!order) {
+    return {
+      ok: false,
+      verified: false,
+      status: tx.status,
+      providerTransactionId: tx.providerTransactionId,
+      providerReference: tx.providerReference,
+      deferredLiveIntegration: false,
+      reason: "Linked order record not found.",
+      transaction: tx
+    };
+  }
+  if (order.status === "cancelled") {
+    return {
+      ok: false,
+      verified: false,
+      status: tx.status,
+      providerTransactionId: tx.providerTransactionId,
+      providerInvoiceId: tx.providerInvoiceId ?? null,
+      providerReference: tx.providerReference,
+      deferredLiveIntegration: false,
+      reason: "Cannot settle payment for a cancelled order.",
+      transaction: tx
+    };
+  }
+  if (!options.forceBypassCooldown && tx.lastVerificationAttemptAt) {
+    const ziniConfig = getResolvedZiniPayConfig();
+    const lastMs = Date.parse(tx.lastVerificationAttemptAt);
+    const attemptCount = Number(tx.verificationAttempts) || 0;
+    const backoffFactor = Math.min(4, Math.max(1, attemptCount));
+    const minWaitMs = ziniConfig.reconcileMinIntervalMs * backoffFactor;
+    if (!Number.isNaN(lastMs) && Date.now() - lastMs < minWaitMs) {
+      return {
+        ok: true,
+        verified: false,
+        skippedCooldown: true,
+        status: tx.status,
+        providerTransactionId: tx.providerTransactionId,
+        providerInvoiceId: tx.providerInvoiceId ?? null,
+        providerReference: tx.providerReference,
+        deferredLiveIntegration: false,
+        reason: "Skipped verification due to retry cooldown window.",
+        transaction: tx
+      };
+    }
+  }
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const nextAttempts = (Number(tx.verificationAttempts) || 0) + 1;
+  updatePaymentTransaction(
+    tx.id,
+    {
+      verificationAttempts: nextAttempts,
+      lastVerificationAttemptAt: nowIso
+    },
+    db
+  );
+  writeDb(db);
+  const adapter = getPaymentProviderAdapter(tx.provider);
+  const result = await adapter.verifyPayment({
+    transaction: tx,
+    providerTransactionId: tx.providerTransactionId,
+    providerInvoiceId: tx.providerInvoiceId,
+    providerReference: tx.providerReference,
+    expectedAmount: order.total
+  });
+  const postDb = readDb();
+  const freshTx = getPaymentTransactionById(tx.id, postDb);
+  const freshOrder = postDb.store_orders.find((o) => o.id === tx.orderId);
+  if (!freshTx || !freshOrder) {
+    return {
+      ...result,
+      verified: false
+    };
+  }
+  if (freshTx.status === "paid") {
+    return {
+      ok: true,
+      verified: true,
+      alreadyPaid: true,
+      status: "paid",
+      providerStatus: "COMPLETED",
+      providerTransactionId: freshTx.providerTransactionId,
+      providerInvoiceId: freshTx.providerInvoiceId ?? null,
+      providerReference: freshTx.providerReference,
+      providerPaymentMethod: freshTx.providerPaymentMethod ?? freshTx.paymentMethod,
+      reportedAmount: freshTx.amount,
+      deferredLiveIntegration: false,
+      reason: "Payment already marked as paid.",
+      transaction: freshTx
+    };
+  }
+  if (result.verified && result.status === "paid") {
+    if (result.providerTransactionId) {
+      const duplicateTxn = findPaidTransactionByProviderTxnId(
+        freshTx.provider,
+        result.providerTransactionId,
+        freshTx.id,
+        postDb
+      );
+      if (duplicateTxn) {
+        appendAuditLog(postDb, {
+          actor: `verify:${freshTx.provider}`,
+          actorRole: "super_admin",
+          action: `Rejected duplicate provider transaction ID on #${freshOrder.id}`,
+          category: "security",
+          status: "warning",
+          details: `Provider transaction ID ${result.providerTransactionId} is already bound to transaction ${duplicateTxn.internalTransactionId}.`
+        });
+        writeDb(postDb);
+        return {
+          ok: false,
+          verified: false,
+          status: freshTx.status,
+          providerStatus: result.providerStatus,
+          providerTransactionId: null,
+          providerInvoiceId: freshTx.providerInvoiceId ?? null,
+          providerReference: freshTx.providerReference,
+          deferredLiveIntegration: false,
+          reason: "Provider transaction ID was already used by another paid transaction.",
+          transaction: freshTx
+        };
+      }
+    }
+    if (!isAllowedTransactionStatusTransition(freshTx.status, "paid")) {
+      return {
+        ok: false,
+        verified: false,
+        status: freshTx.status,
+        providerTransactionId: freshTx.providerTransactionId,
+        providerInvoiceId: freshTx.providerInvoiceId ?? null,
+        providerReference: freshTx.providerReference,
+        deferredLiveIntegration: false,
+        reason: `Cannot transition transaction from "${freshTx.status}" to "paid".`,
+        transaction: freshTx
+      };
+    }
+    const settleIso = (/* @__PURE__ */ new Date()).toISOString();
+    const resolvedMethod = sanitizePaymentMethodLabel(
+      result.providerPaymentMethod || freshTx.paymentMethod
+    );
+    const updatedTx = updatePaymentTransaction(
+      freshTx.id,
+      {
+        status: "paid",
+        providerTransactionId: result.providerTransactionId,
+        providerInvoiceId: result.providerInvoiceId || freshTx.providerInvoiceId || null,
+        providerPaymentMethod: resolvedMethod,
+        paymentMethod: resolvedMethod,
+        failureReason: null,
+        verifiedAt: settleIso,
+        updatedAt: settleIso
+      },
+      postDb
+    );
+    const orderIdx = postDb.store_orders.findIndex((o) => o.id === freshOrder.id);
+    if (orderIdx >= 0) {
+      postDb.store_orders[orderIdx] = {
+        ...postDb.store_orders[orderIdx],
+        paymentStatus: "paid",
+        paymentMethod: resolvedMethod,
+        trxId: result.providerTransactionId || postDb.store_orders[orderIdx].trxId,
+        paymentFailed: false
+      };
+    }
+    appendAuditLog(postDb, {
+      actor: `verify:${freshTx.provider}`,
+      actorRole: "super_admin",
+      action: `Verified payment ${freshTx.internalTransactionId} (${resolvedMethod}, \u09F3${freshTx.amount}) for order #${freshOrder.id}`,
+      category: "order",
+      status: "success",
+      details: `Provider invoice ${result.providerInvoiceId || "-"}, provider txn ${result.providerTransactionId || "-"}; order fulfilment status preserved (${freshOrder.status}).`
+    });
+    writeDb(postDb);
+    return {
+      ...result,
+      transaction: updatedTx || freshTx
+    };
+  }
+  if (result.providerStatus === "FAILED" && result.status === "failed") {
+    if (isAllowedTransactionStatusTransition(freshTx.status, "failed")) {
+      const updatedTx = updatePaymentTransaction(
+        freshTx.id,
+        {
+          status: "failed",
+          providerTransactionId: result.providerTransactionId || freshTx.providerTransactionId,
+          failureReason: result.reason,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        postDb
+      );
+      const orderIdx = postDb.store_orders.findIndex((o) => o.id === freshOrder.id);
+      if (orderIdx >= 0 && postDb.store_orders[orderIdx].paymentStatus !== "paid") {
+        postDb.store_orders[orderIdx] = {
+          ...postDb.store_orders[orderIdx],
+          paymentStatus: "unpaid",
+          paymentFailed: true
+        };
+      }
+      appendAuditLog(postDb, {
+        actor: `verify:${freshTx.provider}`,
+        actorRole: "super_admin",
+        action: `Payment FAILED verified for ${freshTx.internalTransactionId} (order #${freshOrder.id})`,
+        category: "order",
+        status: "warning",
+        details: `${result.reason} Order remains unpaid and active without automatic cancellation.`
+      });
+      writeDb(postDb);
+      return {
+        ...result,
+        transaction: updatedTx || freshTx
+      };
+    }
+  }
+  if (!result.ok) {
+    appendAuditLog(postDb, {
+      actor: `verify:${freshTx.provider}`,
+      actorRole: "super_admin",
+      action: `Payment verification incomplete for ${freshTx.internalTransactionId}`,
+      category: "security",
+      status: "warning",
+      details: result.reason
+    });
+    writeDb(postDb);
+  }
+  return {
+    ...result,
+    transaction: freshTx
+  };
+}
+async function processWebhookEventSafely(input) {
+  if (!isValidPaymentProvider(input.provider)) {
+    throw new Error("Unsupported payment provider for webhook processing.");
+  }
+  const provider = input.provider;
+  const payloadHash = computeWebhookPayloadHash(input.rawPayload);
+  const rawObj = input.rawPayload && typeof input.rawPayload === "object" && !Array.isArray(input.rawPayload) ? input.rawPayload : {};
+  const hintedRef = sanitizePaymentReference(
+    rawObj.invoice_id || rawObj.val_id,
+    80
+  );
+  const hintedStatus = sanitizePlainText(String(rawObj.status || ""), 32).trim();
+  const cleanEventRef = sanitizePlainText(String(input.eventReference || ""), 128).trim() || (hintedRef ? `${provider}_${hintedRef}_${hintedStatus || "cb"}_${payloadHash.slice(0, 10)}` : `wh_${payloadHash.slice(0, 24)}`);
+  const cleanTxId = sanitizePlainText(String(input.transactionId || ""), 80).trim() || null;
+  const db = readDb();
+  const existing = findWebhookEvent(
+    {
+      provider,
+      eventReference: cleanEventRef,
+      payloadHash
+    },
+    db
+  );
+  if (existing) {
+    const duplicateRecord = recordWebhookEvent(
+      {
+        provider,
+        eventReference: cleanEventRef,
+        transactionId: cleanTxId || existing.transactionId,
+        payloadHash,
+        processingStatus: "duplicate",
+        processedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        errorMessage: `Duplicate webhook event ignored (original event: ${existing.id}).`
+      },
+      db
+    );
+    appendAuditLog(db, {
+      actor: `webhook:${provider}`,
+      actorRole: "super_admin",
+      action: `Ignored duplicate payment webhook (${provider}: ${cleanEventRef})`,
+      category: "security",
+      status: "warning",
+      details: `Duplicate webhook payload hash ${payloadHash.slice(0, 12)} safely skipped.`
+    });
+    writeDb(db);
+    return {
+      ok: true,
+      duplicate: true,
+      event: duplicateRecord,
+      message: "Duplicate webhook event safely ignored."
+    };
+  }
+  const adapter = getPaymentProviderAdapter(provider);
+  const callbackResult = await adapter.processCallback({
+    provider,
+    eventReference: cleanEventRef,
+    transactionId: cleanTxId,
+    rawPayload: input.rawPayload,
+    headers: input.headers
+  });
+  if (callbackResult.ok && callbackResult.requiresServerVerification && provider === "zinipay") {
+    const matchedTx = findZiniPayTransactionByReference(
+      {
+        valId: callbackResult.valId,
+        invoiceId: callbackResult.invoiceId
+      },
+      db
+    );
+    if (!matchedTx) {
+      const failedRecord = recordWebhookEvent(
+        {
+          provider,
+          eventReference: cleanEventRef,
+          transactionId: cleanTxId,
+          payloadHash,
+          processingStatus: "failed",
+          processedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          errorMessage: "Callback references an unknown transaction."
+        },
+        db
+      );
+      appendAuditLog(db, {
+        actor: `webhook:${provider}`,
+        actorRole: "super_admin",
+        action: `Rejected unmatched ZiNi Pay callback (${cleanEventRef})`,
+        category: "security",
+        status: "warning",
+        details: "No internal transaction matched callback invoice_id or val_id."
+      });
+      writeDb(db);
+      return {
+        ok: false,
+        duplicate: false,
+        event: failedRecord,
+        message: "Callback does not match any known payment transaction."
+      };
+    }
+    const initialRecord = recordWebhookEvent(
+      {
+        provider,
+        eventReference: cleanEventRef,
+        transactionId: matchedTx.id,
+        payloadHash,
+        processingStatus: "received",
+        processedAt: null,
+        errorMessage: null
+      },
+      db
+    );
+    writeDb(db);
+    const verification = await verifyPaymentWithProvider(matchedTx.id, {
+      forceBypassCooldown: true
+    });
+    const afterDb = readDb();
+    const evtIdx = afterDb.payment_webhook_events.findIndex((e) => e.id === initialRecord.id);
+    const finalizedStatus = verification.ok ? "processed" : "failed";
+    if (evtIdx >= 0) {
+      afterDb.payment_webhook_events[evtIdx] = {
+        ...afterDb.payment_webhook_events[evtIdx],
+        processingStatus: finalizedStatus,
+        processedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        errorMessage: verification.ok ? null : verification.reason
+      };
+    }
+    appendAuditLog(afterDb, {
+      actor: `webhook:${provider}`,
+      actorRole: "super_admin",
+      action: `Processed ZiNi Pay webhook for ${matchedTx.internalTransactionId}`,
+      category: "security",
+      status: verification.ok ? "success" : "warning",
+      details: verification.reason
+    });
+    writeDb(afterDb);
+    return {
+      ok: verification.ok,
+      duplicate: false,
+      event: evtIdx >= 0 ? afterDb.payment_webhook_events[evtIdx] : initialRecord,
+      verification,
+      message: verification.reason
+    };
+  }
+  const recorded = recordWebhookEvent(
+    {
+      provider,
+      eventReference: cleanEventRef,
+      transactionId: cleanTxId,
+      payloadHash,
+      processingStatus: callbackResult.verified ? "processed" : "failed",
+      processedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      errorMessage: callbackResult.verified ? null : callbackResult.message
+    },
+    db
+  );
+  appendAuditLog(db, {
+    actor: `webhook:${provider}`,
+    actorRole: "super_admin",
+    action: `Webhook event logged (${provider}: ${cleanEventRef})`,
+    category: "security",
+    status: callbackResult.verified ? "success" : "warning",
+    details: callbackResult.message
+  });
+  writeDb(db);
+  return {
+    ok: callbackResult.ok && callbackResult.verified,
+    duplicate: false,
+    event: recorded,
+    message: callbackResult.message
+  };
+}
+var isReconcileSweepRunning = false;
+var reconcileSchedulerTimer = null;
+async function reconcilePendingZiniPayTransactions(options = {}) {
+  if (isReconcileSweepRunning) {
+    return {
+      ok: true,
+      alreadyRunning: true,
+      scanned: 0,
+      settled: 0,
+      failed: 0,
+      stillPending: 0,
+      skippedCooldown: 0,
+      errors: 0
+    };
+  }
+  const config = getResolvedZiniPayConfig();
+  if (!config.isConfigured) {
+    return {
+      ok: true,
+      scanned: 0,
+      settled: 0,
+      failed: 0,
+      stillPending: 0,
+      skippedCooldown: 0,
+      errors: 0
+    };
+  }
+  isReconcileSweepRunning = true;
+  try {
+    const db = readDb();
+    const maxBatch = Math.max(1, Math.min(25, Number(options.limit) || 10));
+    const candidates = (db.payment_transactions || []).filter((tx) => {
+      if (tx.provider !== "zinipay") return false;
+      if (tx.status !== "pending" && tx.status !== "processing") return false;
+      if (!tx.providerInvoiceId && !tx.providerReference) return false;
+      if ((Number(tx.verificationAttempts) || 0) >= MAX_RECONCILE_ATTEMPTS) return false;
+      const ord = db.store_orders.find((o) => o.id === tx.orderId);
+      if (!ord || ord.status === "cancelled" || ord.paymentStatus === "paid") return false;
+      return true;
+    }).slice(0, maxBatch);
+    let settled = 0;
+    let failed = 0;
+    let stillPending = 0;
+    let skippedCooldown = 0;
+    let errors = 0;
+    for (const tx of candidates) {
+      const res = await verifyPaymentWithProvider(tx.id, {
+        forceBypassCooldown: Boolean(options.forceBypassCooldown)
+      });
+      if (res.skippedCooldown) {
+        skippedCooldown++;
+      } else if (res.verified && res.status === "paid") {
+        settled++;
+      } else if (res.status === "failed" || res.status === "expired") {
+        failed++;
+      } else if (res.ok) {
+        stillPending++;
+      } else {
+        errors++;
+      }
+    }
+    return {
+      ok: true,
+      scanned: candidates.length,
+      settled,
+      failed,
+      stillPending,
+      skippedCooldown,
+      errors
+    };
+  } finally {
+    isReconcileSweepRunning = false;
+  }
+}
+function startZiniPayReconciliationScheduler() {
+  if (reconcileSchedulerTimer) return;
+  const config = getResolvedZiniPayConfig();
+  const intervalMs = Math.max(6e4, config.reconcileSchedulerIntervalMs || 3e5);
+  reconcileSchedulerTimer = setInterval(() => {
+    reconcilePendingZiniPayTransactions({ limit: 10, forceBypassCooldown: false }).catch(
+      () => {
+      }
+    );
+  }, intervalMs);
+  if (typeof reconcileSchedulerTimer.unref === "function") {
+    reconcileSchedulerTimer.unref();
+  }
+}
+
 // server/payment/paymentService.ts
 var PaymentServiceError = class extends Error {
   constructor(statusCode, code, message) {
@@ -20134,16 +21613,22 @@ var PaymentServiceError = class extends Error {
 function getPaymentHealthStatus() {
   const db = readDb();
   const { transactions, webhookEvents } = ensurePaymentCollections(db);
+  const ziniAdminMeta = getMaskedZiniPayConfigForAdmin();
   return {
     ok: true,
     service: "BanglaXpress Pay",
-    milestone: 1,
+    milestone: 2,
     status: "operational",
-    liveGatewayExecutionEnabled: false,
-    webhookEndpointsEnabled: false,
+    liveGatewayExecutionEnabled: ziniAdminMeta.isConfigured,
+    webhookEndpointsEnabled: true,
     persistenceMode: "json_file",
     concurrencyLimitation: PAYMENT_PERSISTENCE_CONCURRENCY_NOTE,
     providers: listRegisteredPaymentProviders(),
+    ziniPay: {
+      enabled: ziniAdminMeta.enabled,
+      environment: ziniAdminMeta.environment,
+      isConfigured: ziniAdminMeta.isConfigured
+    },
     stats: {
       totalTransactions: transactions.length,
       pendingTransactions: transactions.filter((t) => t.status === "pending").length,
@@ -20185,6 +21670,16 @@ async function createPaymentTransactionForOrder(input) {
   }
   const db = readDb();
   ensurePaymentCollections(db);
+  const authorizeOrderAccess = (orderObj) => {
+    if (input.actorType === "admin") return true;
+    if (input.customerId && canCustomerAccessOrderPayment(orderObj, input.customerId)) {
+      return true;
+    }
+    if (input.paymentToken && verifyOrderPaymentCapabilityToken(input.paymentToken, orderObj)) {
+      return true;
+    }
+    return false;
+  };
   if (idemCheck.value) {
     const existingByIdem = findTransactionByIdempotencyKey(idemCheck.value, db);
     if (existingByIdem) {
@@ -20195,13 +21690,21 @@ async function createPaymentTransactionForOrder(input) {
           "Idempotency key is already associated with a different order."
         );
       }
-      if (input.actorType === "customer") {
-        const linkedOrder = db.store_orders.find((o) => o.id === existingByIdem.orderId);
-        if (!canCustomerAccessOrderPayment(linkedOrder, input.customerId)) {
+      const linkedOrder = db.store_orders.find((o) => o.id === existingByIdem.orderId);
+      if (!authorizeOrderAccess(linkedOrder)) {
+        throw new PaymentServiceError(
+          403,
+          "PAYMENT_ACCESS_DENIED",
+          "You do not have permission to access this payment transaction."
+        );
+      }
+      if (existingByIdem.paymentUrl && existingByIdem.provider === "zinipay") {
+        const checkUrl = validateZiniPayPaymentUrl(existingByIdem.paymentUrl);
+        if (!checkUrl.valid) {
           throw new PaymentServiceError(
-            403,
-            "PAYMENT_ACCESS_DENIED",
-            "You do not have permission to access this payment transaction."
+            502,
+            "INVALID_PAYMENT_URL",
+            "Stored payment checkout URL failed domain validation."
           );
         }
       }
@@ -20218,14 +21721,12 @@ async function createPaymentTransactionForOrder(input) {
   if (!order) {
     throw new PaymentServiceError(404, "ORDER_NOT_FOUND", "Order not found.");
   }
-  if (input.actorType === "customer") {
-    if (!canCustomerAccessOrderPayment(order, input.customerId)) {
-      throw new PaymentServiceError(
-        403,
-        "PAYMENT_ACCESS_DENIED",
-        "You do not have permission to initiate payment for this order."
-      );
-    }
+  if (!authorizeOrderAccess(order)) {
+    throw new PaymentServiceError(
+      403,
+      "PAYMENT_ACCESS_DENIED",
+      "You do not have permission to initiate payment for this order."
+    );
   }
   if (order.status === "cancelled") {
     throw new PaymentServiceError(
@@ -20249,38 +21750,75 @@ async function createPaymentTransactionForOrder(input) {
       amountCheck.error || "Submitted amount does not match order total."
     );
   }
-  const cleanMethod = sanitizePaymentMethodLabel(input.paymentMethod || order.paymentMethod || "manual");
+  const cleanMethod = sanitizePaymentMethodLabel(
+    input.paymentMethod || order.paymentMethod || (provider === "zinipay" ? "zinipay" : "manual")
+  );
   const cleanProviderRef = sanitizePaymentReference(
     input.providerReference ?? (order.trxId || null),
     120
   );
   const activeExisting = getPaymentTransactionsByOrderId(order.id, db).find(
-    (tx) => tx.provider === provider && (tx.status === "pending" || tx.status === "processing") && (!tx.expiresAt || Date.parse(tx.expiresAt) > Date.now())
+    (tx) => tx.provider === provider && (tx.status === "pending" || tx.status === "processing") && (!tx.expiresAt || Date.parse(tx.expiresAt) > Date.now()) && (provider !== "zinipay" || Boolean(tx.paymentUrl && tx.providerInvoiceId))
   );
-  if (activeExisting && !idemCheck.value) {
+  if (activeExisting) {
+    if (provider === "zinipay" && activeExisting.paymentUrl) {
+      const checkUrl = validateZiniPayPaymentUrl(activeExisting.paymentUrl);
+      if (!checkUrl.valid) {
+        throw new PaymentServiceError(
+          502,
+          "INVALID_PAYMENT_URL",
+          "Stored ZiNi Pay checkout URL failed domain validation."
+        );
+      }
+    }
     return {
       deduplicated: true,
       transaction: toSafePublicTransaction(activeExisting),
       record: activeExisting,
       deferredLiveIntegration: !getPaymentProviderAdapter(activeExisting.provider).isLiveIntegrationReady,
-      message: "Active pending payment transaction already exists for this order and provider."
+      message: "Active pending payment transaction reused."
     };
   }
   const { id, internalTransactionId } = generatePaymentTransactionIds();
+  const callbackCreds = provider === "zinipay" ? generateUnpredictableCallbackToken() : null;
   const adapter = getPaymentProviderAdapter(provider);
-  const initResult = await adapter.initializePayment({
-    internalTransactionId,
-    orderId: order.id,
-    amount: amountCheck.amount,
-    currency: currencyCheck.currency,
-    paymentMethod: cleanMethod,
-    providerReference: cleanProviderRef,
-    customerEmail: order.customerEmail,
-    customerPhone: order.phone
-  });
+  let initResult;
+  try {
+    initResult = await adapter.initializePayment({
+      internalTransactionId,
+      orderId: order.id,
+      amount: amountCheck.amount,
+      currency: currencyCheck.currency,
+      paymentMethod: cleanMethod,
+      providerReference: cleanProviderRef,
+      customerName: order.customerName,
+      customerEmail: order.customerEmail || order.registeredCustomerEmail,
+      customerPhone: order.phone,
+      customerId: order.customerId || null,
+      callbackToken: callbackCreds?.rawToken || null
+    });
+  } catch (err) {
+    throw new PaymentServiceError(
+      502,
+      "PROVIDER_INIT_FAILED",
+      err instanceof Error ? err.message : "Payment provider invoice initialization failed."
+    );
+  }
+  if (provider === "zinipay" && initResult.paymentUrl) {
+    const urlCheck = validateZiniPayPaymentUrl(initResult.paymentUrl);
+    if (!urlCheck.valid) {
+      throw new PaymentServiceError(
+        502,
+        "INVALID_PAYMENT_URL",
+        urlCheck.error || "ZiNi Pay returned an unsafe or invalid checkout URL."
+      );
+    }
+  }
+  const freshDb = readDb();
+  ensurePaymentCollections(freshDb);
   const now = /* @__PURE__ */ new Date();
   const nowIso = now.toISOString();
-  const expiresAtIso = provider === "manual" ? null : new Date(now.getTime() + 30 * 60 * 1e3).toISOString();
+  const expiresAtIso = provider === "manual" ? null : new Date(now.getTime() + 60 * 60 * 1e3).toISOString();
   const safeInitialStatus = initResult.status === "processing" ? "processing" : "pending";
   const newRecord = {
     id,
@@ -20292,31 +21830,204 @@ async function createPaymentTransactionForOrder(input) {
     paymentMethod: cleanMethod,
     status: safeInitialStatus,
     providerTransactionId: initResult.providerTransactionId,
+    providerInvoiceId: initResult.providerInvoiceId || null,
     providerReference: initResult.providerReference || cleanProviderRef,
+    providerPaymentMethod: null,
     paymentUrl: initResult.paymentUrl,
     idempotencyKey: idemCheck.value,
     failureReason: null,
+    callbackTokenHash: callbackCreds?.tokenHash || null,
+    callbackTokenExpiresAt: callbackCreds?.expiresAt || null,
+    verificationAttempts: 0,
+    lastVerificationAttemptAt: null,
     createdAt: nowIso,
     updatedAt: nowIso,
     expiresAt: expiresAtIso,
     verifiedAt: null
   };
-  createPaymentTransaction(newRecord, db);
-  appendAuditLog(db, {
-    actor: input.actorType === "admin" ? input.adminActor || "Admin" : `customer:${input.customerId || "unknown"}`,
+  createPaymentTransaction(newRecord, freshDb);
+  appendAuditLog(freshDb, {
+    actor: input.actorType === "admin" ? input.adminActor || "Admin" : input.customerId ? `customer:${input.customerId}` : `guest:${order.id}`,
     actorRole: input.actorType === "admin" ? input.adminRole || "super_admin" : "order_manager",
     action: `Created payment transaction ${newRecord.internalTransactionId} (${provider}, \u09F3${newRecord.amount}) for order #${order.id}`,
     category: "order",
     status: "success",
     details: initResult.message
   });
-  writeDb(db);
+  writeDb(freshDb);
   return {
     deduplicated: false,
     transaction: toSafePublicTransaction(newRecord),
     record: newRecord,
     deferredLiveIntegration: initResult.deferredLiveIntegration,
     message: initResult.message
+  };
+}
+async function initiateZiniPayPaymentForOrder(input) {
+  const ziniConfig = getResolvedZiniPayConfig();
+  if (!ziniConfig.enabled) {
+    throw new PaymentServiceError(
+      503,
+      "ZINIPAY_DISABLED",
+      "ZiNi Pay online payment is currently disabled."
+    );
+  }
+  if (!ziniConfig.isConfigured) {
+    throw new PaymentServiceError(
+      503,
+      "ZINIPAY_NOT_CONFIGURED",
+      "ZiNi Pay API credentials are not configured on the server."
+    );
+  }
+  const created = await createPaymentTransactionForOrder({
+    orderId: input.orderId,
+    provider: "zinipay",
+    paymentMethod: "zinipay",
+    currency: "BDT",
+    idempotencyKey: input.idempotencyKey,
+    actorType: input.actorType,
+    customerId: input.customerId,
+    paymentToken: input.paymentToken,
+    adminActor: input.adminActor,
+    adminRole: input.adminRole
+  });
+  const urlCheck = validateZiniPayPaymentUrl(created.transaction.paymentUrl);
+  if (!urlCheck.valid) {
+    throw new PaymentServiceError(
+      502,
+      "INVALID_PAYMENT_URL",
+      urlCheck.error || "Unable to generate a verified ZiNi Pay checkout URL."
+    );
+  }
+  return {
+    ok: true,
+    transactionId: created.transaction.internalTransactionId,
+    paymentUrl: urlCheck.url,
+    status: created.transaction.status,
+    deduplicated: created.deduplicated
+  };
+}
+async function handleZiniPayBrowserReturn(input) {
+  const rawToken = String(input.cbToken || "").trim();
+  if (!rawToken || rawToken.length < 16) {
+    return {
+      outcome: "invalid",
+      reason: "Missing or invalid payment return callback token."
+    };
+  }
+  const db = readDb();
+  const tokenHash = hashCallbackToken(rawToken);
+  const tx = findTransactionByCallbackTokenHash(tokenHash, db);
+  if (!tx || tx.provider !== "zinipay") {
+    return {
+      outcome: "invalid",
+      reason: "Payment callback reference was not recognized."
+    };
+  }
+  if (tx.callbackTokenExpiresAt && Date.parse(tx.callbackTokenExpiresAt) <= Date.now()) {
+    return {
+      outcome: "invalid",
+      transactionRef: tx.internalTransactionId,
+      reason: "Payment callback link has expired."
+    };
+  }
+  const suppliedValId = sanitizePaymentReference(input.valId, 120);
+  if (suppliedValId && suppliedValId !== tx.internalTransactionId) {
+    return {
+      outcome: "invalid",
+      reason: "Callback val_id mismatch."
+    };
+  }
+  const suppliedInvoiceId = sanitizePaymentReference(input.invoiceId, 120);
+  if (suppliedInvoiceId && tx.providerInvoiceId && suppliedInvoiceId !== tx.providerInvoiceId) {
+    return {
+      outcome: "invalid",
+      reason: "Callback invoice_id mismatch."
+    };
+  }
+  const verified = await verifyPaymentWithProvider(tx.id, {
+    forceBypassCooldown: true
+  });
+  if (verified.verified && verified.status === "paid") {
+    return {
+      outcome: "paid",
+      transactionRef: tx.internalTransactionId,
+      reason: verified.reason
+    };
+  }
+  if (verified.status === "failed" || verified.status === "expired" || verified.status === "cancelled") {
+    return {
+      outcome: "failed",
+      transactionRef: tx.internalTransactionId,
+      reason: verified.reason
+    };
+  }
+  return {
+    outcome: "pending",
+    transactionRef: tx.internalTransactionId,
+    reason: verified.reason
+  };
+}
+async function handleZiniPayBrowserCancel(input) {
+  const rawToken = String(input.cbToken || "").trim();
+  if (!rawToken || rawToken.length < 16) {
+    return {
+      cancelled: false,
+      alreadyPaid: false,
+      reason: "Invalid cancel callback token."
+    };
+  }
+  const db = readDb();
+  const tokenHash = hashCallbackToken(rawToken);
+  const tx = findTransactionByCallbackTokenHash(tokenHash, db);
+  if (!tx || tx.provider !== "zinipay") {
+    return {
+      cancelled: false,
+      alreadyPaid: false,
+      reason: "Payment transaction reference not found."
+    };
+  }
+  if (tx.status === "paid") {
+    return {
+      cancelled: false,
+      alreadyPaid: true,
+      transactionRef: tx.internalTransactionId,
+      reason: "Payment was already verified as paid."
+    };
+  }
+  if (tx.callbackTokenExpiresAt && Date.parse(tx.callbackTokenExpiresAt) <= Date.now()) {
+    return {
+      cancelled: false,
+      alreadyPaid: false,
+      transactionRef: tx.internalTransactionId,
+      reason: "Payment cancel callback token expired."
+    };
+  }
+  if (tx.status === "pending" || tx.status === "processing") {
+    updatePaymentTransaction(
+      tx.id,
+      {
+        status: "cancelled",
+        failureReason: "Customer cancelled ZiNi Pay checkout.",
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      db
+    );
+    appendAuditLog(db, {
+      actor: `customer:${tx.orderId}`,
+      actorRole: "order_manager",
+      action: `Customer cancelled ZiNi Pay payment ${tx.internalTransactionId} (order #${tx.orderId})`,
+      category: "order",
+      status: "warning",
+      details: "Order remains unpaid and active without automatic cancellation."
+    });
+    writeDb(db);
+  }
+  return {
+    cancelled: true,
+    alreadyPaid: false,
+    transactionRef: tx.internalTransactionId,
+    reason: "Payment checkout cancelled."
   };
 }
 function getAuthorizedPaymentTransaction(input) {
@@ -20344,7 +22055,12 @@ function getAuthorizedPaymentTransaction(input) {
     return toSafePublicTransaction(tx);
   }
   const linkedOrder = db.store_orders.find((o) => o.id === tx.orderId);
-  if (!canCustomerAccessOrderPayment(linkedOrder, input.customerId)) {
+  const allowedCustomer = canCustomerAccessOrderPayment(linkedOrder, input.customerId);
+  const allowedGuestToken = verifyOrderPaymentCapabilityToken(
+    input.paymentToken,
+    linkedOrder
+  );
+  if (!allowedCustomer && !allowedGuestToken) {
     throw new PaymentServiceError(
       403,
       "PAYMENT_ACCESS_DENIED",
@@ -20352,6 +22068,67 @@ function getAuthorizedPaymentTransaction(input) {
     );
   }
   return toSafePublicTransaction(tx);
+}
+async function verifyAuthorizedZiniPayPayment(input) {
+  const db = readDb();
+  let tx;
+  if (input.transactionId) {
+    tx = getPaymentTransactionById(String(input.transactionId), db);
+  }
+  if (!tx && (input.valId || input.invoiceId)) {
+    tx = findZiniPayTransactionByReference(
+      {
+        valId: sanitizePaymentReference(input.valId, 120),
+        invoiceId: sanitizePaymentReference(input.invoiceId, 120)
+      },
+      db
+    );
+  }
+  if (!tx) {
+    throw new PaymentServiceError(
+      404,
+      "TRANSACTION_NOT_FOUND",
+      "Payment transaction not found."
+    );
+  }
+  if (input.isAdmin) {
+    if (!input.canManagePayments) {
+      throw new PaymentServiceError(
+        403,
+        "ADMIN_PERMISSION_DENIED",
+        "Your admin role lacks permission to verify payment transactions."
+      );
+    }
+  } else {
+    const linkedOrder = db.store_orders.find((o) => o.id === tx.orderId);
+    const allowedCustomer = canCustomerAccessOrderPayment(linkedOrder, input.customerId);
+    const allowedGuestToken = verifyOrderPaymentCapabilityToken(
+      input.paymentToken,
+      linkedOrder
+    );
+    if (!allowedCustomer && !allowedGuestToken) {
+      throw new PaymentServiceError(
+        403,
+        "PAYMENT_ACCESS_DENIED",
+        "You do not have permission to verify this payment transaction."
+      );
+    }
+  }
+  const verification = await verifyPaymentWithProvider(tx.id, {
+    expectedOrderId: input.orderId ? sanitizePaymentReference(input.orderId, 64) || void 0 : void 0,
+    forceBypassCooldown: true
+  });
+  const latestDb = readDb();
+  const latestTx = getPaymentTransactionById(tx.id, latestDb) || verification.transaction || tx;
+  return {
+    ok: verification.ok,
+    verified: verification.verified,
+    alreadyPaid: Boolean(verification.alreadyPaid),
+    status: latestTx.status,
+    providerStatus: verification.providerStatus,
+    reason: verification.reason,
+    transaction: toSafePublicTransaction(latestTx)
+  };
 }
 function listAdminPaymentTransactions(filters) {
   const status = filters.status !== void 0 && filters.status !== "" && isValidTransactionStatus(filters.status) ? filters.status : void 0;
@@ -20388,6 +22165,8 @@ function listAdminPaymentTransactions(filters) {
 
 // server/payment/paymentRoutes.ts
 var paymentCreateRateMap = /* @__PURE__ */ new Map();
+var paymentVerifyRateMap = /* @__PURE__ */ new Map();
+var paymentWebhookRateMap = /* @__PURE__ */ new Map();
 function canRoleManagePayments(role, permissions) {
   if (role === "super_admin" || role === "order_manager" || role === "finance_manager") {
     return true;
@@ -20431,6 +22210,174 @@ function registerPaymentRoutes(app, getRequestActor2) {
       return res.json(getPaymentHealthStatus());
     } catch (err) {
       return handlePaymentRouteError(res, err);
+    }
+  });
+  app.post("/api/payments/zinipay/initiate", async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkSlidingRateLimit(paymentCreateRateMap, `zini-init:${ip}`, 25, 180)) {
+      return res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        error: "Too many payment initiation attempts. Please wait a moment and try again."
+      });
+    }
+    const body = req.body || {};
+    const adminSession = resolveAdminSession(req);
+    const customerAuth = adminSession ? null : resolveAuthenticatedCustomer(req);
+    const paymentToken = body.paymentToken || req.header("x-order-payment-token") || void 0;
+    if (adminSession) {
+      if (!verifyCookieOriginForPost(req)) {
+        return res.status(403).json({
+          ok: false,
+          code: "CSRF_ORIGIN_MISMATCH",
+          error: "Cross-origin cookie request rejected."
+        });
+      }
+      const actorInfo = getRequestActor2(req);
+      const perms = ROLE_PERMISSIONS_LIST.find((r) => r.role === adminSession.role) || actorInfo.permissions;
+      if (!canRoleManagePayments(adminSession.role, perms)) {
+        return res.status(403).json({
+          ok: false,
+          code: "ADMIN_PERMISSION_DENIED",
+          error: "Your admin role does not have permission to initiate ZiNi Pay payments."
+        });
+      }
+    } else if (!customerAuth?.customer && !paymentToken) {
+      return res.status(customerAuth?.errorStatus || 401).json({
+        ok: false,
+        code: "UNAUTHORIZED",
+        error: customerAuth?.errorMessage || "Authentication or a valid order payment token is required."
+      });
+    } else if (customerAuth?.customer && !verifyCookieOriginForPost(req) && !paymentToken) {
+      return res.status(403).json({
+        ok: false,
+        code: "CSRF_ORIGIN_MISMATCH",
+        error: "Cross-origin cookie request rejected."
+      });
+    }
+    try {
+      const headerIdempotencyKey = req.header("idempotency-key") || req.header("Idempotency-Key");
+      const result = await initiateZiniPayPaymentForOrder({
+        orderId: body.orderId,
+        idempotencyKey: body.idempotencyKey ?? headerIdempotencyKey,
+        actorType: adminSession ? "admin" : customerAuth?.customer ? "customer" : "guest_capability",
+        customerId: customerAuth?.customer?.id,
+        paymentToken,
+        adminActor: adminSession?.username,
+        adminRole: adminSession?.role
+      });
+      return res.status(result.deduplicated ? 200 : 201).json(result);
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
+  });
+  app.post("/api/payments/zinipay/verify", async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkSlidingRateLimit(paymentVerifyRateMap, `zini-verify:${ip}`, 30, 240)) {
+      return res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        error: "Too many payment verification requests. Please wait a moment."
+      });
+    }
+    const body = req.body || {};
+    const adminSession = resolveAdminSession(req);
+    const customerAuth = adminSession ? null : resolveAuthenticatedCustomer(req);
+    const paymentToken = body.paymentToken || req.header("x-order-payment-token") || void 0;
+    if (!adminSession && !customerAuth?.customer && !paymentToken) {
+      return res.status(customerAuth?.errorStatus || 401).json({
+        ok: false,
+        code: "UNAUTHORIZED",
+        error: customerAuth?.errorMessage || "Authentication or an order payment token is required to verify payment."
+      });
+    }
+    try {
+      const perms = adminSession ? ROLE_PERMISSIONS_LIST.find((r) => r.role === adminSession.role) : void 0;
+      const result = await verifyAuthorizedZiniPayPayment({
+        transactionId: body.transactionId,
+        invoiceId: body.invoiceId ?? body.invoice_id,
+        valId: body.valId ?? body.val_id,
+        orderId: body.orderId,
+        isAdmin: Boolean(adminSession),
+        canManagePayments: adminSession ? canRoleManagePayments(adminSession.role, perms) : false,
+        customerId: customerAuth?.customer?.id,
+        paymentToken
+      });
+      return res.json(result);
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
+  });
+  app.post("/api/payments/webhooks/zinipay", async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkSlidingRateLimit(paymentWebhookRateMap, `zini-wh:${ip}`, 90, 900)) {
+      return res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        error: "Webhook rate limit exceeded."
+      });
+    }
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({
+        ok: false,
+        code: "INVALID_WEBHOOK_PAYLOAD",
+        error: "Webhook payload must be a JSON or form object."
+      });
+    }
+    try {
+      const result = await processWebhookEventSafely({
+        provider: "zinipay",
+        rawPayload: req.body,
+        headers: req.headers
+      });
+      const isUnmatchedOrMalformed = !result.ok && !result.duplicate && (!result.verification || result.event?.errorMessage === "Callback references an unknown transaction.");
+      if (isUnmatchedOrMalformed) {
+        return res.status(400).json({
+          ok: false,
+          code: "INVALID_WEBHOOK_NOTIFICATION",
+          duplicate: result.duplicate,
+          error: result.message
+        });
+      }
+      return res.status(200).json({
+        ok: result.ok,
+        duplicate: result.duplicate,
+        status: result.verification?.status,
+        verified: Boolean(result.verification?.verified),
+        message: result.message
+      });
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
+  });
+  app.get("/api/payments/zinipay/return", async (req, res) => {
+    try {
+      const result = await handleZiniPayBrowserReturn({
+        cbToken: req.query.cb,
+        invoiceId: req.query.invoice_id ?? req.query.invoiceId,
+        valId: req.query.val_id ?? req.query.valId
+      });
+      const txParam = result.transactionRef ? `&tx=${encodeURIComponent(result.transactionRef)}` : "";
+      const rawTarget = result.outcome === "paid" || result.outcome === "pending" ? `/payment/success?status=${encodeURIComponent(result.outcome)}${txParam}` : `/payment/cancel?status=${encodeURIComponent(result.outcome)}${txParam}`;
+      const safeRedirect = validateSafeStoreRedirectPath(rawTarget, "/payment/cancel?status=invalid");
+      return res.redirect(302, safeRedirect);
+    } catch {
+      return res.redirect(302, "/payment/cancel?status=error");
+    }
+  });
+  app.get("/api/payments/zinipay/cancel", async (req, res) => {
+    try {
+      const result = await handleZiniPayBrowserCancel({
+        cbToken: req.query.cb,
+        invoiceId: req.query.invoice_id ?? req.query.invoiceId,
+        valId: req.query.val_id ?? req.query.valId
+      });
+      const txParam = result.transactionRef ? `&tx=${encodeURIComponent(result.transactionRef)}` : "";
+      const rawTarget = result.alreadyPaid ? `/payment/success?status=paid${txParam}` : `/payment/cancel?status=cancelled${txParam}`;
+      const safeRedirect = validateSafeStoreRedirectPath(rawTarget, "/payment/cancel?status=cancelled");
+      return res.redirect(302, safeRedirect);
+    } catch {
+      return res.redirect(302, "/payment/cancel?status=cancelled");
     }
   });
   app.post("/api/payments/transactions", async (req, res) => {
@@ -20498,7 +22445,8 @@ function registerPaymentRoutes(app, getRequestActor2) {
   app.get("/api/payments/transactions/:id", (req, res) => {
     const adminSession = resolveAdminSession(req);
     const customerAuth = adminSession ? null : resolveAuthenticatedCustomer(req);
-    if (!adminSession && !customerAuth?.customer) {
+    const paymentToken = req.header("x-order-payment-token") || (typeof req.query.paymentToken === "string" ? req.query.paymentToken : void 0);
+    if (!adminSession && !customerAuth?.customer && !paymentToken) {
       return res.status(customerAuth?.errorStatus || 401).json({
         ok: false,
         code: "UNAUTHORIZED",
@@ -20511,7 +22459,8 @@ function registerPaymentRoutes(app, getRequestActor2) {
         transactionId: String(req.params.id || ""),
         isAdmin: Boolean(adminSession),
         canViewAll: adminSession ? canRoleManagePayments(adminSession.role, perms) : false,
-        customerId: customerAuth?.customer?.id
+        customerId: customerAuth?.customer?.id,
+        paymentToken
       });
       return res.json({
         ok: true,
@@ -20539,6 +22488,80 @@ function registerPaymentRoutes(app, getRequestActor2) {
         limit: req.query.limit
       });
       return res.json(payload);
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
+  });
+  app.get("/api/admin/payments/zinipay/config", (req, res) => {
+    const { role, permissions } = getRequestActor2(req);
+    if (!permissions.canManageConnections && !canRoleManagePayments(role, permissions)) {
+      return res.status(403).json({
+        ok: false,
+        code: "ADMIN_PERMISSION_DENIED",
+        error: "Unauthorized to view ZiNi Pay payment gateway settings."
+      });
+    }
+    try {
+      return res.json({
+        ok: true,
+        config: getMaskedZiniPayConfigForAdmin()
+      });
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
+  });
+  app.put("/api/admin/payments/zinipay/config", (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && !permissions.canManageConnections) {
+      return res.status(403).json({
+        ok: false,
+        code: "ADMIN_PERMISSION_DENIED",
+        error: "Only Super Admin or Connection Managers can update ZiNi Pay credentials."
+      });
+    }
+    try {
+      const body = req.body || {};
+      const config = updateZiniPayConfigFromAdmin({
+        enabled: body.enabled,
+        environment: body.environment,
+        apiBaseUrl: body.apiBaseUrl,
+        apiKey: body.apiKey,
+        clearApiKey: body.clearApiKey,
+        webhookUrl: body.webhookUrl,
+        redirectUrl: body.redirectUrl,
+        cancelUrl: body.cancelUrl,
+        reconcileMinIntervalMs: body.reconcileMinIntervalMs,
+        actor,
+        role
+      });
+      return res.json({
+        ok: true,
+        config
+      });
+    } catch (err) {
+      return res.status(400).json({
+        ok: false,
+        code: "ZINIPAY_CONFIG_INVALID",
+        error: err instanceof Error ? err.message : "Invalid ZiNi Pay configuration."
+      });
+    }
+  });
+  app.post("/api/admin/payments/zinipay/reconcile", async (req, res) => {
+    const { role, permissions } = getRequestActor2(req);
+    if (!canRoleManagePayments(role, permissions)) {
+      return res.status(403).json({
+        ok: false,
+        code: "ADMIN_PERMISSION_DENIED",
+        error: "Your admin role does not have permission to run payment reconciliation."
+      });
+    }
+    try {
+      const body = req.body || {};
+      const summary = await reconcilePendingZiniPayTransactions({
+        limit: body.limit !== void 0 ? Number(body.limit) : void 0,
+        forceBypassCooldown: Boolean(body.force)
+      });
+      return res.json(summary);
     } catch (err) {
       return handlePaymentRouteError(res, err);
     }
@@ -20732,7 +22755,9 @@ var PRIVATE_UTILITY_ROUTES = /* @__PURE__ */ new Set([
   "/checkout",
   "/wishlist",
   "/compare",
-  "/search"
+  "/search",
+  "/payment/success",
+  "/payment/cancel"
 ]);
 var KNOWN_CMS_PATHS = /* @__PURE__ */ new Set([
   "/about-us",
@@ -20962,6 +22987,7 @@ async function startServer() {
   app.set("trust proxy", true);
   app.use(compression());
   app.use(express2.json({ limit: "30mb" }));
+  app.use(express2.urlencoded({ extended: true, limit: "2mb" }));
   registerAdminAuthRoutes(app);
   app.use(
     "/api/admin",
@@ -23584,6 +25610,7 @@ async function startServer() {
       nagadEnabled: s?.nagadEnabled ?? true,
       nagadMerchantNo: s?.nagadMerchantNo || "01800-654321",
       sslEnabled: s?.sslEnabled ?? false,
+      ziniPayEnabled: getResolvedZiniPayConfig().isConfigured,
       customGateways: activeGateways,
       refundPolicy: s?.refundPolicy || "",
       privacyPolicy: s?.privacyPolicy || "",
@@ -26029,7 +28056,9 @@ async function startServer() {
           "/checkout": `Express Checkout | ${storeName}`,
           "/wishlist": `My Wishlist | ${storeName}`,
           "/compare": `Compare Products | ${storeName}`,
-          "/search": `Search Products | ${storeName}`
+          "/search": `Search Products | ${storeName}`,
+          "/payment/success": `Payment Verification | ${storeName}`,
+          "/payment/cancel": `Payment Cancelled | ${storeName}`
         };
         pageTitle = privateLabels[routeInfo.pathname] || `${storeName}`;
       } else if (routeInfo.kind === "all-products") {
@@ -26310,6 +28339,7 @@ async function startServer() {
     console.log(`[BanglaXpress Server] Running on http://0.0.0.0:${PORT}`);
     startSyncSchedulerLoop();
     startContactEmailQueueLoop();
+    startZiniPayReconciliationScheduler();
   });
   server.on("error", (err) => {
     if (err.code === "EADDRINUSE" && PORT !== 3e3) {
@@ -26318,6 +28348,7 @@ async function startServer() {
         console.log(`[BanglaXpress Server] Running on http://0.0.0.0:3000`);
         startSyncSchedulerLoop();
         startContactEmailQueueLoop();
+        startZiniPayReconciliationScheduler();
       });
     } else {
       console.error("[BanglaXpress Server] Failed to listen:", err);

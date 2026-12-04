@@ -83,6 +83,62 @@ export function getPaymentTransactionsByOrderId(
   return db.payment_transactions.filter((tx) => tx.orderId === cleanOrderId);
 }
 
+export function findZiniPayTransactionByReference(
+  criteria: { valId?: string | null; invoiceId?: string | null },
+  dbOverride?: DropshipDatabaseState
+): PaymentTransactionRecord | undefined {
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  const cleanValId = String(criteria.valId || '').trim();
+  const cleanInvoiceId = String(criteria.invoiceId || '').trim();
+
+  if (cleanValId) {
+    const byVal = db.payment_transactions.find(
+      (tx) => tx.provider === 'zinipay' && tx.internalTransactionId === cleanValId
+    );
+    if (byVal) return byVal;
+  }
+  if (cleanInvoiceId) {
+    return db.payment_transactions.find(
+      (tx) =>
+        tx.provider === 'zinipay' &&
+        (tx.providerInvoiceId === cleanInvoiceId ||
+          tx.providerReference === cleanInvoiceId)
+    );
+  }
+  return undefined;
+}
+
+export function findTransactionByCallbackTokenHash(
+  tokenHash: string,
+  dbOverride?: DropshipDatabaseState
+): PaymentTransactionRecord | undefined {
+  const cleanHash = String(tokenHash || '').trim();
+  if (!cleanHash) return undefined;
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  return db.payment_transactions.find((tx) => tx.callbackTokenHash === cleanHash);
+}
+
+export function findPaidTransactionByProviderTxnId(
+  provider: PaymentProviderId,
+  providerTxnId: string,
+  excludeTransactionId?: string,
+  dbOverride?: DropshipDatabaseState
+): PaymentTransactionRecord | undefined {
+  const cleanTxn = String(providerTxnId || '').trim();
+  if (!cleanTxn) return undefined;
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  return db.payment_transactions.find(
+    (tx) =>
+      tx.provider === provider &&
+      tx.status === 'paid' &&
+      tx.providerTransactionId === cleanTxn &&
+      tx.id !== excludeTransactionId
+  );
+}
+
 export function updatePaymentTransaction(
   idOrInternalId: string,
   patch: Partial<
@@ -90,9 +146,16 @@ export function updatePaymentTransaction(
       PaymentTransactionRecord,
       | 'status'
       | 'providerTransactionId'
+      | 'providerInvoiceId'
       | 'providerReference'
+      | 'providerPaymentMethod'
+      | 'paymentMethod'
       | 'paymentUrl'
       | 'failureReason'
+      | 'callbackTokenHash'
+      | 'callbackTokenExpiresAt'
+      | 'verificationAttempts'
+      | 'lastVerificationAttemptAt'
       | 'expiresAt'
       | 'verifiedAt'
       | 'updatedAt'

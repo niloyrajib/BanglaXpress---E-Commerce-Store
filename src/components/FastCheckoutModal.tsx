@@ -29,7 +29,7 @@ import {
   normalizeBDPhoneTo11Digit,
   validateDeliveryZoneConsistency
 } from '../utils/deliveryZone';
-import { addCustomerAddress } from '../utils/customerApi';
+import { addCustomerAddress, initiateZiniPayCheckout } from '../utils/customerApi';
 import type { CustomerAddress, CustomerPortalSnapshot, CustomerPublicProfile } from '../types/customer';
 
 interface FastCheckoutModalProps {
@@ -49,7 +49,9 @@ interface FastCheckoutModalProps {
   onRequestLogin?: () => void;
   onSavedAddressCreated?: (snapshot: CustomerPortalSnapshot) => void;
   onSessionExpired?: () => void;
-  onOrderCompleted: (order: Order) => Promise<Order | void> | void;
+  onOrderCompleted: (
+    order: Order
+  ) => Promise<{ order: Order; orderPaymentToken?: string } | Order | void> | void;
 }
 
 export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
@@ -292,6 +294,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     nagadEnabled: boolean;
     nagadMerchantNo: string;
     codEnabled: boolean;
+    ziniPayEnabled: boolean;
     customGateways: Array<{
       id: string;
       name: string;
@@ -303,6 +306,22 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     }>;
   }>(() => {
     try {
+      const ssrCfg =
+        typeof window !== 'undefined' ? window.__BX_BOOTSTRAP__?.storePublicConfig : undefined;
+      if (ssrCfg && typeof ssrCfg === 'object') {
+        return {
+          deliveryInsideDhaka: Number(ssrCfg.deliveryInsideDhaka ?? STORE_SETTINGS.deliveryInsideDhaka),
+          deliveryOutsideDhaka: Number(ssrCfg.deliveryOutsideDhaka ?? STORE_SETTINGS.deliveryOutsideDhaka),
+          freeShippingThreshold: Number(ssrCfg.freeShippingThreshold ?? STORE_SETTINGS.freeDeliveryThreshold),
+          bkashEnabled: ssrCfg.bkashEnabled !== undefined ? Boolean(ssrCfg.bkashEnabled) : true,
+          bkashMerchantNo: String(ssrCfg.bkashMerchantNo || STORE_SETTINGS.bkashNumber),
+          nagadEnabled: ssrCfg.nagadEnabled !== undefined ? Boolean(ssrCfg.nagadEnabled) : true,
+          nagadMerchantNo: String(ssrCfg.nagadMerchantNo || STORE_SETTINGS.nagadNumber),
+          codEnabled: ssrCfg.codEnabled !== undefined ? Boolean(ssrCfg.codEnabled) : true,
+          ziniPayEnabled: Boolean(ssrCfg.ziniPayEnabled),
+          customGateways: Array.isArray(ssrCfg.customGateways) ? ssrCfg.customGateways : []
+        };
+      }
       const saved = localStorage.getItem('bx_public_store_config');
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -316,6 +335,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
             nagadEnabled: parsed.nagadEnabled !== undefined ? Boolean(parsed.nagadEnabled) : true,
             nagadMerchantNo: String(parsed.nagadMerchantNo || STORE_SETTINGS.nagadNumber),
             codEnabled: parsed.codEnabled !== undefined ? Boolean(parsed.codEnabled) : true,
+            ziniPayEnabled: Boolean(parsed.ziniPayEnabled),
             customGateways: Array.isArray(parsed.customGateways) ? parsed.customGateways : []
           };
         }
@@ -332,6 +352,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
       nagadEnabled: true,
       nagadMerchantNo: STORE_SETTINGS.nagadNumber,
       codEnabled: true,
+      ziniPayEnabled: false,
       customGateways: []
     };
   });
@@ -376,6 +397,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
               nagadEnabled: parsed.nagadEnabled !== undefined ? Boolean(parsed.nagadEnabled) : true,
               nagadMerchantNo: String(parsed.nagadMerchantNo || STORE_SETTINGS.nagadNumber),
               codEnabled: parsed.codEnabled !== undefined ? Boolean(parsed.codEnabled) : true,
+              ziniPayEnabled: Boolean(parsed.ziniPayEnabled),
               customGateways: Array.isArray(parsed.customGateways) ? parsed.customGateways : []
             });
             setCustomGateways(mapPublicGateways(Array.isArray(parsed.customGateways) ? parsed.customGateways : []));
@@ -396,6 +418,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
             nagadEnabled: pc.nagadEnabled !== undefined ? Boolean(pc.nagadEnabled) : true,
             nagadMerchantNo: String(pc.nagadMerchantNo || STORE_SETTINGS.nagadNumber),
             codEnabled: pc.codEnabled !== undefined ? Boolean(pc.codEnabled) : true,
+            ziniPayEnabled: Boolean(pc.ziniPayEnabled),
             customGateways: Array.isArray(pc.customGateways) ? pc.customGateways : []
           });
           setCustomGateways(mapPublicGateways(Array.isArray(pc.customGateways) ? pc.customGateways : []));
@@ -463,8 +486,10 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
       setPaymentMethod('cod');
     } else if (paymentMethod === 'nagad' && !isNagadIntegrationEnabled) {
       setPaymentMethod('cod');
+    } else if (paymentMethod === 'zinipay' && !publicStoreCfg.ziniPayEnabled) {
+      setPaymentMethod('cod');
     }
-  }, [isBkashIntegrationEnabled, isNagadIntegrationEnabled, paymentMethod]);
+  }, [isBkashIntegrationEnabled, isNagadIntegrationEnabled, publicStoreCfg.ziniPayEnabled, paymentMethod]);
 
   // Delivery fee logic driven by live Store Settings
   const isFreeDelivery = subtotal >= publicStoreCfg.freeShippingThreshold;
@@ -693,7 +718,17 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     };
 
     try {
-      await onOrderCompleted(newOrder);
+      const completionResult = await onOrderCompleted(newOrder);
+      const persistedOrder: Order =
+        completionResult && typeof completionResult === 'object' && 'order' in completionResult
+          ? completionResult.order
+          : (completionResult as Order | undefined) || newOrder;
+      const orderPaymentToken =
+        completionResult &&
+        typeof completionResult === 'object' &&
+        'orderPaymentToken' in completionResult
+          ? completionResult.orderPaymentToken
+          : undefined;
 
       // Optionally save newly entered address to customer's Address Book without overwriting existing default
       if (saveNewAddress && customerSnapshot?.customer) {
@@ -717,6 +752,54 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
         }
       }
 
+      if (trimmedEmail) {
+        markCartAsRecovered(trimmedEmail);
+      } else if (normalizedPhone) {
+        markCartAsRecovered(normalizedPhone);
+      }
+
+      // If customer selected BanglaXpress Pay (ZiNi Pay), create invoice and redirect cleanly
+      if (paymentMethod === 'zinipay') {
+        const ziniInit = await initiateZiniPayCheckout({
+          orderId: persistedOrder.id,
+          idempotencyKey: `zini_${persistedOrder.id}_${clientRequestId}`,
+          paymentToken: orderPaymentToken
+        });
+        let safeGatewayUrl = '';
+        try {
+          const parsedUrl = new URL(ziniInit.paymentUrl);
+          const host = parsedUrl.hostname.toLowerCase();
+          if (
+            parsedUrl.protocol === 'https:' &&
+            (host === 'zinipay.com' || host.endsWith('.zinipay.com'))
+          ) {
+            safeGatewayUrl = parsedUrl.toString();
+          }
+        } catch {
+          safeGatewayUrl = '';
+        }
+        if (!safeGatewayUrl) {
+          throw new Error('Verified payment gateway link could not be validated.');
+        }
+        try {
+          sessionStorage.setItem(
+            'bx_pending_zinipay_tx',
+            JSON.stringify({
+              orderId: persistedOrder.id,
+              transactionId: ziniInit.transactionId,
+              paymentToken: orderPaymentToken || ''
+            })
+          );
+        } catch {
+          // ignore storage failure
+        }
+        submitLockRef.current = false;
+        setIsSubmitting(false);
+        onClose();
+        window.location.assign(safeGatewayUrl);
+        return;
+      }
+
       try {
         confetti({
           particleCount: 120,
@@ -725,12 +808,6 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
         });
       } catch {
         // ignore if not supported
-      }
-
-      if (trimmedEmail) {
-        markCartAsRecovered(trimmedEmail);
-      } else if (normalizedPhone) {
-        markCartAsRecovered(normalizedPhone);
       }
 
       submitLockRef.current = false;
@@ -1205,6 +1282,45 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                     </div>
                   )}
 
+                  {/* BanglaXpress Pay Online (ZiNi Pay — bKash, Nagad, Rocket & Cards) */}
+                  {publicStoreCfg.ziniPayEnabled && (
+                    <label
+                      className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
+                        paymentMethod === 'zinipay'
+                          ? 'border-[#006B3C] bg-emerald-50/70 ring-2 ring-emerald-200'
+                          : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="radio"
+                          name="payment"
+                          checked={paymentMethod === 'zinipay'}
+                          onChange={() => setPaymentMethod('zinipay')}
+                          className="text-[#006B3C] focus:ring-[#006B3C]"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4 text-[#006B3C]" />
+                            <span>
+                              {lang === 'en'
+                                ? 'BanglaXpress Pay (bKash / Nagad / Cards)'
+                                : 'BanglaXpress Pay (অনলাইন পেমেন্ট — বিকাশ / নগদ / কার্ড)'}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-gray-500">
+                            {lang === 'en'
+                              ? 'Instant automated verification via ZiNi Pay secure checkout'
+                              : 'অর্ডার কনফার্মের পর নিরাপদ পেমেন্ট পেজে অটোমেটিক ভেরিফিকেশন হবে'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
+                        Instant Pay
+                      </span>
+                    </label>
+                  )}
+
                   {/* bKash - shown only if allowed by vendor AND enabled in Apps/Integrations */}
                   {isBkashIntegrationEnabled && vendorConfig.allowedPaymentMethods?.includes('bkash') && (
                     <label
@@ -1310,6 +1426,25 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                     </label>
                   ))}
                 </div>
+
+                {/* If BanglaXpress Pay (ZiNi Pay) selected, show secure redirect note */}
+                {paymentMethod === 'zinipay' && (
+                  <div className="mt-3 p-3 bg-emerald-50/70 rounded-xl border border-emerald-200 space-y-1 text-xs">
+                    <p className="font-semibold text-emerald-950 flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#006B3C]" />
+                      <span>
+                        {lang === 'en'
+                          ? 'Automated Secure Payment'
+                          : 'স্বয়ংক্রিয় নিরাপদ পেমেন্ট নির্দেশিকা'}
+                      </span>
+                    </p>
+                    <p className="text-emerald-900 text-[11px]">
+                      {lang === 'en'
+                        ? `After clicking Confirm Order, you will be redirected to BanglaXpress Pay (ZiNi Pay) to pay ৳${grandTotal.toLocaleString()} securely via bKash, Nagad, Rocket or Card.`
+                        : `অর্ডার কনফার্ম বাটনে ক্লিক করার পর আপনাকে নিরাপদ BanglaXpress Pay (ZiNi Pay) পেজে নেওয়া হবে, যেখানে ৳${grandTotal.toLocaleString()} সহজেই পরিশোধ করতে পারবেন।`}
+                    </p>
+                  </div>
+                )}
 
                 {/* If bKash or Nagad chosen, show TrxID input */}
                 {(paymentMethod === 'bkash' || paymentMethod === 'nagad') && (

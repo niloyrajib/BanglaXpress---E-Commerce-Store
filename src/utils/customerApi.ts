@@ -342,9 +342,61 @@ export function submitCustomerReview(payload: {
 // STORE ORDERS PERSISTENCE SYNC
 // ============================================================================
 export function persistStoreOrder(order: Order) {
-  return apiRequest<{ ok: boolean; deduplicated?: boolean; order: Order }>('/api/orders', {
+  return apiRequest<{
+    ok: boolean;
+    deduplicated?: boolean;
+    order: Order;
+    orderPaymentToken?: string;
+  }>('/api/orders', {
     method: 'POST',
     body: JSON.stringify({ order })
+  });
+}
+
+export function initiateZiniPayCheckout(payload: {
+  orderId: string;
+  idempotencyKey?: string;
+  paymentToken?: string;
+}) {
+  return apiRequest<{
+    ok: boolean;
+    transactionId: string;
+    paymentUrl: string;
+    status: string;
+    deduplicated?: boolean;
+  }>('/api/payments/zinipay/initiate', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function verifyZiniPayStatus(payload: {
+  transactionId?: string;
+  invoiceId?: string;
+  valId?: string;
+  orderId?: string;
+  paymentToken?: string;
+}) {
+  return apiRequest<{
+    ok: boolean;
+    verified: boolean;
+    alreadyPaid?: boolean;
+    status: string;
+    providerStatus?: string;
+    reason: string;
+    transaction?: {
+      id: string;
+      internalTransactionId: string;
+      orderId: string;
+      status: string;
+      amount: number;
+      currency: string;
+      providerPaymentMethod?: string | null;
+      verifiedAt?: string | null;
+    };
+  }>('/api/payments/zinipay/verify', {
+    method: 'POST',
+    body: JSON.stringify(payload)
   });
 }
 

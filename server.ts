@@ -99,6 +99,8 @@ import {
 import { registerCustomerRoutes } from './server/customerRoutes.ts';
 import { registerReviewRoutes } from './server/reviewRoutes.ts';
 import { registerPaymentRoutes } from './server/payment/paymentRoutes.ts';
+import { getResolvedZiniPayConfig } from './server/payment/ziniPayConfig.ts';
+import { startZiniPayReconciliationScheduler } from './server/payment/verification/paymentVerification.ts';
 import {
   computeReviewStatsFromList,
   recalculateAllProductRatings,
@@ -203,6 +205,7 @@ async function startServer() {
   app.set('trust proxy', true);
   app.use(compression());
   app.use(express.json({ limit: '30mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
   // Server-side Admin Auth endpoints & global route protection for /api/admin/* and /api/dropship/*
   registerAdminAuthRoutes(app);
@@ -3501,6 +3504,7 @@ async function startServer() {
       nagadEnabled: s?.nagadEnabled ?? true,
       nagadMerchantNo: s?.nagadMerchantNo || '01800-654321',
       sslEnabled: s?.sslEnabled ?? false,
+      ziniPayEnabled: getResolvedZiniPayConfig().isConfigured,
       customGateways: activeGateways,
       refundPolicy: s?.refundPolicy || '',
       privacyPolicy: s?.privacyPolicy || '',
@@ -6429,7 +6433,9 @@ async function startServer() {
           '/checkout': `Express Checkout | ${storeName}`,
           '/wishlist': `My Wishlist | ${storeName}`,
           '/compare': `Compare Products | ${storeName}`,
-          '/search': `Search Products | ${storeName}`
+          '/search': `Search Products | ${storeName}`,
+          '/payment/success': `Payment Verification | ${storeName}`,
+          '/payment/cancel': `Payment Cancelled | ${storeName}`
         };
         pageTitle = privateLabels[routeInfo.pathname] || `${storeName}`;
       } else if (routeInfo.kind === 'all-products') {
@@ -6759,6 +6765,7 @@ async function startServer() {
     console.log(`[BanglaXpress Server] Running on http://0.0.0.0:${PORT}`);
     startSyncSchedulerLoop();
     startContactEmailQueueLoop();
+    startZiniPayReconciliationScheduler();
   });
 
   server.on('error', (err: any) => {
@@ -6768,6 +6775,7 @@ async function startServer() {
         console.log(`[BanglaXpress Server] Running on http://0.0.0.0:3000`);
         startSyncSchedulerLoop();
         startContactEmailQueueLoop();
+        startZiniPayReconciliationScheduler();
       });
     } else {
       console.error('[BanglaXpress Server] Failed to listen:', err);

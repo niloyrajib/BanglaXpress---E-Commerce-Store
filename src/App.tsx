@@ -71,7 +71,8 @@ import {
   setCustomerInMemoryToken,
   syncAdminOrderStatus,
   syncStoreCoupons,
-  toggleCustomerWishlist
+  toggleCustomerWishlist,
+  verifyZiniPayStatus
 } from './utils/customerApi';
 import {
   adminFetch,
@@ -1653,6 +1654,90 @@ export default function App() {
   const [compareProducts, setCompareProducts] = useState<Product[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState(() => boot.privatePath === '/compare');
   const [compareToast, setCompareToast] = useState<string | null>(null);
+  const [paymentReturnBanner, setPaymentReturnBanner] = useState<{
+    status: 'paid' | 'pending' | 'cancelled' | 'failed' | 'invalid' | 'error';
+    transactionRef?: string;
+    orderId?: string;
+    message?: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (boot.privatePath !== '/payment/success' && boot.privatePath !== '/payment/cancel') {
+      return;
+    }
+    const sp = new URLSearchParams(window.location.search);
+    const rawStatus = (sp.get('status') || (boot.privatePath === '/payment/success' ? 'pending' : 'cancelled')).toLowerCase();
+    const txRef = sp.get('tx') || undefined;
+    const normalizedStatus =
+      rawStatus === 'paid' ||
+      rawStatus === 'pending' ||
+      rawStatus === 'cancelled' ||
+      rawStatus === 'failed' ||
+      rawStatus === 'invalid' ||
+      rawStatus === 'error'
+        ? rawStatus
+        : 'pending';
+
+    let storedPending: { orderId?: string; transactionId?: string; paymentToken?: string } | null = null;
+    try {
+      const raw = sessionStorage.getItem('bx_pending_zinipay_tx');
+      if (raw) storedPending = JSON.parse(raw);
+    } catch {
+      // ignore
+    }
+
+    setPaymentReturnBanner({
+      status: normalizedStatus,
+      transactionRef: txRef || storedPending?.transactionId,
+      orderId: storedPending?.orderId
+    });
+
+    const targetTxId = txRef || storedPending?.transactionId;
+    if (targetTxId && normalizedStatus !== 'cancelled' && normalizedStatus !== 'invalid') {
+      verifyZiniPayStatus({
+        transactionId: targetTxId,
+        orderId: storedPending?.orderId,
+        paymentToken: storedPending?.paymentToken || undefined
+      })
+        .then((res) => {
+          const verifiedPaid = Boolean(res?.verified || res?.status === 'paid');
+          setPaymentReturnBanner({
+            status: verifiedPaid
+              ? 'paid'
+              : res?.status === 'failed'
+              ? 'failed'
+              : res?.status === 'cancelled'
+              ? 'cancelled'
+              : normalizedStatus,
+            transactionRef: targetTxId,
+            orderId: res?.transaction?.orderId || storedPending?.orderId,
+            message: res?.reason
+          });
+          if (verifiedPaid && (res?.transaction?.orderId || storedPending?.orderId)) {
+            const paidOrderId = res?.transaction?.orderId || storedPending?.orderId;
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === paidOrderId ? { ...o, paymentStatus: 'paid' } : o
+              )
+            );
+            try {
+              sessionStorage.removeItem('bx_pending_zinipay_tx');
+            } catch {
+              // ignore
+            }
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (customerSnapshot?.customer) {
+      fetchCustomerPortalSnapshot()
+        .then((snapRes) => {
+          if (snapRes?.snapshot) setCustomerSnapshot(snapRes.snapshot);
+        })
+        .catch(() => {});
+    }
+  }, [boot.privatePath]);
 
   // Deep-linking & popstate synchronization using unified routeClassifier
   React.useEffect(() => {
@@ -2282,7 +2367,9 @@ export default function App() {
   };
 
   // Order placed handler (validates on backend first, then updates inventory, notifications & customer portal)
-  const handleOrderCompleted = async (newOrder: Order): Promise<Order> => {
+  const handleOrderCompleted = async (
+    newOrder: Order
+  ): Promise<{ order: Order; orderPaymentToken?: string }> => {
     const res = await persistStoreOrder(newOrder);
     const confirmedOrder: Order = res.order || newOrder;
 
@@ -2344,14 +2431,19 @@ export default function App() {
         country: 'bd'
       }
     });
-    setLastPlacedOrder(confirmedOrder);
+    if (confirmedOrder.paymentMethod !== 'zinipay') {
+      setLastPlacedOrder(confirmedOrder);
+    }
     // Clear cart if ordered via cart
     if (!directCheckoutProduct) {
       setCart([]);
       setAppliedCoupon(null);
     }
     setDirectCheckoutProduct(null);
-    return confirmedOrder;
+    return {
+      order: confirmedOrder,
+      orderPaymentToken: res.orderPaymentToken
+    };
   };
 
   // Admin order status update (restores stock on cancellation, re-deducts if un-cancelled, syncs backend DB)
@@ -3593,6 +3685,82 @@ export default function App() {
             type="button"
             onClick={() => setSharedWishlistNotification(null)}
             className="p-1 text-gray-400 hover:text-white cursor-pointer"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ZiNi Pay Return / Cancel Verification Banner */}
+      {paymentReturnBanner && (
+        <div
+          id="zinipay-return-banner"
+          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3.5 rounded-2xl shadow-2xl border flex items-center gap-3 max-w-lg w-[92vw] ${
+            paymentReturnBanner.status === 'paid'
+              ? 'bg-emerald-950 text-white border-emerald-700'
+              : paymentReturnBanner.status === 'pending'
+              ? 'bg-amber-950 text-white border-amber-700'
+              : 'bg-slate-900 text-white border-rose-700'
+          }`}
+        >
+          <div className="text-xs flex-1 min-w-0">
+            <p className="font-bold">
+              {paymentReturnBanner.status === 'paid'
+                ? lang === 'en'
+                  ? 'Payment Verified & Confirmed!'
+                  : 'আপনার অনলাইন পেমেন্ট সফলভাবে সম্পন্ন হয়েছে!'
+                : paymentReturnBanner.status === 'pending'
+                ? lang === 'en'
+                  ? 'Payment Verification Pending'
+                  : 'পেমেন্ট ভেরিফিকেশন প্রক্রিয়াধীন রয়েছে'
+                : paymentReturnBanner.status === 'cancelled'
+                ? lang === 'en'
+                  ? 'Payment Cancelled — Order Remains Unpaid'
+                  : 'পেমেন্ট বাতিল করা হয়েছে — অর্ডারটি Unpaid অবস্থায় সংরক্ষিত আছে'
+                : lang === 'en'
+                ? 'Payment Could Not Be Verified'
+                : 'পেমেন্ট ভেরিফাই করা যায়নি'}
+            </p>
+            <p className="text-[11px] opacity-85 truncate mt-0.5">
+              {[
+                paymentReturnBanner.orderId ? `Order #${paymentReturnBanner.orderId}` : '',
+                paymentReturnBanner.transactionRef ? `Ref: ${paymentReturnBanner.transactionRef}` : '',
+                paymentReturnBanner.message || ''
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+          {paymentReturnBanner.orderId && (
+            <button
+              type="button"
+              onClick={() => {
+                setTrackingOrderId(paymentReturnBanner.orderId!);
+                setIsTrackingOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs shrink-0 cursor-pointer transition-colors"
+            >
+              {lang === 'en' ? 'View Order' : 'অর্ডার দেখুন'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setPaymentReturnBanner(null);
+              if (
+                typeof window !== 'undefined' &&
+                (window.location.pathname.startsWith('/payment/success') ||
+                  window.location.pathname.startsWith('/payment/cancel'))
+              ) {
+                try {
+                  window.history.replaceState(null, '', '/');
+                } catch {
+                  // ignore
+                }
+              }
+            }}
+            className="p-1 text-white/70 hover:text-white cursor-pointer"
             aria-label="Close"
           >
             <X className="w-4 h-4" />

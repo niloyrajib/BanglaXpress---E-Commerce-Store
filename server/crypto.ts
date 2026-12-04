@@ -75,3 +75,11 @@ export function maskSecret(secret: string | undefined | null): string {
   if (s.length <= 6) return '••••••';
   return `${s.slice(0, 4)}••••••••${s.slice(-4)}`;
 }
+
+export function deriveHmacKey(purpose: string): Buffer {
+  return crypto
+    .createHmac('sha256', getMasterKey())
+    .update(`banglaxpress:${purpose}`)
+    .digest();
+}
+
