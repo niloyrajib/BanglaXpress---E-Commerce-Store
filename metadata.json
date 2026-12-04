@@ -1,6 +1,6 @@
 {
   "name": "BanglaXpress - E-Commerce Store",
-  "description": "A modern Bangladeshi e-commerce platform with Shopify-style admin dashboard, direct dropshipping import from AliExpress, 1688, Alibaba, CJ Dropshipping, and Taobao, vendor-wise payment methods, 1-click fast express checkout, no-code visual homepage theme customizer, bKash & Nagad payments, and inventory management.",
+  "description": "A modern Bangladeshi e-commerce platform featuring fast express delivery, cash on delivery, bKash, Nagad & BanglaQR payments, flash deals, order tracking, and a product catalog.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

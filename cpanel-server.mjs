@@ -28024,7 +28024,7 @@ async function startServer() {
       }));
       let httpStatus = 200;
       let pageTitle = `${storeName} - Smart Gadgets & E-Commerce Bangladesh`;
-      let pageDesc = bootstrap.seoPublic?.aeoEntity?.businessDescription || "Shop authentic smartwatches, earbuds, computer accessories & home appliances at BanglaXpress with fast Cash on Delivery across Bangladesh.";
+      let pageDesc = bootstrap.seoPublic?.aeoEntity?.businessDescription || "A modern Bangladeshi e-commerce platform featuring fast express delivery, cash on delivery, bKash, Nagad & BanglaQR payments, flash deals, order tracking, and a product catalog.";
       let canonicalUrl = `${siteOrigin}${pathname === "/" ? "/" : pathname}`;
       let robotsContent = "index, follow";
       let ogType = "website";

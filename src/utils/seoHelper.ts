@@ -69,7 +69,7 @@ export function applySEOMetaTags(seo: SEOConfig | undefined, fallbackStoreName =
   const title = seo?.metaTitle?.trim() || `${fallbackStoreName} - E-Commerce Store`;
   const description =
     seo?.metaDescription?.trim() ||
-    'A modern Bangladeshi e-commerce platform with Shopify-style admin dashboard, 1-click fast checkout, bKash & Nagad payments, and inventory management.';
+    'A modern Bangladeshi e-commerce platform featuring fast express delivery, cash on delivery, bKash, Nagad & BanglaQR payments, flash deals, order tracking, and a product catalog.';
   const ogTitle = seo?.ogTitle?.trim() || title;
   const ogDesc = seo?.ogDescription?.trim() || description;
   const ogImg =

@@ -206,7 +206,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
 
   seo: {
     metaTitle: 'BanglaXpress - E-Commerce Store & Gadget Hub Bangladesh',
-    metaDescription: 'A modern Bangladeshi e-commerce platform with Shopify-style admin dashboard, direct dropshipping import from AliExpress, 1688, Alibaba, CJ Dropshipping, and Taobao, vendor-wise payment methods, 1-click fast express checkout, no-code visual homepage theme customizer, bKash & Nagad payments, and inventory management.',
+    metaDescription: 'A modern Bangladeshi e-commerce platform featuring fast express delivery, cash on delivery, bKash, Nagad & BanglaQR payments, flash deals, order tracking, and a product catalog.',
     metaKeywords: 'e-commerce bangladesh, smart watches bd, tws earbuds dhaka, online shopping bangladesh, cod dhaka, bkash payment ecommerce, dropshipping bd',
     author: 'BanglaXpress Inc.',
     canonicalUrl: 'https://banglaxpress.store',
