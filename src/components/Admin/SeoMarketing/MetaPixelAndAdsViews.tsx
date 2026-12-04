@@ -174,7 +174,7 @@ export const MetaPixelView: React.FC<MetaPixelViewProps> = ({
             )}
           </p>
           <p className="text-[11px] text-gray-400 mt-1">
-            Server CAPI: {draft.capiEnabled && draft.hasCapiAccessToken ? 'Active' : 'Inactive'}
+            {draft.pageId ? `Page ID: ${draft.pageId} · ` : ''}Server CAPI: {draft.capiEnabled && draft.hasCapiAccessToken ? 'Active' : 'Inactive'}
           </p>
         </div>
 
@@ -204,16 +204,26 @@ export const MetaPixelView: React.FC<MetaPixelViewProps> = ({
       {/* Config & Test Event Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-4">
-          <h2 className="text-sm font-bold text-gray-900">Pixel ID, CAPI Token & Consent</h2>
+          <h2 className="text-sm font-bold text-gray-900">Pixel ID, Page ID, CAPI Token & Consent</h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <label className="block font-bold text-gray-700 mb-1">Meta Pixel ID</label>
               <input
                 type="text"
                 value={draft.pixelId}
                 onChange={(e) => setDraft({ ...draft, pixelId: e.target.value })}
-                placeholder="e.g. 123456789012345"
+                placeholder="e.g. 1403167605017591"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-gray-700 mb-1">Facebook Page ID</label>
+              <input
+                type="text"
+                value={draft.pageId || ''}
+                onChange={(e) => setDraft({ ...draft, pageId: e.target.value })}
+                placeholder="e.g. 1202988032893799"
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono"
               />
             </div>
@@ -225,11 +235,11 @@ export const MetaPixelView: React.FC<MetaPixelViewProps> = ({
                 type="text"
                 value={draft.testEventCode}
                 onChange={(e) => setDraft({ ...draft, testEventCode: e.target.value })}
-                placeholder="e.g. TEST12345"
+                placeholder="e.g. TEST52276"
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-3">
               <label className="block font-bold text-gray-700 mb-1">
                 Conversions API Access Token (Stored Encrypted Server-Side Only)
               </label>

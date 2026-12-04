@@ -200,8 +200,8 @@ export const PRODUCTS: Product[] = [
     price: 899,
     originalPrice: 1450,
     discountPercent: 38,
-    rating: 4.9,
-    reviewCount: 26,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=800&auto=format&fit=crop&q=80',
@@ -315,8 +315,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 1390,
     originalPrice: 2250,
     discountPercent: 38,
-    rating: 4.8,
-    reviewCount: 142,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1579586337278-3befd40fd17a?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?w=800&auto=format&fit=crop&q=80',
@@ -374,8 +374,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 890,
     originalPrice: 1450,
     discountPercent: 39,
-    rating: 4.9,
-    reviewCount: 284,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1606220588913-b3aacb4d2f46?w=800&auto=format&fit=crop&q=80'
@@ -425,8 +425,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 2350,
     originalPrice: 3200,
     discountPercent: 27,
-    rating: 4.9,
-    reviewCount: 95,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80'
@@ -473,8 +473,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 1850,
     originalPrice: 2600,
     discountPercent: 29,
-    rating: 4.7,
-    reviewCount: 167,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80'
@@ -523,8 +523,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 680,
     originalPrice: 1200,
     discountPercent: 43,
-    rating: 4.8,
-    reviewCount: 312,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1621607512214-68297480165e?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=800&auto=format&fit=crop&q=80'
@@ -573,8 +573,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 490,
     originalPrice: 850,
     discountPercent: 42,
-    rating: 4.7,
-    reviewCount: 88,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?w=800&auto=format&fit=crop&q=80'
@@ -621,8 +621,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 590,
     originalPrice: 1150,
     discountPercent: 48,
-    rating: 4.6,
-    reviewCount: 145,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=800&auto=format&fit=crop&q=80'
@@ -670,8 +670,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 750,
     originalPrice: 1250,
     discountPercent: 40,
-    rating: 4.8,
-    reviewCount: 215,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1517256064527-09c73fc73e38?w=800&auto=format&fit=crop&q=80'
@@ -717,8 +717,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 1190,
     originalPrice: 1850,
     discountPercent: 35,
-    rating: 4.9,
-    reviewCount: 198,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1517404215738-15263e9f9178?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1543783207-ec64e4d95325?w=800&auto=format&fit=crop&q=80'
@@ -766,8 +766,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 1550,
     originalPrice: 2200,
     discountPercent: 29,
-    rating: 4.7,
-    reviewCount: 76,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=800&auto=format&fit=crop&q=80'
@@ -812,8 +812,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 6490,
     originalPrice: 8500,
     discountPercent: 23,
-    rating: 4.9,
-    reviewCount: 54,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?w=800&auto=format&fit=crop&q=80'
@@ -859,8 +859,8 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     price: 850,
     originalPrice: 1350,
     discountPercent: 37,
-    rating: 4.6,
-    reviewCount: 118,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80',
       'https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?w=800&auto=format&fit=crop&q=80'
@@ -1335,48 +1335,7 @@ export const VALID_COUPONS: Coupon[] = [
   }
 ];
 
-export const CUSTOMER_REVIEWS: Review[] = [
-  {
-    id: 'rev-1',
-    productId: 'prod-1',
-    userName: 'Rafiqul Islam (মিরপুর, ঢাকা)',
-    rating: 5,
-    date: '2 দিন আগে',
-    verified: true,
-    location: 'Mirpur, Dhaka',
-    comment: 'আলহামদুলিল্লাহ ঘড়িটা হাতে পেয়ে খুব ভালো লাগল। ডিসপ্লে অনেক স্মুথ এবং সাউন্ড কোয়ালিটি বেশ ক্লিয়ার। ২৪ ঘণ্টার মধ্যেই ডেলিভারি পেয়েছি। ক্যাশ অন ডেলিভারিতে চেক করে নেওয়ার সুযোগ ছিল।'
-  },
-  {
-    id: 'rev-2',
-    productId: 'prod-2',
-    userName: 'Shakil Ahmed (সিলেট)',
-    rating: 5,
-    date: '৪ দিন আগে',
-    verified: true,
-    location: 'Sylhet Sadar',
-    comment: 'Lenovo LP40 Pro একদম জেনুইন প্রোডাক্ট। বাস যথেষ্ট ভালো এবং চার্জ প্রায় ৫ ঘন্টা থাকছে। বাবল র‍্যাপ দিয়ে খুব সুন্দর প্যাকেজিং ছিল। BanglaXpress এর সার্ভিস সত্যি প্রশংসনীয়।'
-  },
-  {
-    id: 'rev-3',
-    productId: 'prod-5',
-    userName: 'Kazi Mahbub (উত্তরা, ঢাকা)',
-    rating: 5,
-    date: '১ সপ্তাহ আগে',
-    verified: true,
-    location: 'Uttara, Dhaka',
-    comment: 'Vintage T9 ট্রিমারটা মেটাল বডির হওয়ায় হাতে ধরে বেশ প্রিমিয়াম ফিল হয়। কাটিং স্পিড দারুণ। দাম হিসেবে অসাধারণ ভ্যালু ফর মানি।'
-  },
-  {
-    id: 'rev-4',
-    productId: 'prod-6',
-    userName: 'Farhan Kabir (চট্টগ্রাম)',
-    rating: 4,
-    date: '২ সপ্তাহ আগে',
-    verified: true,
-    location: 'Chattogram',
-    comment: 'NY cap color and fitting is 10/10. Fabric quality is pure cotton, fits comfortably. Will definitely order again.'
-  }
-];
+export const CUSTOMER_REVIEWS: Review[] = [];
 
 export const FAQ_LIST = [
   {

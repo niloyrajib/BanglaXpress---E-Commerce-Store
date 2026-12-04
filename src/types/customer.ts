@@ -71,19 +71,88 @@ export interface CustomerCancellationRecord {
   createdAt: string;
 }
 
+export type CustomerReviewStatus = 'pending' | 'approved' | 'rejected';
+
 export interface CustomerProductReview {
   id: string;
   customerId: string;
   customerName: string;
-  orderId: string;
+  orderId?: string;
   productId: string;
   productName: string;
   productImage?: string;
   rating: number;
   comment: string;
   verifiedPurchase: boolean;
-  status: 'published' | 'hidden';
+  status: CustomerReviewStatus;
+  helpfulCount: number;
+  helpfulVoterIds?: string[];
+  adminReply?: string;
+  adminRepliedAt?: string;
+  adminRepliedBy?: string;
+  moderationNote?: string;
+  moderatedBy?: string;
+  moderatedAt?: string;
   createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PublicProductReview {
+  id: string;
+  customerId: string;
+  customerName: string;
+  productId: string;
+  productName: string;
+  productImage?: string;
+  rating: number;
+  comment: string;
+  verifiedPurchase: boolean;
+  status: CustomerReviewStatus;
+  helpfulCount: number;
+  isHelpfulByViewer?: boolean;
+  isOwnReview?: boolean;
+  adminReply?: string;
+  adminRepliedAt?: string;
+  adminRepliedBy?: string;
+  moderationNote?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ProductReviewDistributionBucket {
+  count: number;
+  percentage: number;
+}
+
+export interface ProductReviewStats {
+  productId: string;
+  averageRating: number;
+  totalReviews: number;
+  distribution: {
+    5: ProductReviewDistributionBucket;
+    4: ProductReviewDistributionBucket;
+    3: ProductReviewDistributionBucket;
+    2: ProductReviewDistributionBucket;
+    1: ProductReviewDistributionBucket;
+  };
+}
+
+export interface ProductReviewsResponse {
+  ok: boolean;
+  stats: ProductReviewStats;
+  reviews: PublicProductReview[];
+  totalFiltered: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+  viewerReview: PublicProductReview | null;
+  viewerEligibility: {
+    loggedIn: boolean;
+    customerName: string | null;
+    verifiedPurchase: boolean;
+    deliveredOrderId: string | null;
+    hasReviewed: boolean;
+  };
 }
 
 export interface CustomerActivityLog {
@@ -110,6 +179,8 @@ export interface CustomerActivityLog {
     | 'return_requested'
     | 'return_updated'
     | 'review_submitted'
+    | 'review_updated'
+    | 'review_deleted'
     | 'status_changed'
     | 'admin_edit';
   description: string;

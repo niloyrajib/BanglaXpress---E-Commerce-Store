@@ -639,7 +639,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
       couponCode: currentCoupon?.code,
       total: grandTotal,
       paymentMethod,
-      paymentStatus: paymentMethod === 'cod' ? 'unpaid' : 'paid',
+      paymentStatus: 'unpaid',
       trxId: trxId.trim() || undefined,
       status: 'pending',
       courierName:

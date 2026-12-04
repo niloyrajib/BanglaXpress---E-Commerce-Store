@@ -33,12 +33,15 @@ import {
   Tag
 } from 'lucide-react';
 import { Product, ThemeConfig } from '../types';
+import type { CustomerPortalSnapshot, ProductReviewStats } from '../types/customer';
 import { STORE_SETTINGS } from '../data/storeConfig';
 import { TRANSLATIONS, getProductTitle, getProductDescription } from '../utils/translations';
 import { getColorHex, isLightColor } from '../utils/colorUtils';
 import { normalizeDescriptionToHtml } from '../utils/richText';
 import { applyProductSEOMetaTags } from '../utils/seoHelper';
 import { calculateItemBulkPricing, normalizeBulkTiers } from '../utils/bulkPricing';
+import { fetchProductReviews } from '../utils/reviewApi';
+import { ProductReviewsSection } from './ProductReviewsSection';
 import {
   ProductSocialShare,
   resolveCanonicalProductUrl,
@@ -66,6 +69,9 @@ interface ProductDetailPageProps {
   onToggleCompare?: (product: Product) => void;
   onOpenCart?: () => void;
   lang?: 'en' | 'bn';
+  customerSnapshot?: CustomerPortalSnapshot | null;
+  onOpenCustomerLogin?: () => void;
+  onProductRatingUpdated?: (productId: string, averageRating: number, reviewCount: number) => void;
 }
 
 export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
@@ -81,13 +87,31 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   isCompared = false,
   onToggleCompare,
   onOpenCart,
-  lang = 'bn'
+  lang = 'bn',
+  customerSnapshot = null,
+  onOpenCustomerLogin,
+  onProductRatingUpdated
 }) => {
   const [hydratedProduct, setHydratedProduct] = useState<Product | null>(null);
-  const product =
+  const [liveRatingStats, setLiveRatingStats] = useState<{
+    averageRating: number;
+    totalReviews: number;
+  } | null>(null);
+  const rawProduct =
     hydratedProduct && hydratedProduct.id === incomingProduct.id
       ? hydratedProduct
       : incomingProduct;
+  const product: Product = useMemo(
+    () =>
+      liveRatingStats
+        ? {
+            ...rawProduct,
+            rating: liveRatingStats.averageRating,
+            reviewCount: liveRatingStats.totalReviews
+          }
+        : rawProduct,
+    [rawProduct, liveRatingStats]
+  );
   const t = TRANSLATIONS[lang];
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const actualGalleryImages = useMemo(() => {
@@ -127,6 +151,30 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       cancelled = true;
     };
   }, [incomingProduct.id, incomingProduct._isSummary, incomingProduct.slug, incomingProduct.seo?.handle, incomingProduct.category, incomingProduct.updatedAt]);
+
+  // Always fetch accurate live review stats on product mount/switch
+  useEffect(() => {
+    setLiveRatingStats(null);
+    let cancelled = false;
+    fetchProductReviews(incomingProduct.id, { page: 1, limit: 1 })
+      .then((res) => {
+        if (!cancelled && res?.ok && res.stats) {
+          setLiveRatingStats({
+            averageRating: res.stats.averageRating,
+            totalReviews: res.stats.totalReviews
+          });
+          onProductRatingUpdated?.(
+            incomingProduct.id,
+            res.stats.averageRating,
+            res.stats.totalReviews
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [incomingProduct.id]);
 
   // Dynamically inject product-specific SEO title, meta description, OpenGraph, Twitter & Product JSON-LD
   useEffect(() => {
@@ -248,14 +296,28 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   }, [isLightboxOpen, galleryImages.length]);
 
   const hasUserSelectedVariantRef = useRef(false);
+  const lastScrolledProductIdRef = useRef<string | null>(null);
 
-  // Reset image and selections when product changes
+  // Scroll to top & reset tab/quantity ONLY when navigating to a different product ID
   useEffect(() => {
-    hasUserSelectedVariantRef.current = false;
-    setActiveImageIndex(0);
-    setIsZoomed(false);
-    setIsLightboxOpen(false);
-    setLightboxZoom(1);
+    const isNewProduct = lastScrolledProductIdRef.current !== incomingProduct.id;
+    lastScrolledProductIdRef.current = incomingProduct.id;
+
+    if (isNewProduct) {
+      hasUserSelectedVariantRef.current = false;
+      setActiveImageIndex(0);
+      setIsZoomed(false);
+      setIsLightboxOpen(false);
+      setLightboxZoom(1);
+      setQuantity(1);
+      setActiveTab('desc');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [incomingProduct.id]);
+
+  // Sync default variant options when product options hydrate (without scrolling or resetting tab/quantity)
+  useEffect(() => {
+    if (hasUserSelectedVariantRef.current) return;
     const init: Record<string, string> = {};
     if (product.options && product.options.length > 0) {
       product.options.forEach((opt) => {
@@ -298,9 +360,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         ? init['Size'] || (product.sizes && product.sizes.length > 0 ? product.sizes[0] : undefined)
         : undefined
     );
-    setQuantity(1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [product]);
+  }, [product.id, product.options, product.colors, product.sizes]);
 
   // Find matching variant based on selectedOptions
   const activeVariant = React.useMemo(() => {
@@ -893,21 +953,36 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
                 {/* Rating & Stock Status */}
                 <div className="flex items-center gap-3 sm:gap-4 flex-wrap pb-1 border-b border-gray-100">
-                  <div className="flex items-center gap-1">
-                    {[...Array(5)].map((_, i) => (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('reviews');
+                      setTimeout(() => {
+                        document
+                          .getElementById('product-reviews-tabs')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 50);
+                    }}
+                    className="flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity"
+                  >
+                    {[1, 2, 3, 4, 5].map((starIdx) => (
                       <Star
-                        key={i}
+                        key={starIdx}
                         className={`w-4 h-4 ${
-                          i < Math.floor(product.rating)
+                          product.reviewCount > 0 && starIdx <= Math.round(product.rating)
                             ? 'fill-amber-400 text-amber-400'
                             : 'text-gray-200 fill-gray-200'
                         }`}
                       />
                     ))}
                     <span className="text-xs font-bold text-gray-800 ml-1">
-                      {product.rating} ({product.reviewCount} {lang === 'en' ? 'Reviews' : 'কাস্টমার রিভিউ'})
+                      {product.reviewCount > 0
+                        ? `${product.rating.toFixed(2).replace(/\.?0+$/, (m) => (m === '.00' ? '.0' : ''))} (${product.reviewCount} ${lang === 'en' ? (product.reviewCount === 1 ? 'Review' : 'Reviews') : 'কাস্টমার রিভিউ'})`
+                        : lang === 'en'
+                        ? '0.0 (No reviews yet)'
+                        : '০.০ (এখনো কোনো রিভিউ নেই)'}
                     </span>
-                  </div>
+                  </button>
 
                   <span className="text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 border border-emerald-200">
                     <Check className="w-3.5 h-3.5" />
@@ -1374,10 +1449,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         </div>
 
         {/* Extended Tabs: Detailed Description, Specs, Reviews, Warranty */}
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+        <div
+          id="product-reviews-tabs"
+          className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden scroll-mt-20"
+        >
           {/* Tab Navigation Buttons */}
           <div className="flex items-center gap-2 border-b border-gray-200 px-4 sm:px-6 overflow-x-auto bg-gray-50/70">
             <button
+              type="button"
               onClick={() => setActiveTab('desc')}
               className={`flex items-center gap-2 px-4 py-3.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'desc'
@@ -1390,6 +1469,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab('specs')}
               className={`flex items-center gap-2 px-4 py-3.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'specs'
@@ -1407,6 +1487,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab('warranty')}
               className={`flex items-center gap-2 px-4 py-3.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'warranty'
@@ -1419,6 +1500,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </button>
 
             <button
+              type="button"
+              id="product-reviews-tab-btn"
               onClick={() => setActiveTab('reviews')}
               className={`flex items-center gap-2 px-4 py-3.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'reviews'
@@ -1427,7 +1510,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               }`}
             >
               <Star className="w-4 h-4" />
-              <span>Customer Reviews ({product.reviewCount || 26})</span>
+              <span>
+                {lang === 'en' ? 'Customer Reviews' : 'কাস্টমার রিভিউ'} ({product.reviewCount || 0})
+              </span>
             </button>
           </div>
 
@@ -1548,91 +1633,31 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
             {/* Tab 4: Customer Reviews */}
             {activeTab === 'reviews' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="flex flex-col sm:flex-row items-center gap-6 p-5 rounded-2xl bg-amber-50/50 border border-amber-200 max-w-3xl">
-                  <div className="text-center sm:text-left">
-                    <span className="text-4xl sm:text-5xl font-black text-amber-500 font-mono">
-                      {product.rating}
-                    </span>
-                    <div className="flex items-center gap-1 mt-1 justify-center sm:justify-start">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                      ))}
-                    </div>
-                    <span className="text-xs text-gray-500 font-medium mt-1 block">
-                      সর্বমোট {product.reviewCount} কাস্টমার রিভিউ
-                    </span>
-                  </div>
-
-                  <div className="h-16 w-px bg-amber-200 hidden sm:block" />
-
-                  <div className="flex-1 space-y-1.5 text-xs text-gray-600 w-full sm:w-auto">
-                    <div className="flex items-center gap-2">
-                      <span>৫ স্টার</span>
-                      <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-amber-400 w-[88%]" />
-                      </div>
-                      <span className="font-mono">88%</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span>৪ স্টার</span>
-                      <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-amber-400 w-[10%]" />
-                      </div>
-                      <span className="font-mono">10%</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span>৩ স্টার</span>
-                      <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-amber-400 w-[2%]" />
-                      </div>
-                      <span className="font-mono">2%</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Sample Verified Customer Feedbacks */}
-                <div className="space-y-3 pt-2 max-w-3xl">
-                  <div className="p-4 rounded-xl border border-gray-200 bg-white space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-gray-900 text-xs sm:text-sm">শাকিল আহমেদ</span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                          ভেরিফাইড ক্রেতা
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-gray-400">২ দিন আগে</span>
-                    </div>
-                    <div className="flex items-center gap-0.5">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                      ))}
-                    </div>
-                    <p className="text-xs text-gray-700">
-                      যেমনটা চেয়েছি ঠিক তেমনই পেয়েছি। প্যাকেজিং খুব ভালো ছিল এবং ডেলিভারি মাত্র ২৪ ঘণ্টার মধ্যেই পেয়ে গেছি। অসংখ্য ধন্যবাদ!
-                    </p>
-                  </div>
-
-                  <div className="p-4 rounded-xl border border-gray-200 bg-white space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-gray-900 text-xs sm:text-sm">ফারহানা করিম</span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                          ভেরিফাইড ক্রেতা
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-gray-400">১ সপ্তাহ আগে</span>
-                    </div>
-                    <div className="flex items-center gap-0.5">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                      ))}
-                    </div>
-                    <p className="text-xs text-gray-700">
-                      কালার ও কোয়ালিটি ১০০% জেনুইন। ক্যাশ অন ডেলিভারিতে চেক করে নিতে পেরে খুব ভালো লেগেছে।
-                    </p>
-                  </div>
-                </div>
+              <div className="animate-in fade-in duration-200">
+                <ProductReviewsSection
+                  productId={product.id}
+                  productName={getProductTitle(product, lang)}
+                  lang={lang}
+                  customerSnapshot={customerSnapshot}
+                  onOpenCustomerLogin={onOpenCustomerLogin}
+                  onStatsUpdated={(nextStats: ProductReviewStats) => {
+                    setLiveRatingStats((prev) =>
+                      prev &&
+                      prev.averageRating === nextStats.averageRating &&
+                      prev.totalReviews === nextStats.totalReviews
+                        ? prev
+                        : {
+                            averageRating: nextStats.averageRating,
+                            totalReviews: nextStats.totalReviews
+                          }
+                    );
+                    onProductRatingUpdated?.(
+                      product.id,
+                      nextStats.averageRating,
+                      nextStats.totalReviews
+                    );
+                  }}
+                />
               </div>
             )}
 

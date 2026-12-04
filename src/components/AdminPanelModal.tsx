@@ -96,6 +96,7 @@ import { CourierIntegrationDashboard } from './Admin/views/CourierIntegrationDas
 import { AdminQualityControlView } from './Admin/views/AdminQualityControlView';
 import { CustomerNotificationModal } from './Admin/views/CustomerNotificationModal';
 import { CustomerMessagesView } from './Admin/views/CustomerMessagesView';
+import { AdminReviewsView } from './Admin/views/AdminReviewsView';
 import { OrderConfirmationModal } from './OrderConfirmationModal';
 import { getStoredAbandonedCarts } from '../utils/abandonedCartManager';
 import { DEFAULT_THEME_CONFIG } from '../data/defaultThemeConfig';
@@ -133,6 +134,7 @@ interface AdminPanelModalProps {
   onAddNewProduct: (product: Product) => void;
   onUpdateProduct: (product: Product) => void;
   onSyncProductState?: (product: Product) => void;
+  onProductRatingUpdated?: (productId: string, averageRating: number, reviewCount: number) => void;
   onDeleteProduct: (productId: string) => void;
   onResetDefaultProducts?: () => void;
   onBulkImportProducts?: (products: Product[], replaceExisting: boolean) => void;
@@ -159,6 +161,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   products: rawProducts,
   onAddNewProduct,
   onUpdateProduct,
+  onProductRatingUpdated,
   onDeleteProduct,
   onResetDefaultProducts,
   onBulkImportProducts,
@@ -1761,6 +1764,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           setActiveTab('orders');
                         }}
                         showToast={showToast}
+                      />
+                    )}
+
+                    {/* SUB-VIEW: CUSTOMER REVIEWS MODERATION */}
+                    {activeTab === 'customer_reviews' && (
+                      <AdminReviewsView
+                        showToast={showToast}
+                        onStatsChanged={(stats) => {
+                          onProductRatingUpdated?.(
+                            stats.productId,
+                            stats.averageRating,
+                            stats.totalReviews
+                          );
+                        }}
+                        onOpenOrder={(orderId) => {
+                          setSelectedOrderId(orderId);
+                          setActiveTab('orders');
+                        }}
                       />
                     )}
 

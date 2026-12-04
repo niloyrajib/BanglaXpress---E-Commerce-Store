@@ -170,11 +170,22 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
 
           {/* Rating and Stock */}
           <div className="flex items-center gap-2 mt-1.5">
-            <div className="flex items-center text-amber-500">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span className="text-xs font-bold ml-1 text-gray-800">{product.rating}</span>
-            </div>
-            <span className="text-[11px] text-gray-400">({product.reviewCount})</span>
+            {product.reviewCount > 0 && product.rating > 0 ? (
+              <>
+                <div className="flex items-center text-amber-500">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  <span className="text-xs font-bold ml-1 text-gray-800">
+                    {product.rating.toFixed(1).replace(/\.0$/, '.0')}
+                  </span>
+                </div>
+                <span className="text-[11px] text-gray-500">({product.reviewCount})</span>
+              </>
+            ) : (
+              <div className="flex items-center text-gray-400">
+                <Star className="w-3.5 h-3.5 fill-gray-200 text-gray-300" />
+                <span className="text-[11px] font-medium ml-1 text-gray-400">0 (0)</span>
+              </div>
+            )}
             <span className="text-[10.5px] ml-auto text-emerald-600 font-medium flex items-center gap-0.5">
               <Check className="w-3 h-3 text-emerald-600" />
               {t.inStock}

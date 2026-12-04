@@ -97,6 +97,13 @@ import {
   syncProductMediaToLibrary
 } from './server/cmsService.ts';
 import { registerCustomerRoutes } from './server/customerRoutes.ts';
+import { registerReviewRoutes } from './server/reviewRoutes.ts';
+import { registerPaymentRoutes } from './server/payment/paymentRoutes.ts';
+import {
+  computeReviewStatsFromList,
+  recalculateAllProductRatings,
+  recalculateProductRatingStats
+} from './server/reviewService.ts';
 import { startContactEmailQueueLoop } from './server/contactEmailService.ts';
 import {
   appendSeoSyncLog,
@@ -5359,6 +5366,7 @@ async function startServer() {
     }
 
     db.custom_products = nextProducts;
+    recalculateAllProductRatings(db);
     cachedBootstrapByScope.homepage = null;
     cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
@@ -5459,10 +5467,13 @@ async function startServer() {
       list.unshift(productToSave);
     }
     db.custom_products = list;
-    if (typeof productToSave.stockCount === 'number' && Number.isFinite(productToSave.stockCount)) {
-      db.product_stock_ledger[productToSave.id] = Math.max(0, Math.floor(productToSave.stockCount));
+    recalculateProductRatingStats(db, productToSave.id);
+    const updatedStoredProduct =
+      db.custom_products.find((p) => p.id === productToSave.id) || productToSave;
+    if (typeof updatedStoredProduct.stockCount === 'number' && Number.isFinite(updatedStoredProduct.stockCount)) {
+      db.product_stock_ledger[updatedStoredProduct.id] = Math.max(0, Math.floor(updatedStoredProduct.stockCount));
     }
-    syncProductMediaToLibrary(db.cms, productToSave, actor);
+    syncProductMediaToLibrary(db.cms, updatedStoredProduct, actor);
     cachedBootstrapByScope.homepage = null;
     cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
@@ -5470,7 +5481,7 @@ async function startServer() {
     return res.json({
       ok: true,
       version: getDbVersion(),
-      product: productToSave,
+      product: updatedStoredProduct,
       collections: db.collections,
       redirectCreated: urlOutcome.redirectCreated
     });
@@ -6183,7 +6194,9 @@ async function startServer() {
         exchangeRatesCount: db.exchange_rates.length,
         pricingRulesCount: db.pricing_rules.length,
         customersCount: db.customers.length,
-        storeOrdersCount: db.store_orders.length
+        storeOrdersCount: db.store_orders.length,
+        paymentTransactionsCount: Array.isArray(db.payment_transactions) ? db.payment_transactions.length : 0,
+        paymentWebhookEventsCount: Array.isArray(db.payment_webhook_events) ? db.payment_webhook_events.length : 0
       }
     });
   });
@@ -6194,8 +6207,20 @@ async function startServer() {
   // 16c. Complete Content & Media Management System (CMS) Routes
   registerCmsRoutes(app, getRequestActor);
 
+  const invalidateStorefrontCaches = () => {
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
+    invalidateSitemapCache();
+  };
+
   // 16d. Customer Authentication, Portal & Admin Customer Management Routes
-  registerCustomerRoutes(app, getRequestActor);
+  registerCustomerRoutes(app, getRequestActor, invalidateStorefrontCaches);
+
+  // 16e. Customer Rating, Review & Admin Moderation Routes
+  registerReviewRoutes(app, getRequestActor, invalidateStorefrontCaches);
+
+  // 16f. BanglaXpress Pay Milestone 1 Foundation Routes
+  registerPaymentRoutes(app, getRequestActor);
 
   // Ensure unmatched /api/* endpoints return JSON 404 (never fall through to Vite or SPA HTML)
   app.use('/api', (req, res) => {
@@ -6501,7 +6526,8 @@ async function startServer() {
               { '@type': 'ListItem', position: 3, name: matchedProd.name, item: canonicalUrl }
             ]
           };
-          const productSchema = {
+          const liveStats = computeReviewStatsFromList(matchedProd.id, db.customer_reviews || []);
+          const productSchema: Record<string, unknown> = {
             '@context': 'https://schema.org',
             '@type': 'Product',
             name: matchedProd.name,
@@ -6519,6 +6545,15 @@ async function startServer() {
                 : 'https://schema.org/OutOfStock'
             }
           };
+          if (liveStats.totalReviews > 0 && liveStats.averageRating > 0) {
+            productSchema.aggregateRating = {
+              '@type': 'AggregateRating',
+              ratingValue: String(liveStats.averageRating),
+              reviewCount: String(liveStats.totalReviews),
+              bestRating: '5',
+              worstRating: '1'
+            };
+          }
           extraJsonLd = `<script type="application/ld+json">${safeSerializeJsonForHtml(productSchema)}</script><script type="application/ld+json">${safeSerializeJsonForHtml(breadcrumbData)}</script>`;
         } else {
           const cmsFallback = findCmsMatch();
@@ -6656,6 +6691,61 @@ async function startServer() {
         .join('\n    ');
 
       html = html.replace(/<\/head>/i, `    ${headInjections}\n  </head>`);
+
+      const mpCfg = bootstrap.seoPublic?.metaPixel;
+      const safePixelId =
+        mpCfg?.pixelId && /^\d{5,30}$/.test(mpCfg.pixelId.trim()) ? mpCfg.pixelId.trim() : '';
+      const isAdminRoute = lowerPath === '/admin' || lowerPath.startsWith('/admin/');
+      const shouldInjectInlinePixel = Boolean(
+        !isAdminRoute && mpCfg?.enabled && safePixelId && !mpCfg.requireUserConsent
+      );
+      if (shouldInjectInlinePixel) {
+        const trackPvLine =
+          mpCfg?.enabledEvents?.PageView !== false
+            ? `fbq('track', 'PageView', {}, { eventID: window.__BX_INITIAL_PV_EVENT_ID__ });`
+            : '';
+        const pixelScriptBlock = [
+          '<!-- Meta Pixel Code -->',
+          '<script>',
+          '!function(f,b,e,v,n,t,s)',
+          '{if(f.fbq)return;n=f.fbq=function(){n.callMethod?',
+          'n.callMethod.apply(n,arguments):n.queue.push(arguments)};',
+          'if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version=\'2.0\';',
+          'n.queue=[];t=b.createElement(e);t.async=!0;',
+          't.src=v;s=b.getElementsByTagName(e)[0];',
+          's.parentNode.insertBefore(t,s)}(window, document,\'script\',',
+          '\'https://connect.facebook.net/en_US/fbevents.js\');',
+          `window.__BX_INITIAL_PIXEL_ID__='${safePixelId}';`,
+          `window.__BX_INITIAL_PV_EVENT_ID__='bx_PageView_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);`,
+          `fbq('init', '${safePixelId}');`,
+          trackPvLine,
+          '</script>',
+          '<!-- End Meta Pixel Code -->'
+        ]
+          .filter(Boolean)
+          .join('\n    ');
+        const pixelNoscriptBlock =
+          mpCfg?.enabledEvents?.PageView !== false
+            ? `<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${safePixelId}&ev=PageView&noscript=1" /></noscript>`
+            : '';
+        html = html.replace(
+          /<!-- BX_META_PIXEL_SCRIPT_START -->[\s\S]*?<!-- BX_META_PIXEL_SCRIPT_END -->/i,
+          pixelScriptBlock
+        );
+        html = html.replace(
+          /<!-- BX_META_PIXEL_NOSCRIPT_START -->[\s\S]*?<!-- BX_META_PIXEL_NOSCRIPT_END -->/i,
+          pixelNoscriptBlock
+        );
+      } else {
+        html = html.replace(
+          /<!-- BX_META_PIXEL_SCRIPT_START -->[\s\S]*?<!-- BX_META_PIXEL_SCRIPT_END -->\s*/i,
+          ''
+        );
+        html = html.replace(
+          /<!-- BX_META_PIXEL_NOSCRIPT_START -->[\s\S]*?<!-- BX_META_PIXEL_NOSCRIPT_END -->\s*/i,
+          ''
+        );
+      }
 
       res.status(httpStatus);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');

@@ -676,16 +676,50 @@ export const CustomerDetailView: React.FC<CustomerDetailViewProps> = ({
           {detail.reviews.length === 0 ? (
             <p className="text-center text-xs text-gray-400 py-6">No reviews posted by this customer.</p>
           ) : (
-            detail.reviews.map((rev) => (
-              <div key={rev.id} className="p-3.5 border border-gray-200 rounded-xl text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="font-bold text-gray-900">{rev.productName}</span>
-                  <span className="font-bold text-amber-600">{rev.rating} / 5 Stars</span>
+            detail.reviews.map((rev) => {
+              const status = rev.status || 'approved';
+              return (
+                <div key={rev.id} className="p-3.5 border border-gray-200 rounded-xl text-xs space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-gray-900">{rev.productName}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          status === 'approved'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : status === 'rejected'
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending Approval'}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          rev.verifiedPurchase
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : 'bg-slate-100 text-slate-600 border border-slate-200'
+                        }`}
+                      >
+                        {rev.verifiedPurchase ? 'Verified Purchase' : 'Customer Review'}
+                      </span>
+                    </div>
+                    <span className="font-bold text-amber-600">{rev.rating} / 5 Stars</span>
+                  </div>
+                  <p className="text-gray-700">{rev.comment}</p>
+                  {rev.adminReply && (
+                    <div className="p-2 rounded-lg bg-emerald-50/60 border border-emerald-100 text-[11px] text-emerald-900">
+                      <span className="font-bold">Admin Reply: </span>
+                      {rev.adminReply}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-3 text-[10px] text-gray-400 font-mono">
+                    {rev.orderId ? <span>Order #{rev.orderId}</span> : <span>Direct Product Review</span>}
+                    <span>Helpful: {rev.helpfulCount ?? 0}</span>
+                  </div>
                 </div>
-                <p className="text-gray-700">{rev.comment}</p>
-                <p className="text-[10px] text-gray-400 font-mono">Order #{rev.orderId}</p>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

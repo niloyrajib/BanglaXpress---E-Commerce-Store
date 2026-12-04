@@ -557,8 +557,8 @@ export const ShopifySettingsView: React.FC<ShopifySettingsViewProps> = ({
   const [primaryDomain, setPrimaryDomain] = useState(() => getConfiguredPrimaryDomain());
 
   // 14. Pixels & Customer Events
-  const [metaPixelId, setMetaPixelId] = useState('984201948291048');
-  const [metaCapiToken, setMetaCapiToken] = useState('EAAG...capi_token_9918420');
+  const [metaPixelId, setMetaPixelId] = useState('1403167605017591');
+  const [metaCapiToken, setMetaCapiToken] = useState('');
   const [ga4MeasurementId, setGa4MeasurementId] = useState('G-BX98421094');
   const [tiktokPixelId, setTiktokPixelId] = useState('C984201948291048');
   const [gtmContainerId, setGtmContainerId] = useState('GTM-BX84920');

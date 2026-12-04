@@ -46,6 +46,16 @@ import {
   validatePasswordStrength,
   verifyPassword
 } from './customerService.ts';
+import {
+  checkCustomerDeliveredPurchase,
+  recalculateProductRatingStats
+} from './reviewService.ts';
+import { createPaymentTransaction, ensurePaymentCollections } from './payment/paymentRepository.ts';
+import {
+  generatePaymentTransactionIds,
+  sanitizeIdempotencyKey,
+  sanitizePaymentMethodLabel
+} from './payment/paymentSecurity.ts';
 
 type GetActorFn = (req: Request) => { actor: string; role: AdminRole; permissions: RolePermissions };
 
@@ -54,12 +64,12 @@ const registerIpRateMap = new Map<string, number[]>();
 const loginIpRateMap = new Map<string, number[]>();
 const forgotIpRateMap = new Map<string, number[]>();
 
-function getClientIp(req: Request): string {
+export function getClientIp(req: Request): string {
   const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
   return forwarded || String(req.ip || 'unknown');
 }
 
-function checkSlidingRateLimit(
+export function checkSlidingRateLimit(
   map: Map<string, number[]>,
   key: string,
   maxPerMinute: number,
@@ -162,7 +172,7 @@ function verifyCookieCsrf(req: Request): boolean {
   }
 }
 
-function resolveAuthenticatedCustomer(req: Request): {
+export function resolveAuthenticatedCustomer(req: Request): {
   customer: CustomerDbRecord | null;
   sessionId: string | null;
   errorStatus?: number;
@@ -219,7 +229,7 @@ function resolveAuthenticatedCustomer(req: Request): {
   return { customer, sessionId: session.id };
 }
 
-function requireCustomerAuth(req: Request, res: Response, next: NextFunction) {
+export function requireCustomerAuth(req: Request, res: Response, next: NextFunction) {
   const auth = resolveAuthenticatedCustomer(req);
   if (!auth.customer) {
     if (auth.errorStatus === 401 || auth.errorStatus === 403) {
@@ -247,7 +257,11 @@ function getRequestOriginUrl(req: Request): string {
   return 'https://banglaxpress.store';
 }
 
-export function registerCustomerRoutes(app: Express, getRequestActor: GetActorFn) {
+export function registerCustomerRoutes(
+  app: Express,
+  getRequestActor: GetActorFn,
+  onReviewsMutated?: () => void
+) {
   // =========================================================================
   // 1. CUSTOMER AUTHENTICATION & PASSWORD RECOVERY
   // =========================================================================
@@ -1913,7 +1927,7 @@ export function registerCustomerRoutes(app: Express, getRequestActor: GetActorFn
       deliveryCharge: computedDeliveryCharge,
       total: computedTotal,
       paymentMethod,
-      paymentStatus: paymentMethod === 'cod' ? 'unpaid' : 'paid',
+      paymentStatus: 'unpaid',
       trxId: cleanTrxId || undefined,
       status: 'pending',
       customerId: authenticatedCustomerId,
@@ -1949,6 +1963,38 @@ export function registerCustomerRoutes(app: Express, getRequestActor: GetActorFn
     }
 
     db.store_orders.unshift(persistedOrder);
+
+    // Record initial pending manual payment transaction for non-COD checkouts (never auto-marked paid)
+    if (paymentMethod !== 'cod') {
+      ensurePaymentCollections(db);
+      const { id: payTxId, internalTransactionId } = generatePaymentTransactionIds();
+      const nowIso = new Date().toISOString();
+      const rawIdem = `order_${cleanClientRequestId || persistedOrder.id}`.replace(/[^A-Za-z0-9_.:-]/g, '_');
+      const idemCheck = sanitizeIdempotencyKey(rawIdem.slice(0, 120));
+      createPaymentTransaction(
+        {
+          id: payTxId,
+          internalTransactionId,
+          orderId: persistedOrder.id,
+          provider: 'manual',
+          amount: persistedOrder.total,
+          currency: 'BDT',
+          paymentMethod: sanitizePaymentMethodLabel(paymentMethod),
+          status: 'pending',
+          providerTransactionId: null,
+          providerReference: cleanTrxId || null,
+          paymentUrl: null,
+          idempotencyKey: idemCheck.valid ? idemCheck.value : null,
+          failureReason: null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          expiresAt: null,
+          verifiedAt: null
+        },
+        db
+      );
+    }
+
     if (authenticatedCustomerId) {
       appendCustomerActivity(db, {
         customerId: authenticatedCustomerId,
@@ -2094,73 +2140,109 @@ export function registerCustomerRoutes(app: Express, getRequestActor: GetActorFn
     });
   });
 
-  // Submit Product Review (Ownership & verified purchase enforced)
+  // Submit Product Review (Enters pending moderation, server-verified order eligibility)
   app.post('/api/customer/reviews', requireCustomerAuth, (req, res) => {
     const customerId = String((req as any).authenticatedCustomerId);
-    const orderId = String(req.body?.orderId || '');
-    const productId = String(req.body?.productId || '');
-    const rating = Math.min(5, Math.max(1, Number(req.body?.rating || 5)));
-    const comment = sanitizePlainText(req.body?.comment || '', 1500);
+    const requestedOrderId = String(req.body?.orderId || '').trim();
+    const productId = String(req.body?.productId || '').trim();
+    const rawRating = Number(req.body?.rating);
+    const comment = sanitizePlainText(req.body?.comment || '', 1000).trim();
 
-    if (!orderId || !productId || !comment) {
+    if (!productId || !Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
       return res.status(400).json({
         ok: false,
-        error: 'Order ID, product ID, rating, and review comment are required.'
+        error: 'Product ID and a valid star rating (1 to 5) are required.'
+      });
+    }
+    if (comment.length < 10) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Review comment must be at least 10 characters long.'
       });
     }
 
     const db = readDb();
     const customer = db.customers.find((c) => c.id === customerId)!;
-    const order = db.store_orders.find((o) => o.id === orderId);
-    if (!order || order.customerId !== customerId) {
-      return res.status(404).json({ ok: false, error: 'Order not found.' });
-    }
-    if (order.status !== 'delivered') {
-      return res.status(400).json({
-        ok: false,
-        error: 'You can review products once your order has been delivered.'
-      });
-    }
-    const orderItem = order.items.find((it) => it.productId === productId);
-    if (!orderItem) {
-      return res.status(400).json({ ok: false, error: 'Product was not found in this order.' });
-    }
+    const product = (db.custom_products || []).find((p) => p.id === productId || p.slug === productId);
+    const resolvedProductId = product?.id || productId;
+
     if (
       db.customer_reviews.some(
-        (r) => r.customerId === customerId && r.orderId === orderId && r.productId === productId
+        (r) => r.customerId === customerId && r.productId === resolvedProductId
       )
     ) {
       return res.status(409).json({
         ok: false,
-        error: 'You have already reviewed this product for this order.'
+        code: 'DUPLICATE_REVIEW',
+        error: 'You have already submitted a review for this product. You can edit it from the product page.'
       });
     }
 
+    let verifiedPurchase = false;
+    let resolvedOrderId = '';
+    let resolvedProductName = product?.name || '';
+    let resolvedProductImage = Array.isArray(product?.images) ? product?.images[0] : undefined;
+
+    if (requestedOrderId) {
+      const order = db.store_orders.find((o) => o.id === requestedOrderId);
+      if (!order || order.customerId !== customerId) {
+        return res.status(404).json({ ok: false, error: 'Order not found.' });
+      }
+      if (order.status !== 'delivered') {
+        return res.status(400).json({
+          ok: false,
+          error: 'Verified purchase reviews are linked once your order has been delivered.'
+        });
+      }
+      const orderItem = order.items.find((it) => it.productId === resolvedProductId);
+      if (!orderItem) {
+        return res.status(400).json({ ok: false, error: 'Product was not found in this order.' });
+      }
+      verifiedPurchase = true;
+      resolvedOrderId = order.id;
+      resolvedProductName = resolvedProductName || orderItem.name;
+      resolvedProductImage = resolvedProductImage || orderItem.image;
+    } else {
+      const purchaseCheck = checkCustomerDeliveredPurchase(db, customerId, resolvedProductId);
+      verifiedPurchase = purchaseCheck.verifiedPurchase;
+      resolvedOrderId = purchaseCheck.deliveredOrderId || '';
+    }
+
+    if (!resolvedProductName) {
+      return res.status(404).json({ ok: false, error: 'Product not found.' });
+    }
+
     db.customer_reviews.unshift({
-      id: `rev-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      id: `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       customerId,
       customerName: customer.fullName,
-      orderId,
-      productId,
-      productName: orderItem.name,
-      productImage: orderItem.image,
-      rating,
+      orderId: resolvedOrderId,
+      productId: resolvedProductId,
+      productName: resolvedProductName,
+      productImage: resolvedProductImage,
+      rating: rawRating,
       comment,
-      verifiedPurchase: true,
-      status: 'published',
+      verifiedPurchase,
+      status: 'pending',
+      helpfulCount: 0,
+      helpfulVoterIds: [],
       createdAt: new Date().toISOString()
     });
+
+    recalculateProductRatingStats(db, resolvedProductId);
 
     appendCustomerActivity(db, {
       customerId,
       eventType: 'review_submitted',
-      description: `Submitted ${rating}-star review for ${orderItem.name}`,
+      description: `Submitted ${rawRating}-star review for ${resolvedProductName} (pending moderation)`,
       ipAddress: getClientIp(req)
     });
     writeDb(db);
+    if (onReviewsMutated) onReviewsMutated();
 
     return res.status(201).json({
       ok: true,
+      message: 'Thank you! Your review has been submitted and is pending admin approval.',
       snapshot: buildCustomerPortalSnapshot(db, customer)
     });
   });

@@ -380,6 +380,7 @@ export type MetaStandardEventName =
 
 export interface MetaPixelConfig {
   pixelId: string;
+  pageId?: string;
   enabled: boolean;
   capiEnabled: boolean;
   hasCapiAccessToken: boolean;

@@ -40,6 +40,15 @@ import {
   normalizeCanonicalSiteUrl,
   type SeoMarketingState
 } from './seoMarketingService.ts';
+import { cleanupDemoReviewsAndSync } from './reviewService.ts';
+import type {
+  PaymentTransactionRecord,
+  PaymentWebhookEventRecord
+} from './payment/paymentTypes.ts';
+import {
+  normalizePaymentTransactions,
+  normalizePaymentWebhookEvents
+} from './payment/paymentSecurity.ts';
 import type { CmsDatabaseState, CmsRoleId } from '../src/types/cms.ts';
 import {
   createDefaultCmsState,
@@ -609,6 +618,8 @@ export interface DropshipDatabaseState {
   customer_admin_notes: CustomerAdminNote[];
   customer_audit_logs: CustomerAdminAuditLog[];
   store_orders: Order[];
+  payment_transactions: PaymentTransactionRecord[];
+  payment_webhook_events: PaymentWebhookEventRecord[];
 }
 
 export function generateCollectionSlug(title: string, existingSlugs: string[] = []): string {
@@ -1585,10 +1596,10 @@ function createDefaultInstalledApps(): InstalledAppDbRecord[] {
       category: 'Marketing & Analytics',
       description: 'Server-side Conversions API (CAPI) & Purchase event deduplication.',
       developer: 'Meta Platforms',
-      connected: false,
+      connected: true,
       endpointUrl: 'https://graph.facebook.com',
       fields: [
-        { key: 'pixelId', label: 'Meta Pixel ID', type: 'text', value: '', placeholder: 'e.g. 123456789012345' },
+        { key: 'pixelId', label: 'Meta Pixel ID', type: 'text', value: '1403167605017591', placeholder: 'e.g. 123456789012345' },
         { key: 'capiToken', label: 'Conversions API Token', type: 'password', value: '', placeholder: 'EAAB...' }
       ]
     },
@@ -1840,7 +1851,9 @@ function createDefaultState(): DropshipDatabaseState {
     customer_activity_logs: [],
     customer_admin_notes: [],
     customer_audit_logs: [],
-    store_orders: []
+    store_orders: [],
+    payment_transactions: [],
+    payment_webhook_events: []
   };
 }
 
@@ -2106,6 +2119,8 @@ export function readDb(): DropshipDatabaseState {
       customer_admin_notes: Array.isArray(parsed.customer_admin_notes) ? parsed.customer_admin_notes : [],
       customer_audit_logs: Array.isArray(parsed.customer_audit_logs) ? parsed.customer_audit_logs : [],
       store_orders: Array.isArray(parsed.store_orders) ? parsed.store_orders : [],
+      payment_transactions: normalizePaymentTransactions(parsed.payment_transactions),
+      payment_webhook_events: normalizePaymentWebhookEvents(parsed.payment_webhook_events),
       domain_config: (() => {
         const saved = parsed.domain_config;
         if (!saved || !Array.isArray(saved.domains) || saved.domains.length === 0) {
@@ -2220,17 +2235,53 @@ export function readDb(): DropshipDatabaseState {
             ...defaultSeo.speedConfig,
             ...(savedSeo.speedConfig || {})
           },
-          metaPixel: {
-            ...defaultSeo.metaPixel,
-            ...(savedSeo.metaPixel || {}),
-            enabledEvents: {
-              ...defaultSeo.metaPixel.enabledEvents,
-              ...(savedSeo.metaPixel?.enabledEvents || {})
+          metaPixel: (() => {
+            const savedPixel = savedSeo.metaPixel;
+            const hasSavedPixelId = Boolean(savedPixel?.pixelId && savedPixel.pixelId.trim());
+            if (!hasSavedPixelId) {
+              return {
+                ...defaultSeo.metaPixel,
+                ...(savedPixel || {}),
+                pixelId: defaultSeo.metaPixel.pixelId,
+                pageId: savedPixel?.pageId?.trim() || defaultSeo.metaPixel.pageId,
+                testEventCode: savedPixel?.testEventCode?.trim() || defaultSeo.metaPixel.testEventCode,
+                enabled: true,
+                requireUserConsent: false,
+                enabledEvents: {
+                  ...defaultSeo.metaPixel.enabledEvents,
+                  ...(savedPixel?.enabledEvents || {})
+                }
+              };
             }
-          },
+            return {
+              ...defaultSeo.metaPixel,
+              ...savedPixel,
+              pageId:
+                typeof savedPixel?.pageId === 'string'
+                  ? savedPixel.pageId
+                  : defaultSeo.metaPixel.pageId,
+              testEventCode:
+                savedPixel?.testEventCode?.trim()
+                  ? savedPixel.testEventCode
+                  : defaultSeo.metaPixel.testEventCode,
+              enabledEvents: {
+                ...defaultSeo.metaPixel.enabledEvents,
+                ...(savedPixel?.enabledEvents || {})
+              }
+            };
+          })(),
           integrations: defaultSeo.integrations.map((defInt) => {
             const found = savedSeo.integrations?.find((i) => i.provider === defInt.provider);
             if (!found) return defInt;
+            if (defInt.provider === 'meta_pixel' && !found.propertyOrAccountId) {
+              return {
+                ...defInt,
+                ...found,
+                propertyOrAccountId: defaultSeo.metaPixel.pixelId,
+                connected: true,
+                status: 'connected' as const
+              };
+            }
             return {
               ...defInt,
               ...found,
@@ -2643,6 +2694,12 @@ export function readDb(): DropshipDatabaseState {
       merged.custom_products || [],
       merged.collections || []
     );
+    const missingPaymentCollections =
+      !Array.isArray(parsed.payment_transactions) ||
+      !Array.isArray(parsed.payment_webhook_events) ||
+      merged.payment_transactions.length !== parsed.payment_transactions.length ||
+      merged.payment_webhook_events.length !== parsed.payment_webhook_events.length;
+    const reviewsCleanedOrSynced = cleanupDemoReviewsAndSync(merged);
     if (
       ensureAllSuppliersConfigured(merged) ||
       needsSeoDomainMigration ||
@@ -2654,6 +2711,8 @@ export function readDb(): DropshipDatabaseState {
       webpMediaMigrated ||
       mediaExtracted ||
       catalogMediaMigrated ||
+      reviewsCleanedOrSynced ||
+      missingPaymentCollections ||
       !parsed.cms ||
       !parsed.footer_config ||
       !Array.isArray(parsed.footer_config.socialLinks)

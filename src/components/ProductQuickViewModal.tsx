@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { X, Star, ShoppingCart, Zap, ShieldCheck, Truck, RotateCcw, Check, Heart, Share2, Sliders, FileText, Sparkles, Palette, Layers } from 'lucide-react';
 import { Product } from '../types';
+import type { CustomerPortalSnapshot, ProductReviewStats } from '../types/customer';
 import { STORE_SETTINGS } from '../data/storeConfig';
 import { TRANSLATIONS, getProductTitle, getProductDescription } from '../utils/translations';
 import { getColorHex, isLightColor } from '../utils/colorUtils';
 import { generateProductUrl } from '../utils/productUrl';
 import { normalizeDescriptionToHtml } from '../utils/richText';
 import { calculateItemBulkPricing, normalizeBulkTiers } from '../utils/bulkPricing';
-import { ProductReviewCarousel } from './ProductReviewCarousel';
+import { ProductReviewsSection } from './ProductReviewsSection';
 import {
   PRODUCT_PLACEHOLDER_SVG,
   handleImgErrorWithFallbacks,
@@ -24,6 +25,9 @@ interface ProductQuickViewModalProps {
   onToggleWishlist: (product: Product) => void;
   onSelectCategory?: (category: string) => void;
   lang?: 'en' | 'bn';
+  customerSnapshot?: CustomerPortalSnapshot | null;
+  onOpenCustomerLogin?: () => void;
+  onProductRatingUpdated?: (productId: string, averageRating: number, reviewCount: number) => void;
 }
 
 export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
@@ -34,12 +38,20 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   isWishlisted,
   onToggleWishlist,
   onSelectCategory,
-  lang = 'bn'
+  lang = 'bn',
+  customerSnapshot = null,
+  onOpenCustomerLogin,
+  onProductRatingUpdated
 }) => {
   const [hydratedProduct, setHydratedProduct] = useState<Product | null>(null);
+  const [liveRatingStats, setLiveRatingStats] = useState<{
+    averageRating: number;
+    totalReviews: number;
+  } | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   useEffect(() => {
     setHydratedProduct(null);
+    setLiveRatingStats(null);
     setActiveImageIndex(0);
     if (!incomingProduct) return;
     let cancelled = false;
@@ -61,10 +73,17 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   }, [incomingProduct?.id, incomingProduct?.updatedAt]);
 
   if (!incomingProduct) return null;
-  const product =
+  const baseProduct =
     hydratedProduct && hydratedProduct.id === incomingProduct.id
       ? hydratedProduct
       : incomingProduct;
+  const product: Product = liveRatingStats
+    ? {
+        ...baseProduct,
+        rating: liveRatingStats.averageRating,
+        reviewCount: liveRatingStats.totalReviews
+      }
+    : baseProduct;
   const t = TRANSLATIONS[lang];
 
   const hasColorOption = product.options !== undefined
@@ -404,21 +423,29 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
 
                 {/* Rating & In stock */}
                 <div className="flex items-center gap-3 mt-3 pb-3 border-b border-gray-100 flex-wrap">
-                  <div className="flex items-center text-amber-500">
-                    {[...Array(5)].map((_, i) => (
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab('reviews')}
+                    className="flex items-center cursor-pointer hover:opacity-80 transition-opacity"
+                  >
+                    {[1, 2, 3, 4, 5].map((starIdx) => (
                       <Star
-                        key={i}
+                        key={starIdx}
                         className={`w-4 h-4 ${
-                          i < Math.floor(product.rating)
+                          product.reviewCount > 0 && starIdx <= Math.round(product.rating)
                             ? 'fill-amber-400 text-amber-400'
                             : 'text-gray-200 fill-gray-200'
                         }`}
                       />
                     ))}
                     <span className="text-xs font-bold text-gray-800 ml-1.5">
-                      {product.rating} ({product.reviewCount} কাস্টমার রিভিউ)
+                      {product.reviewCount > 0
+                        ? `${product.rating.toFixed(2).replace(/\.?0+$/, (m) => (m === '.00' ? '.0' : ''))} (${product.reviewCount} ${lang === 'en' ? 'Reviews' : 'কাস্টমার রিভিউ'})`
+                        : lang === 'en'
+                        ? '0.0 (No reviews yet)'
+                        : '০.০ (এখনো রিভিউ নেই)'}
                     </span>
-                  </div>
+                  </button>
 
                   <span className="text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full text-xs font-semibold flex items-center gap-1 border border-emerald-200">
                     <Check className="w-3.5 h-3.5" />
@@ -799,9 +826,6 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
 
           </div>
 
-          {/* Customer Reviews Spotlight Carousel */}
-          <ProductReviewCarousel product={product} lang={lang} />
-
           {/* Bottom Tabs: Specifications, Description, Warranty, Reviews */}
           <div className="mt-8 pt-6 border-t border-gray-200">
             <div className="flex items-center gap-2 border-b border-gray-200 pb-px overflow-x-auto">
@@ -857,7 +881,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 <Star className="w-3.5 h-3.5 fill-rose-600 text-rose-600" />
                 <span>{lang === 'en' ? 'Customer Reviews' : 'কাস্টমার রিভিউ'}</span>
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 text-rose-700 font-mono">
-                  {product.rating || 4.9}★
+                  {product.reviewCount || 0}
                 </span>
               </button>
             </div>
@@ -967,55 +991,35 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
 
             {/* Tab 4: Customer Reviews Details */}
             {bottomTab === 'reviews' && (
-              <div className="py-4 animate-in fade-in duration-150 space-y-4">
-                <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div className="text-center sm:text-left">
-                    <span className="text-4xl sm:text-5xl font-black text-amber-500 font-mono">
-                      {product.rating || 4.9}
-                    </span>
-                    <div className="flex items-center gap-1 mt-1 justify-center sm:justify-start">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                      ))}
-                    </div>
-                    <span className="text-xs text-gray-500 font-medium mt-1 block">
-                      {lang === 'en' ? `Based on ${product.reviewCount || 128} verified reviews` : `সর্বমোট ${product.reviewCount || 128} জন ভেরিফাইড ক্রেতার মতামত`}
-                    </span>
-                  </div>
-
-                  <div className="flex-1 max-w-xs w-full space-y-1.5 text-xs text-gray-600">
-                    <div className="flex items-center gap-2">
-                      <span className="w-12 font-semibold">৫ স্টার</span>
-                      <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-amber-400 w-[92%]" />
-                      </div>
-                      <span className="font-mono text-[11px]">92%</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-12 font-semibold">৪ স্টার</span>
-                      <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-amber-400 w-[7%]" />
-                      </div>
-                      <span className="font-mono text-[11px]">7%</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-12 font-semibold">৩ স্টার</span>
-                      <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-amber-400 w-[1%]" />
-                      </div>
-                      <span className="font-mono text-[11px]">1%</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3 bg-white rounded-xl border border-gray-200 text-xs text-gray-600 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>
-                    {lang === 'en'
-                      ? 'All reviews displayed in the carousel above are from verified customers who purchased this item on BanglaXpress.'
-                      : 'উপরের ক্যারোসেলের সকল রিভিউ ও রেটিং BanglaXpress থেকে পণ্য ক্রয়কারী ভেরিফাইড গ্রাহকদের দ্বারা প্রদত্ত।'}
-                  </span>
-                </div>
+              <div className="py-4 animate-in fade-in duration-150">
+                <ProductReviewsSection
+                  compact
+                  productId={product.id}
+                  productName={getProductTitle(product, lang)}
+                  lang={lang}
+                  customerSnapshot={customerSnapshot}
+                  onOpenCustomerLogin={() => {
+                    onClose();
+                    onOpenCustomerLogin?.();
+                  }}
+                  onStatsUpdated={(nextStats: ProductReviewStats) => {
+                    setLiveRatingStats((prev) =>
+                      prev &&
+                      prev.averageRating === nextStats.averageRating &&
+                      prev.totalReviews === nextStats.totalReviews
+                        ? prev
+                        : {
+                            averageRating: nextStats.averageRating,
+                            totalReviews: nextStats.totalReviews
+                          }
+                    );
+                    onProductRatingUpdated?.(
+                      product.id,
+                      nextStats.averageRating,
+                      nextStats.totalReviews
+                    );
+                  }}
+                />
               </div>
             )}
           </div>

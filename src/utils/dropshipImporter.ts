@@ -287,8 +287,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 1350,
     originalPrice: 1950,
     discountPercent: 30,
-    rating: 4.8,
-    reviewCount: 342,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800',
       'https://images.unsplash.com/photo-1606220588913-b3aacb4d2f46?w=800',
@@ -342,8 +342,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 2450,
     originalPrice: 3800,
     discountPercent: 35,
-    rating: 4.9,
-    reviewCount: 188,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800',
       'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?w=800',
@@ -399,8 +399,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 1650,
     originalPrice: 2400,
     discountPercent: 31,
-    rating: 4.7,
-    reviewCount: 156,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1612815154858-60aa4c59eaa6?w=800',
       'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800'
@@ -453,8 +453,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 1250,
     originalPrice: 1800,
     discountPercent: 30,
-    rating: 4.8,
-    reviewCount: 220,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1570222094114-d054a817e56b?w=800',
       'https://images.unsplash.com/photo-1589365278144-c9e705f843ba?w=800'
@@ -509,8 +509,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 3450,
     originalPrice: 4800,
     discountPercent: 28,
-    rating: 4.9,
-    reviewCount: 310,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800',
       'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800'
@@ -565,8 +565,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 2650,
     originalPrice: 3800,
     discountPercent: 30,
-    rating: 4.9,
-    reviewCount: 420,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=800',
       'https://images.unsplash.com/photo-1570222094114-d054a817e56b?w=800'
@@ -619,8 +619,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 2150,
     originalPrice: 3200,
     discountPercent: 32,
-    rating: 4.8,
-    reviewCount: 275,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800',
       'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800'
@@ -675,8 +675,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 1150,
     originalPrice: 1700,
     discountPercent: 32,
-    rating: 4.9,
-    reviewCount: 510,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800',
       'https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=800'
@@ -729,8 +729,8 @@ export const CURATED_DROPSHIP_CATALOG: Product[] = [
     price: 2150,
     originalPrice: 3200,
     discountPercent: 32,
-    rating: 4.8,
-    reviewCount: 380,
+    rating: 0,
+    reviewCount: 0,
     images: [
       'https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=800',
       'https://images.unsplash.com/photo-1570222094114-d054a817e56b?w=800'
@@ -1033,8 +1033,8 @@ export function parseDropshipUrl(
     originalPrice: pricing.compareAtPrice,
     costPerItem: pricing.landedCostBDT,
     discountPercent: Math.round(((pricing.compareAtPrice - pricing.sellingPrice) / pricing.compareAtPrice) * 100),
-    rating: 4.8,
-    reviewCount: Math.floor(60 + Math.random() * 300),
+    rating: 0,
+    reviewCount: 0,
     images: generatedImages,
     inStock: true,
     stockCount: 85,

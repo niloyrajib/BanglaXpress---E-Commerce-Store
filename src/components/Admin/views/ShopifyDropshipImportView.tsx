@@ -802,7 +802,9 @@ export const ShopifyDropshipImportView: React.FC<ShopifyDropshipImportViewProps>
                     <div>
                       <span className="text-gray-400 block text-[9.5px]">রেটিং ও রিভিউ</span>
                       <strong className="text-amber-600">
-                        ★ {extractedProduct.rating} ({extractedProduct.reviewCount}+ রেটিং)
+                        {extractedProduct.reviewCount > 0
+                          ? `★ ${extractedProduct.rating} (${extractedProduct.reviewCount} রিভিউ)`
+                          : 'এখনো কোনো রিভিউ নেই (0)'}
                       </strong>
                     </div>
                     <div>

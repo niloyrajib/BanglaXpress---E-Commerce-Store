@@ -80,13 +80,13 @@ function maskSecret(secret) {
 }
 
 // server/contactEmailService.ts
-import crypto6 from "crypto";
+import crypto8 from "crypto";
 import nodemailer from "nodemailer";
 
 // server/db.ts
 import fs3 from "fs";
 import path3 from "path";
-import crypto5 from "crypto";
+import crypto7 from "crypto";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // server/domainService.ts
@@ -1153,33 +1153,37 @@ function createDefaultSeoMarketingState(primaryDomain) {
     },
     speedBackups: [],
     latestPageSpeed: null,
-    integrations: providers.map((p) => ({
-      provider: p.provider,
-      accountLabel: p.label,
-      propertyOrAccountId: "",
-      siteUrl: p.provider === "gsc" ? normalizedSite : void 0,
-      encryptedAccessToken: "",
-      encryptedRefreshToken: "",
-      encryptedApiKey: "",
-      encryptedClientId: "",
-      encryptedClientSecret: "",
-      tokenExpiresAt: null,
-      connected: false,
-      status: "not_connected",
-      lastSyncedAt: null,
-      lastTestedAt: null,
-      lastError: null,
-      updatedAt: null,
-      updatedBy: null
-    })),
+    integrations: providers.map((p) => {
+      const isDefaultPixel = p.provider === "meta_pixel";
+      return {
+        provider: p.provider,
+        accountLabel: p.label,
+        propertyOrAccountId: isDefaultPixel ? "1403167605017591" : "",
+        siteUrl: p.provider === "gsc" ? normalizedSite : void 0,
+        encryptedAccessToken: "",
+        encryptedRefreshToken: "",
+        encryptedApiKey: "",
+        encryptedClientId: "",
+        encryptedClientSecret: "",
+        tokenExpiresAt: null,
+        connected: isDefaultPixel,
+        status: isDefaultPixel ? "connected" : "not_connected",
+        lastSyncedAt: null,
+        lastTestedAt: null,
+        lastError: null,
+        updatedAt: isDefaultPixel ? now : null,
+        updatedBy: isDefaultPixel ? "System Default" : null
+      };
+    }),
     metaPixel: {
-      pixelId: "",
-      enabled: false,
+      pixelId: "1403167605017591",
+      pageId: "1202988032893799",
+      enabled: true,
       capiEnabled: false,
       hasCapiAccessToken: false,
       maskedCapiToken: "",
-      testEventCode: "",
-      requireUserConsent: true,
+      testEventCode: "TEST52276",
+      requireUserConsent: false,
       consentBannerText: "BanglaXpress uses cookies and privacy-safe analytics to improve your shopping experience and measure marketing performance.",
       enabledEvents: defaultEnabledEvents,
       deduplicationEnabled: true,
@@ -2867,9 +2871,15 @@ async function processMetaCapiEvent(state, input) {
   if (u.clientIp) {
     hashedUserData.client_ip_address = u.clientIp;
     matchedParams.push("client_ip");
+  } else if (input.isTestEvent) {
+    hashedUserData.client_ip_address = "103.100.1.1";
+    matchedParams.push("client_ip");
   }
   if (u.userAgent) {
     hashedUserData.client_user_agent = u.userAgent;
+    matchedParams.push("user_agent");
+  } else if (input.isTestEvent) {
+    hashedUserData.client_user_agent = "BanglaXpress-Diagnostics/1.0";
     matchedParams.push("user_agent");
   }
   let emq = 2;
@@ -2937,7 +2947,7 @@ async function processMetaCapiEvent(state, input) {
       }
     }
   }
-  const capiToken = state.encryptedMetaCapiToken ? decryptSecret(state.encryptedMetaCapiToken) : "";
+  const capiToken = (state.encryptedMetaCapiToken ? decryptSecret(state.encryptedMetaCapiToken) : "") || process.env.META_CAPI_ACCESS_TOKEN?.trim() || "";
   const canSendServer = Boolean(cfg.pixelId && capiToken && (cfg.capiEnabled || input.isTestEvent));
   let serverSent = false;
   let serverStatus = "skipped_no_token";
@@ -2974,12 +2984,13 @@ async function processMetaCapiEvent(state, input) {
     }
     try {
       const resp = await fetch(
-        `https://graph.facebook.com/v20.0/${encodeURIComponent(cfg.pixelId)}/events?access_token=${encodeURIComponent(
-          capiToken
-        )}`,
+        `https://graph.facebook.com/v20.0/${encodeURIComponent(cfg.pixelId)}/events`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${capiToken}`
+          },
           body: JSON.stringify(payloadBody)
         }
       );
@@ -2990,7 +3001,7 @@ async function processMetaCapiEvent(state, input) {
         serverStatus = "sent";
       } else {
         serverStatus = "failed";
-        errorMessage = data?.error?.message || `Meta CAPI returned HTTP ${resp.status}`;
+        errorMessage = data?.error?.error_user_msg || data?.error?.message || `Meta CAPI returned HTTP ${resp.status}`;
       }
     } catch (err) {
       serverStatus = "failed";
@@ -3288,11 +3299,14 @@ function buildSeoMarketingBootstrap(state, products, collections, cmsPages = [])
     speedBackups: state.speedBackups.slice(0, 20),
     latestPageSpeed: effectivePageSpeed,
     integrations: buildPublicIntegrations(state),
-    metaPixel: {
-      ...state.metaPixel,
-      hasCapiAccessToken: Boolean(state.encryptedMetaCapiToken),
-      maskedCapiToken: state.encryptedMetaCapiToken ? maskSecret(decryptSecret(state.encryptedMetaCapiToken)) : ""
-    },
+    metaPixel: (() => {
+      const resolvedCapiToken = (state.encryptedMetaCapiToken ? decryptSecret(state.encryptedMetaCapiToken) : "") || process.env.META_CAPI_ACCESS_TOKEN?.trim() || "";
+      return {
+        ...state.metaPixel,
+        hasCapiAccessToken: Boolean(resolvedCapiToken),
+        maskedCapiToken: resolvedCapiToken ? maskSecret(resolvedCapiToken) : ""
+      };
+    })(),
     metaPixelEvents: state.metaPixelEvents.slice(0, 120),
     aiRecommendations: state.aiRecommendations,
     reportSchedule: state.reportSchedule,
@@ -3302,10 +3316,429 @@ function buildSeoMarketingBootstrap(state, products, collections, cmsPages = [])
   };
 }
 
+// server/reviewService.ts
+import crypto4 from "crypto";
+var DEMO_REVIEW_IDS = /* @__PURE__ */ new Set(["rev-1", "rev-2", "rev-3", "rev-4"]);
+var DEMO_REVIEW_PREFIXES = ["gen-", "user-rev-", "demo-", "sample-", "seed-"];
+var DEMO_REVIEW_AUTHOR_NAMES = /* @__PURE__ */ new Set([
+  "\u09B6\u09BE\u0995\u09BF\u09B2 \u0986\u09B9\u09AE\u09C7\u09A6",
+  "\u09AB\u09BE\u09B0\u09B9\u09BE\u09A8\u09BE \u0995\u09B0\u09BF\u09AE",
+  "\u09B0\u09BE\u0995\u09BF\u09AC\u09C1\u09B2 \u0987\u09B8\u09B2\u09BE\u09AE",
+  "\u09B8\u09BE\u09A6\u09BF\u09DF\u09BE \u0986\u09AB\u09B0\u09BF\u09A8",
+  "\u09B8\u09BE\u09A6\u09BF\u09AF\u09BC\u09BE \u0986\u09AB\u09B0\u09BF\u09A8",
+  "\u09AE\u09C7\u09B9\u09C7\u09A6\u09C0 \u09B9\u09BE\u09B8\u09BE\u09A8 \u09B0\u09A8\u09BF",
+  "\u09A8\u09C1\u09B8\u09B0\u09BE\u09A4 \u099C\u09BE\u09B9\u09BE\u09A8",
+  "\u09A4\u09BE\u09A8\u09AD\u09C0\u09B0 \u09B9\u09BE\u09B8\u09BE\u09A8",
+  "\u09AE\u09BE\u09B9\u09AE\u09C1\u09A6\u09C1\u09B2 \u09B9\u0995",
+  "\u09B8\u09BE\u0995\u09BF\u09AC \u0986\u09B2 \u0987\u09AE\u09B0\u09BE\u09A8",
+  "\u09AB\u09BE\u09B0\u09B9\u09BE\u09A8 \u0986\u09B9\u09AE\u09C7\u09A6",
+  "\u09A8\u09BE\u099C\u09AE\u09C1\u09B2 \u0987\u09B8\u09B2\u09BE\u09AE",
+  "\u0986\u09B0\u09BF\u09AB\u09C1\u09B2 \u0987\u09B8\u09B2\u09BE\u09AE",
+  "\u099C\u09BE\u09B9\u09BF\u09A6\u09C1\u09B2 \u0995\u09B0\u09BF\u09AE",
+  "rafiqul islam",
+  "shakil ahmed",
+  "kazi mahbub",
+  "farhan kabir"
+]);
+function isDemoReviewRecord(review, knownCustomerIds) {
+  if (!review || typeof review !== "object") return true;
+  if (review.isDemo === true || review.isFake === true || review.isSeeded === true || review.isTest === true) {
+    return true;
+  }
+  const id = String(review.id || "").trim().toLowerCase();
+  if (DEMO_REVIEW_IDS.has(id) || DEMO_REVIEW_PREFIXES.some((p) => id.startsWith(p))) {
+    return true;
+  }
+  const customerId = String(review.customerId || "").trim();
+  if (!customerId || customerId.startsWith("demo-") || customerId.startsWith("seed-")) {
+    return true;
+  }
+  if (!knownCustomerIds.has(customerId)) {
+    const rawName = String(review.customerName || "").trim().toLowerCase();
+    for (const mockName of DEMO_REVIEW_AUTHOR_NAMES) {
+      if (rawName === mockName || rawName.startsWith(mockName)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function normalizeReviewStatus(rawStatus) {
+  const s = String(rawStatus || "").trim().toLowerCase();
+  if (s === "approved" || s === "published") return "approved";
+  if (s === "rejected" || s === "hidden") return "rejected";
+  return "pending";
+}
+function normalizeReviewRecord(raw) {
+  const voterIds = Array.isArray(raw.helpfulVoterIds) ? Array.from(new Set(raw.helpfulVoterIds.map((v) => String(v).trim()).filter(Boolean))) : [];
+  const helpfulCount = voterIds.length > 0 ? voterIds.length : Math.max(0, Math.floor(Number(raw.helpfulCount || 0) || 0));
+  const clampedRating = Math.min(5, Math.max(1, Math.round(Number(raw.rating || 5) || 5)));
+  return {
+    ...raw,
+    id: String(raw.id || "").trim(),
+    customerId: String(raw.customerId || "").trim(),
+    customerName: String(raw.customerName || "").trim() || "Customer",
+    orderId: raw.orderId ? String(raw.orderId).trim() : "",
+    productId: String(raw.productId || "").trim(),
+    productName: String(raw.productName || "").trim(),
+    productImage: raw.productImage ? String(raw.productImage) : void 0,
+    rating: clampedRating,
+    comment: String(raw.comment || "").trim(),
+    verifiedPurchase: Boolean(raw.verifiedPurchase),
+    status: normalizeReviewStatus(raw.status),
+    helpfulCount,
+    helpfulVoterIds: voterIds,
+    adminReply: raw.adminReply ? String(raw.adminReply).trim() : void 0,
+    adminRepliedAt: raw.adminRepliedAt || void 0,
+    adminRepliedBy: raw.adminRepliedBy || void 0,
+    moderationNote: raw.moderationNote ? String(raw.moderationNote).trim() : void 0,
+    moderatedBy: raw.moderatedBy || void 0,
+    moderatedAt: raw.moderatedAt || void 0,
+    createdAt: raw.createdAt || (/* @__PURE__ */ new Date()).toISOString(),
+    updatedAt: raw.updatedAt || void 0
+  };
+}
+function computeReviewStatsFromList(productId, allReviews) {
+  const approved = allReviews.filter(
+    (r) => r.productId === productId && normalizeReviewStatus(r.status) === "approved"
+  );
+  const totalReviews = approved.length;
+  const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let sum = 0;
+  for (const rev of approved) {
+    const star = Math.min(5, Math.max(1, Math.round(Number(rev.rating) || 0)));
+    counts[star] += 1;
+    sum += star;
+  }
+  const averageRating = totalReviews > 0 ? Number((sum / totalReviews).toFixed(2)) : 0;
+  const pct = (c) => totalReviews > 0 ? Math.round(c / totalReviews * 100) : 0;
+  return {
+    productId,
+    averageRating,
+    totalReviews,
+    distribution: {
+      5: { count: counts[5], percentage: pct(counts[5]) },
+      4: { count: counts[4], percentage: pct(counts[4]) },
+      3: { count: counts[3], percentage: pct(counts[3]) },
+      2: { count: counts[2], percentage: pct(counts[2]) },
+      1: { count: counts[1], percentage: pct(counts[1]) }
+    }
+  };
+}
+function recalculateProductRatingStats(db, productId) {
+  const stats = computeReviewStatsFromList(productId, db.customer_reviews || []);
+  let mutated = false;
+  if (Array.isArray(db.custom_products)) {
+    const idx = db.custom_products.findIndex((p) => p.id === productId);
+    if (idx >= 0) {
+      const prev = db.custom_products[idx];
+      if (prev.rating !== stats.averageRating || prev.reviewCount !== stats.totalReviews) {
+        db.custom_products[idx] = {
+          ...prev,
+          rating: stats.averageRating,
+          reviewCount: stats.totalReviews
+        };
+        mutated = true;
+      }
+    }
+  }
+  return { stats, mutated };
+}
+function recalculateAllProductRatings(db) {
+  if (!Array.isArray(db.custom_products)) return false;
+  let mutated = false;
+  for (let i = 0; i < db.custom_products.length; i += 1) {
+    const prod = db.custom_products[i];
+    const stats = computeReviewStatsFromList(prod.id, db.customer_reviews || []);
+    if (prod.rating !== stats.averageRating || prod.reviewCount !== stats.totalReviews) {
+      db.custom_products[i] = {
+        ...prod,
+        rating: stats.averageRating,
+        reviewCount: stats.totalReviews
+      };
+      mutated = true;
+    }
+  }
+  return mutated;
+}
+function cleanupDemoReviewsAndSync(db) {
+  let mutated = false;
+  const knownCustomerIds = new Set((db.customers || []).map((c) => c.id));
+  const rawReviews = Array.isArray(db.customer_reviews) ? db.customer_reviews : [];
+  const filtered = [];
+  for (const raw of rawReviews) {
+    if (isDemoReviewRecord(raw, knownCustomerIds)) {
+      mutated = true;
+      continue;
+    }
+    const normalized = normalizeReviewRecord(raw);
+    if (normalized.status !== raw.status || !Array.isArray(raw.helpfulVoterIds) || normalized.helpfulCount !== raw.helpfulCount) {
+      mutated = true;
+    }
+    filtered.push(normalized);
+  }
+  if (filtered.length !== rawReviews.length || mutated) {
+    db.customer_reviews = filtered;
+  }
+  if (recalculateAllProductRatings(db)) {
+    mutated = true;
+  }
+  return mutated;
+}
+function checkCustomerDeliveredPurchase(db, customerId, productId) {
+  if (!customerId || !productId) {
+    return { verifiedPurchase: false, deliveredOrderId: null };
+  }
+  const deliveredOrders = (db.store_orders || []).filter(
+    (o) => o.customerId === customerId && o.status === "delivered" && Array.isArray(o.items) && o.items.some((it) => {
+      const itemAny = it;
+      return itemAny.productId === productId || itemAny.id === productId;
+    })
+  ).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  if (deliveredOrders.length > 0) {
+    return { verifiedPurchase: true, deliveredOrderId: deliveredOrders[0].id };
+  }
+  return { verifiedPurchase: false, deliveredOrderId: null };
+}
+function computeViewerVoterKey(customerId, ip, userAgent) {
+  if (customerId) return `cust:${customerId}`;
+  const raw = `${ip}|${userAgent.slice(0, 120)}`;
+  const digest = crypto4.createHash("sha256").update(raw).digest("hex").slice(0, 24);
+  return `anon:${digest}`;
+}
+function toPublicReview(rev, viewerCustomerId, viewerVoterKey) {
+  const isOwnReview = Boolean(viewerCustomerId && rev.customerId === viewerCustomerId);
+  const voters = Array.isArray(rev.helpfulVoterIds) ? rev.helpfulVoterIds : [];
+  const isHelpfulByViewer = Boolean(viewerVoterKey && voters.includes(viewerVoterKey));
+  return {
+    id: rev.id,
+    customerId: rev.customerId,
+    customerName: rev.customerName,
+    productId: rev.productId,
+    productName: rev.productName,
+    productImage: rev.productImage,
+    rating: rev.rating,
+    comment: rev.comment,
+    verifiedPurchase: rev.verifiedPurchase,
+    status: normalizeReviewStatus(rev.status),
+    helpfulCount: Math.max(0, rev.helpfulCount ?? voters.length),
+    isHelpfulByViewer,
+    isOwnReview,
+    adminReply: rev.adminReply,
+    adminRepliedAt: rev.adminRepliedAt,
+    adminRepliedBy: rev.adminRepliedBy,
+    moderationNote: isOwnReview ? rev.moderationNote : void 0,
+    createdAt: rev.createdAt,
+    updatedAt: rev.updatedAt
+  };
+}
+
+// server/payment/paymentSecurity.ts
+import crypto5 from "crypto";
+var SUPPORTED_PAYMENT_PROVIDERS = [
+  "zinipay",
+  "banglaqr",
+  "manual",
+  "future_custom"
+];
+var SUPPORTED_TRANSACTION_STATUSES = [
+  "pending",
+  "processing",
+  "paid",
+  "failed",
+  "expired",
+  "cancelled",
+  "refunded"
+];
+var SUPPORTED_WEBHOOK_STATUSES = [
+  "received",
+  "processed",
+  "failed",
+  "duplicate"
+];
+var ALLOWED_CURRENCIES = ["BDT"];
+function isValidPaymentProvider(value) {
+  return typeof value === "string" && SUPPORTED_PAYMENT_PROVIDERS.includes(value);
+}
+function isValidTransactionStatus(value) {
+  return typeof value === "string" && SUPPORTED_TRANSACTION_STATUSES.includes(value);
+}
+function isValidWebhookProcessingStatus(value) {
+  return typeof value === "string" && SUPPORTED_WEBHOOK_STATUSES.includes(value);
+}
+function normalizePaymentCurrency(value) {
+  const raw = sanitizePlainText(String(value || "BDT"), 12).trim().toUpperCase();
+  if (!raw) {
+    return { valid: true, currency: "BDT" };
+  }
+  if (!ALLOWED_CURRENCIES.includes(raw)) {
+    return {
+      valid: false,
+      currency: raw,
+      error: `Unsupported currency "${raw}". Only BDT is accepted.`
+    };
+  }
+  return { valid: true, currency: raw };
+}
+function validateAuthoritativeAmount(orderTotal, clientSuppliedAmount) {
+  const authoritative = Math.round(Number(orderTotal) * 100) / 100;
+  if (!Number.isFinite(authoritative) || authoritative <= 0 || authoritative > 1e7) {
+    return {
+      valid: false,
+      amount: 0,
+      error: "Order total is invalid for payment transaction processing."
+    };
+  }
+  if (clientSuppliedAmount !== void 0 && clientSuppliedAmount !== null && clientSuppliedAmount !== "") {
+    const supplied = Number(clientSuppliedAmount);
+    if (!Number.isFinite(supplied) || supplied <= 0) {
+      return {
+        valid: false,
+        amount: authoritative,
+        error: "Submitted payment amount must be a positive number."
+      };
+    }
+    if (Math.abs(supplied - authoritative) > 0.01) {
+      return {
+        valid: false,
+        amount: authoritative,
+        error: "Payment amount does not match the authoritative order total."
+      };
+    }
+  }
+  return { valid: true, amount: authoritative };
+}
+function sanitizeIdempotencyKey(rawKey) {
+  if (rawKey === void 0 || rawKey === null || rawKey === "") {
+    return { valid: true, value: null };
+  }
+  if (typeof rawKey !== "string") {
+    return { valid: false, value: null, error: "Idempotency key must be a string." };
+  }
+  const trimmed = rawKey.trim();
+  if (!trimmed) return { valid: true, value: null };
+  if (trimmed.length < 8 || trimmed.length > 128) {
+    return {
+      valid: false,
+      value: null,
+      error: "Idempotency key must be between 8 and 128 characters."
+    };
+  }
+  if (!/^[A-Za-z0-9_.:-]+$/.test(trimmed)) {
+    return {
+      valid: false,
+      value: null,
+      error: "Idempotency key contains invalid characters."
+    };
+  }
+  return { valid: true, value: trimmed };
+}
+function sanitizePaymentReference(rawRef, maxLen = 120) {
+  if (rawRef === void 0 || rawRef === null) return null;
+  const cleaned = sanitizePlainText(String(rawRef), maxLen).trim();
+  return cleaned ? cleaned : null;
+}
+function sanitizePaymentMethodLabel(rawMethod) {
+  const cleaned = sanitizePlainText(String(rawMethod || ""), 48).trim().toLowerCase();
+  if (!cleaned) return "manual";
+  return cleaned.replace(/[^a-z0-9_-]/g, "_").slice(0, 48) || "manual";
+}
+function generatePaymentTransactionIds() {
+  const randomHex = crypto5.randomBytes(6).toString("hex").toUpperCase();
+  const stamp = Date.now().toString(36).toUpperCase();
+  return {
+    id: `pay_tx_${Date.now()}_${crypto5.randomBytes(4).toString("hex")}`,
+    internalTransactionId: `BXP-${stamp}-${randomHex}`
+  };
+}
+function canCustomerAccessOrderPayment(order, customerId) {
+  if (!order || !customerId) return false;
+  return Boolean(order.customerId && order.customerId === customerId);
+}
+function toSafePublicTransaction(tx) {
+  return {
+    id: tx.id,
+    internalTransactionId: tx.internalTransactionId,
+    orderId: tx.orderId,
+    provider: tx.provider,
+    amount: tx.amount,
+    currency: tx.currency,
+    paymentMethod: tx.paymentMethod,
+    status: tx.status,
+    providerReference: tx.providerReference,
+    paymentUrl: tx.paymentUrl,
+    failureReason: tx.failureReason,
+    createdAt: tx.createdAt,
+    updatedAt: tx.updatedAt,
+    expiresAt: tx.expiresAt,
+    verifiedAt: tx.verifiedAt
+  };
+}
+function normalizePaymentTransactions(raw) {
+  if (!Array.isArray(raw)) return [];
+  const valid = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item;
+    if (typeof rec.id !== "string" || !rec.id.trim() || typeof rec.internalTransactionId !== "string" || !rec.internalTransactionId.trim() || typeof rec.orderId !== "string" || !rec.orderId.trim() || !isValidPaymentProvider(rec.provider) || typeof rec.amount !== "number" || !Number.isFinite(rec.amount) || !isValidTransactionStatus(rec.status)) {
+      continue;
+    }
+    if (seenIds.has(rec.id)) continue;
+    seenIds.add(rec.id);
+    valid.push({
+      id: rec.id,
+      internalTransactionId: rec.internalTransactionId,
+      orderId: rec.orderId,
+      provider: rec.provider,
+      amount: rec.amount,
+      currency: typeof rec.currency === "string" && rec.currency.trim() ? rec.currency : "BDT",
+      paymentMethod: typeof rec.paymentMethod === "string" && rec.paymentMethod.trim() ? rec.paymentMethod : "manual",
+      status: rec.status,
+      providerTransactionId: typeof rec.providerTransactionId === "string" ? rec.providerTransactionId : null,
+      providerReference: typeof rec.providerReference === "string" ? rec.providerReference : null,
+      paymentUrl: typeof rec.paymentUrl === "string" ? rec.paymentUrl : null,
+      idempotencyKey: typeof rec.idempotencyKey === "string" ? rec.idempotencyKey : null,
+      failureReason: typeof rec.failureReason === "string" ? rec.failureReason : null,
+      createdAt: typeof rec.createdAt === "string" && rec.createdAt ? rec.createdAt : (/* @__PURE__ */ new Date()).toISOString(),
+      updatedAt: typeof rec.updatedAt === "string" && rec.updatedAt ? rec.updatedAt : (/* @__PURE__ */ new Date()).toISOString(),
+      expiresAt: typeof rec.expiresAt === "string" ? rec.expiresAt : null,
+      verifiedAt: typeof rec.verifiedAt === "string" ? rec.verifiedAt : null
+    });
+  }
+  return valid;
+}
+function normalizePaymentWebhookEvents(raw) {
+  if (!Array.isArray(raw)) return [];
+  const valid = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item;
+    if (typeof rec.id !== "string" || !rec.id.trim() || !isValidPaymentProvider(rec.provider) || typeof rec.eventReference !== "string" || !rec.eventReference.trim() || typeof rec.payloadHash !== "string" || !rec.payloadHash.trim() || !isValidWebhookProcessingStatus(rec.processingStatus)) {
+      continue;
+    }
+    if (seenIds.has(rec.id)) continue;
+    seenIds.add(rec.id);
+    valid.push({
+      id: rec.id,
+      provider: rec.provider,
+      eventReference: rec.eventReference,
+      transactionId: typeof rec.transactionId === "string" ? rec.transactionId : null,
+      payloadHash: rec.payloadHash,
+      processingStatus: rec.processingStatus,
+      receivedAt: typeof rec.receivedAt === "string" && rec.receivedAt ? rec.receivedAt : (/* @__PURE__ */ new Date()).toISOString(),
+      processedAt: typeof rec.processedAt === "string" ? rec.processedAt : null,
+      errorMessage: typeof rec.errorMessage === "string" ? rec.errorMessage : null
+    });
+  }
+  return valid;
+}
+
 // server/cmsService.ts
 import fs2 from "fs";
 import path2 from "path";
-import crypto4 from "crypto";
+import crypto6 from "crypto";
 import { fileURLToPath } from "url";
 var CMS_MODULE_DIR = path2.dirname(fileURLToPath(import.meta.url));
 var CMS_UPLOADS_DIR = (() => {
@@ -4820,7 +5253,7 @@ function resolveLocalDiskAssetInfo(rawUrl) {
   try {
     const buf = fs2.readFileSync(diskPath);
     const mimeType = inferMimeFromUrlOrExt(clean);
-    const contentHash = crypto4.createHash("sha256").update(buf).digest("hex");
+    const contentHash = crypto6.createHash("sha256").update(buf).digest("hex");
     const dimensions = detectImageDimensionsFromBuffer(buf, mimeType);
     return {
       sizeBytes: buf.length,
@@ -4990,7 +5423,7 @@ function saveUploadedCmsFile(params) {
     }
     buffer = Buffer.from(cleanSvg, "utf8");
   }
-  const contentHash = crypto4.createHash("sha256").update(buffer).digest("hex");
+  const contentHash = crypto6.createHash("sha256").update(buffer).digest("hex");
   const dimensions = detectImageDimensionsFromBuffer(buffer, normalizedMime);
   const sizeBytes = buffer.length;
   const sizeFormatted = formatFileBytes(sizeBytes);
@@ -5197,8 +5630,8 @@ var PRODUCTS = [
     price: 899,
     originalPrice: 1450,
     discountPercent: 38,
-    rating: 4.9,
-    reviewCount: 26,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=800&auto=format&fit=crop&q=80",
@@ -5317,8 +5750,8 @@ Product Type: Multi-Function Device Stand`,
     price: 1390,
     originalPrice: 2250,
     discountPercent: 38,
-    rating: 4.8,
-    reviewCount: 142,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?w=800&auto=format&fit=crop&q=80",
@@ -5376,8 +5809,8 @@ Product Type: Multi-Function Device Stand`,
     price: 890,
     originalPrice: 1450,
     discountPercent: 39,
-    rating: 4.9,
-    reviewCount: 284,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1606220588913-b3aacb4d2f46?w=800&auto=format&fit=crop&q=80"
@@ -5427,8 +5860,8 @@ Product Type: Multi-Function Device Stand`,
     price: 2350,
     originalPrice: 3200,
     discountPercent: 27,
-    rating: 4.9,
-    reviewCount: 95,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80"
@@ -5475,8 +5908,8 @@ Product Type: Multi-Function Device Stand`,
     price: 1850,
     originalPrice: 2600,
     discountPercent: 29,
-    rating: 4.7,
-    reviewCount: 167,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80"
@@ -5525,8 +5958,8 @@ Product Type: Multi-Function Device Stand`,
     price: 680,
     originalPrice: 1200,
     discountPercent: 43,
-    rating: 4.8,
-    reviewCount: 312,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1621607512214-68297480165e?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=800&auto=format&fit=crop&q=80"
@@ -5575,8 +6008,8 @@ Product Type: Multi-Function Device Stand`,
     price: 490,
     originalPrice: 850,
     discountPercent: 42,
-    rating: 4.7,
-    reviewCount: 88,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?w=800&auto=format&fit=crop&q=80"
@@ -5623,8 +6056,8 @@ Product Type: Multi-Function Device Stand`,
     price: 590,
     originalPrice: 1150,
     discountPercent: 48,
-    rating: 4.6,
-    reviewCount: 145,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=800&auto=format&fit=crop&q=80"
@@ -5672,8 +6105,8 @@ Product Type: Multi-Function Device Stand`,
     price: 750,
     originalPrice: 1250,
     discountPercent: 40,
-    rating: 4.8,
-    reviewCount: 215,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1517256064527-09c73fc73e38?w=800&auto=format&fit=crop&q=80"
@@ -5719,8 +6152,8 @@ Product Type: Multi-Function Device Stand`,
     price: 1190,
     originalPrice: 1850,
     discountPercent: 35,
-    rating: 4.9,
-    reviewCount: 198,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1517404215738-15263e9f9178?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1543783207-ec64e4d95325?w=800&auto=format&fit=crop&q=80"
@@ -5768,8 +6201,8 @@ Product Type: Multi-Function Device Stand`,
     price: 1550,
     originalPrice: 2200,
     discountPercent: 29,
-    rating: 4.7,
-    reviewCount: 76,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=800&auto=format&fit=crop&q=80"
@@ -5814,8 +6247,8 @@ Product Type: Multi-Function Device Stand`,
     price: 6490,
     originalPrice: 8500,
     discountPercent: 23,
-    rating: 4.9,
-    reviewCount: 54,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?w=800&auto=format&fit=crop&q=80"
@@ -5861,8 +6294,8 @@ Product Type: Multi-Function Device Stand`,
     price: 850,
     originalPrice: 1350,
     discountPercent: 37,
-    rating: 4.6,
-    reviewCount: 118,
+    rating: 0,
+    reviewCount: 0,
     images: [
       "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?w=800&auto=format&fit=crop&q=80"
@@ -6272,7 +6705,7 @@ function extractDataUriImageToMedia(rawUrl, prefix = "asset") {
   const buf = Buffer.from(b64, "base64");
   if (!buf.length || buf.length > 10 * 1024 * 1024) return rawUrl;
   const safePrefix = String(prefix || "asset").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48) || "asset";
-  const hash = crypto5.createHash("sha256").update(buf).digest("hex").slice(0, 12);
+  const hash = crypto7.createHash("sha256").update(buf).digest("hex").slice(0, 12);
   const fileName = `${safePrefix}-${hash}.${ext}`;
   try {
     if (!fs3.existsSync(CMS_UPLOADS_DIR2)) {
@@ -7238,10 +7671,10 @@ function createDefaultInstalledApps() {
       category: "Marketing & Analytics",
       description: "Server-side Conversions API (CAPI) & Purchase event deduplication.",
       developer: "Meta Platforms",
-      connected: false,
+      connected: true,
       endpointUrl: "https://graph.facebook.com",
       fields: [
-        { key: "pixelId", label: "Meta Pixel ID", type: "text", value: "", placeholder: "e.g. 123456789012345" },
+        { key: "pixelId", label: "Meta Pixel ID", type: "text", value: "1403167605017591", placeholder: "e.g. 123456789012345" },
         { key: "capiToken", label: "Conversions API Token", type: "password", value: "", placeholder: "EAAB..." }
       ]
     },
@@ -7484,7 +7917,9 @@ function createDefaultState() {
     customer_activity_logs: [],
     customer_admin_notes: [],
     customer_audit_logs: [],
-    store_orders: []
+    store_orders: [],
+    payment_transactions: [],
+    payment_webhook_events: []
   };
 }
 var inMemoryDbFallback = null;
@@ -7699,6 +8134,8 @@ function readDb() {
       customer_admin_notes: Array.isArray(parsed.customer_admin_notes) ? parsed.customer_admin_notes : [],
       customer_audit_logs: Array.isArray(parsed.customer_audit_logs) ? parsed.customer_audit_logs : [],
       store_orders: Array.isArray(parsed.store_orders) ? parsed.store_orders : [],
+      payment_transactions: normalizePaymentTransactions(parsed.payment_transactions),
+      payment_webhook_events: normalizePaymentWebhookEvents(parsed.payment_webhook_events),
       domain_config: (() => {
         const saved = parsed.domain_config;
         if (!saved || !Array.isArray(saved.domains) || saved.domains.length === 0) {
@@ -7775,17 +8212,47 @@ function readDb() {
             ...defaultSeo.speedConfig,
             ...savedSeo.speedConfig || {}
           },
-          metaPixel: {
-            ...defaultSeo.metaPixel,
-            ...savedSeo.metaPixel || {},
-            enabledEvents: {
-              ...defaultSeo.metaPixel.enabledEvents,
-              ...savedSeo.metaPixel?.enabledEvents || {}
+          metaPixel: (() => {
+            const savedPixel = savedSeo.metaPixel;
+            const hasSavedPixelId = Boolean(savedPixel?.pixelId && savedPixel.pixelId.trim());
+            if (!hasSavedPixelId) {
+              return {
+                ...defaultSeo.metaPixel,
+                ...savedPixel || {},
+                pixelId: defaultSeo.metaPixel.pixelId,
+                pageId: savedPixel?.pageId?.trim() || defaultSeo.metaPixel.pageId,
+                testEventCode: savedPixel?.testEventCode?.trim() || defaultSeo.metaPixel.testEventCode,
+                enabled: true,
+                requireUserConsent: false,
+                enabledEvents: {
+                  ...defaultSeo.metaPixel.enabledEvents,
+                  ...savedPixel?.enabledEvents || {}
+                }
+              };
             }
-          },
+            return {
+              ...defaultSeo.metaPixel,
+              ...savedPixel,
+              pageId: typeof savedPixel?.pageId === "string" ? savedPixel.pageId : defaultSeo.metaPixel.pageId,
+              testEventCode: savedPixel?.testEventCode?.trim() ? savedPixel.testEventCode : defaultSeo.metaPixel.testEventCode,
+              enabledEvents: {
+                ...defaultSeo.metaPixel.enabledEvents,
+                ...savedPixel?.enabledEvents || {}
+              }
+            };
+          })(),
           integrations: defaultSeo.integrations.map((defInt) => {
             const found = savedSeo.integrations?.find((i) => i.provider === defInt.provider);
             if (!found) return defInt;
+            if (defInt.provider === "meta_pixel" && !found.propertyOrAccountId) {
+              return {
+                ...defInt,
+                ...found,
+                propertyOrAccountId: defaultSeo.metaPixel.pixelId,
+                connected: true,
+                status: "connected"
+              };
+            }
             return {
               ...defInt,
               ...found,
@@ -8090,7 +8557,9 @@ function readDb() {
       merged.custom_products || [],
       merged.collections || []
     );
-    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsFoldersEnsured || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || webpMediaMigrated || mediaExtracted || catalogMediaMigrated || !parsed.cms || !parsed.footer_config || !Array.isArray(parsed.footer_config.socialLinks)) {
+    const missingPaymentCollections = !Array.isArray(parsed.payment_transactions) || !Array.isArray(parsed.payment_webhook_events) || merged.payment_transactions.length !== parsed.payment_transactions.length || merged.payment_webhook_events.length !== parsed.payment_webhook_events.length;
+    const reviewsCleanedOrSynced = cleanupDemoReviewsAndSync(merged);
+    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsFoldersEnsured || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || webpMediaMigrated || mediaExtracted || catalogMediaMigrated || reviewsCleanedOrSynced || missingPaymentCollections || !parsed.cms || !parsed.footer_config || !Array.isArray(parsed.footer_config.socialLinks)) {
       writeDb(merged);
     }
     inMemoryDbFallback = merged;
@@ -8337,7 +8806,7 @@ function generateSubmissionId() {
   const datePart = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}${String(
     now.getUTCDate()
   ).padStart(2, "0")}`;
-  const randPart = crypto6.randomBytes(3).toString("hex").toUpperCase();
+  const randPart = crypto8.randomBytes(3).toString("hex").toUpperCase();
   return `BX-INQ-${datePart}-${randPart}`;
 }
 function sanitizeSafeError(err) {
@@ -8840,7 +9309,7 @@ function startContactEmailQueueLoop() {
 }
 
 // server/customerService.ts
-import crypto7 from "crypto";
+import crypto9 from "crypto";
 function normalizeBangladeshMobile(raw) {
   const cleaned = String(raw || "").trim().replace(/[\s\-()]/g, "");
   if (!cleaned) {
@@ -8907,8 +9376,8 @@ function validatePasswordStrength(password) {
   return { valid: true };
 }
 function hashPassword(password) {
-  const salt = crypto7.randomBytes(16).toString("hex");
-  const derived = crypto7.scryptSync(password, salt, 64).toString("hex");
+  const salt = crypto9.randomBytes(16).toString("hex");
+  const derived = crypto9.scryptSync(password, salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 function verifyPassword(password, storedHash) {
@@ -8918,30 +9387,30 @@ function verifyPassword(password, storedHash) {
   const [, salt, hexDigest] = parts;
   if (!salt || !hexDigest) return false;
   try {
-    const derived = crypto7.scryptSync(password, salt, 64);
+    const derived = crypto9.scryptSync(password, salt, 64);
     const storedBuf = Buffer.from(hexDigest, "hex");
     if (derived.length !== storedBuf.length) return false;
-    return crypto7.timingSafeEqual(derived, storedBuf);
+    return crypto9.timingSafeEqual(derived, storedBuf);
   } catch {
     return false;
   }
 }
 function hashTokenOrOtp(raw) {
-  return crypto7.createHash("sha256").update(String(raw || "")).digest("hex");
+  return crypto9.createHash("sha256").update(String(raw || "")).digest("hex");
 }
 function generateOpaqueToken(bytes = 32) {
-  return crypto7.randomBytes(bytes).toString("base64url");
+  return crypto9.randomBytes(bytes).toString("base64url");
 }
 function generateNumericOtp(digits = 6) {
   const min = Math.pow(10, digits - 1);
   const max = Math.pow(10, digits) - 1;
-  return String(crypto7.randomInt(min, max + 1));
+  return String(crypto9.randomInt(min, max + 1));
 }
 function generatePermanentCustomerId(db) {
   let candidate = "";
   do {
-    const num = 1e4 + crypto7.randomInt(0, 9e4);
-    const suffix = crypto7.randomBytes(2).toString("hex").toUpperCase();
+    const num = 1e4 + crypto9.randomInt(0, 9e4);
+    const suffix = crypto9.randomBytes(2).toString("hex").toUpperCase();
     candidate = `BX-C-${num}${suffix}`;
   } while (db.customers.some((c) => c.id === candidate));
   return candidate;
@@ -8975,7 +9444,7 @@ function toPublicCustomerProfile(rec) {
 }
 function appendCustomerActivity(db, entry) {
   db.customer_activity_logs.unshift({
-    id: `cact-${Date.now()}-${crypto7.randomBytes(3).toString("hex")}`,
+    id: `cact-${Date.now()}-${crypto9.randomBytes(3).toString("hex")}`,
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     ...entry
   });
@@ -8985,7 +9454,7 @@ function appendCustomerActivity(db, entry) {
 }
 function appendCustomerAdminAudit(db, entry) {
   db.customer_audit_logs.unshift({
-    id: `caud-${Date.now()}-${crypto7.randomBytes(3).toString("hex")}`,
+    id: `caud-${Date.now()}-${crypto9.randomBytes(3).toString("hex")}`,
     timestamp: (/* @__PURE__ */ new Date()).toISOString(),
     ...entry
   });
@@ -9222,12 +9691,12 @@ function computeAdminCustomerAnalytics(db, startDateIso, endDateIso) {
 }
 
 // server/adminAuth.ts
-import crypto8 from "crypto";
+import crypto10 from "crypto";
 var ADMIN_SESSION_COOKIE = "bx_admin_session";
 var loginAttemptMap = /* @__PURE__ */ new Map();
 function hashPasscode(password) {
-  const salt = crypto8.randomBytes(16).toString("hex");
-  const hash = crypto8.scryptSync(password, salt, 64).toString("hex");
+  const salt = crypto10.randomBytes(16).toString("hex");
+  const hash = crypto10.scryptSync(password, salt, 64).toString("hex");
   return `${salt}:${hash}`;
 }
 function verifyPasscodeHash(password, storedHash) {
@@ -9235,16 +9704,16 @@ function verifyPasscodeHash(password, storedHash) {
   const [salt, expectedHex] = storedHash.split(":");
   if (!salt || !expectedHex) return false;
   try {
-    const derived = crypto8.scryptSync(password, salt, 64);
+    const derived = crypto10.scryptSync(password, salt, 64);
     const expected = Buffer.from(expectedHex, "hex");
     if (derived.length !== expected.length) return false;
-    return crypto8.timingSafeEqual(derived, expected);
+    return crypto10.timingSafeEqual(derived, expected);
   } catch {
     return false;
   }
 }
 function hashSessionToken(rawToken) {
-  return crypto8.createHash("sha256").update(rawToken).digest("hex");
+  return crypto10.createHash("sha256").update(rawToken).digest("hex");
 }
 function parseCookies(cookieHeader) {
   const out = {};
@@ -9351,7 +9820,7 @@ function pruneExpiredSessions(db) {
 }
 function createSessionForAccount(db, account, rememberMe) {
   pruneExpiredSessions(db);
-  const rawToken = crypto8.randomBytes(32).toString("hex");
+  const rawToken = crypto10.randomBytes(32).toString("hex");
   const now = /* @__PURE__ */ new Date();
   const maxAgeSeconds = rememberMe ? 7 * 24 * 60 * 60 : 12 * 60 * 60;
   const expiresAt = new Date(now.getTime() + maxAgeSeconds * 1e3).toISOString();
@@ -9540,7 +10009,7 @@ function registerAdminAuthRoutes(app) {
     let passwordValid = false;
     if (matchedAccount && verifyPasscodeHash(passwordInput, matchedAccount.passwordHash)) {
       passwordValid = true;
-    } else if (envCreds && usernameInput.toLowerCase() === envCreds.username.toLowerCase() && passwordInput.length === envCreds.passcode.length && crypto8.timingSafeEqual(Buffer.from(passwordInput), Buffer.from(envCreds.passcode))) {
+    } else if (envCreds && usernameInput.toLowerCase() === envCreds.username.toLowerCase() && passwordInput.length === envCreds.passcode.length && crypto10.timingSafeEqual(Buffer.from(passwordInput), Buffer.from(envCreds.passcode))) {
       passwordValid = true;
       const now = (/* @__PURE__ */ new Date()).toISOString();
       if (!matchedAccount) {
@@ -9599,7 +10068,7 @@ function registerAdminAuthRoutes(app) {
 }
 
 // server/adapters/aliexpressAdapter.ts
-import crypto10 from "crypto";
+import crypto12 from "crypto";
 
 // server/adapters/types.ts
 var SupplierIntegrationError = class extends Error {
@@ -9612,7 +10081,7 @@ var SupplierIntegrationError = class extends Error {
 };
 
 // server/adapters/partnerGatewayAdapter.ts
-import crypto9 from "crypto";
+import crypto11 from "crypto";
 var PLATFORM_META = {
   aliexpress: {
     name: "AliExpress",
@@ -10044,7 +10513,7 @@ function extractPartnerProductId(platform, input) {
 }
 function signPartnerPayload(appKey, appSecret, params) {
   const sorted = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join("");
-  return crypto9.createHmac("sha256", appSecret || appKey).update(sorted).digest("hex").toUpperCase();
+  return crypto11.createHmac("sha256", appSecret || appKey).update(sorted).digest("hex").toUpperCase();
 }
 function buildFallbackPartnerProduct(platform, extractedId) {
   const meta = PLATFORM_META[platform];
@@ -10320,7 +10789,7 @@ function signAliExpressRequest(params, appSecret, apiPath) {
   for (const key of sortedKeys) {
     baseString += `${key}${params[key]}`;
   }
-  return crypto10.createHmac("sha256", appSecret).update(baseString, "utf8").digest("hex").toUpperCase();
+  return crypto12.createHmac("sha256", appSecret).update(baseString, "utf8").digest("hex").toUpperCase();
 }
 function parsePriceNumber(raw) {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -12613,6 +13082,7 @@ function buildPublicSeoPixelConfig(db, options) {
     },
     metaPixel: {
       pixelId: s.metaPixel.pixelId,
+      pageId: s.metaPixel.pageId || "",
       enabled: s.metaPixel.enabled,
       capiEnabled: s.metaPixel.capiEnabled,
       requireUserConsent: s.metaPixel.requireUserConsent,
@@ -13688,10 +14158,22 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
       testOk = !r.error;
       message = r.error ? r.error : `PageSpeed API v5 responded (Mobile: ${r.mobile?.performanceScore ?? "N/A"}, Desktop: ${r.desktop?.performanceScore ?? "N/A"}).`;
     } else if (provider === "meta_pixel") {
+      const clientIp = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim() || "103.100.1.1";
+      const userAgent = String(req.headers["user-agent"] || "").trim() || "BanglaXpress-Diagnostics/1.0";
       const ev = await processMetaCapiEvent(seoState, {
         eventName: "PageView",
         eventId: `bx_test_${Date.now()}`,
+        browserFired: false,
+        consentGranted: true,
         pageUrl: seoState.technicalSeo.primarySiteUrl,
+        userData: {
+          email: "diagnostic@banglaxpress.store",
+          phone: "8801700000000",
+          city: "Dhaka",
+          country: "bd",
+          clientIp,
+          userAgent
+        },
         isTestEvent: true
       });
       testOk = ev.serverStatus === "sent";
@@ -13747,6 +14229,14 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     const db = readDb();
     const seoState = db.seo_marketing;
     const now = (/* @__PURE__ */ new Date()).toISOString();
+    const nextPixelId = typeof body.pixelId === "string" ? body.pixelId.trim() : seoState.metaPixel.pixelId;
+    const nextPageId = typeof body.pageId === "string" ? body.pageId.trim() : seoState.metaPixel.pageId || "";
+    if (nextPixelId && !/^\d{5,30}$/.test(nextPixelId)) {
+      return res.status(400).json({ ok: false, error: "Meta Pixel ID must be numeric (5\u201330 digits)." });
+    }
+    if (nextPageId && !/^\d{5,30}$/.test(nextPageId)) {
+      return res.status(400).json({ ok: false, error: "Facebook Page ID must be numeric (5\u201330 digits)." });
+    }
     if (typeof body.capiAccessToken === "string" && body.capiAccessToken.trim()) {
       seoState.encryptedMetaCapiToken = encryptSecret(body.capiAccessToken.trim());
     }
@@ -13755,7 +14245,8 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     }
     seoState.metaPixel = {
       ...seoState.metaPixel,
-      pixelId: typeof body.pixelId === "string" ? body.pixelId.trim() : seoState.metaPixel.pixelId,
+      pixelId: nextPixelId,
+      pageId: nextPageId,
       enabled: typeof body.enabled === "boolean" ? body.enabled : seoState.metaPixel.enabled,
       capiEnabled: typeof body.capiEnabled === "boolean" ? body.capiEnabled : seoState.metaPixel.capiEnabled,
       testEventCode: typeof body.testEventCode === "string" ? body.testEventCode.trim() : seoState.metaPixel.testEventCode,
@@ -13770,10 +14261,22 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
     const mpInt = seoState.integrations.find((i) => i.provider === "meta_pixel");
     if (mpInt) {
       mpInt.propertyOrAccountId = seoState.metaPixel.pixelId;
+      mpInt.encryptedAccessToken = seoState.encryptedMetaCapiToken || "";
       mpInt.connected = Boolean(seoState.metaPixel.pixelId);
       mpInt.status = seoState.metaPixel.pixelId ? "connected" : "not_connected";
       mpInt.updatedAt = now;
       mpInt.updatedBy = actor;
+    }
+    const appMp = (db.installed_apps || []).find((a) => a.id === "app-meta-pixel");
+    if (appMp) {
+      appMp.connected = Boolean(seoState.metaPixel.pixelId);
+      const pidField = appMp.fields?.find((f) => f.key === "pixelId");
+      if (pidField) pidField.value = seoState.metaPixel.pixelId;
+      const capiField = appMp.fields?.find((f) => f.key === "capiToken");
+      if (capiField) {
+        capiField.value = "";
+        capiField.encryptedValue = seoState.encryptedMetaCapiToken || "";
+      }
     }
     appendSeoSyncLog(seoState, {
       provider: "meta_pixel",
@@ -14005,7 +14508,7 @@ function registerSeoMarketingRoutes(app, getRequestActor2) {
 import express from "express";
 import path4 from "path";
 import fs4 from "fs";
-import crypto11 from "crypto";
+import crypto13 from "crypto";
 var contactRateLimitMap = /* @__PURE__ */ new Map();
 var contactDuplicateHashMap = /* @__PURE__ */ new Map();
 var contactIdempotencyMap = /* @__PURE__ */ new Map();
@@ -14164,7 +14667,7 @@ function registerCmsRoutes(app, getRequestActor2) {
         error: "Message is too long. Maximum length is 3,000 characters."
       });
     }
-    const contentHash = crypto11.createHash("sha256").update(
+    const contentHash = crypto13.createHash("sha256").update(
       `${ip}|${phone.replace(/\D/g, "")}|${email.toLowerCase()}|${rawSubject.toLowerCase()}|${message.toLowerCase()}`
     ).digest("hex");
     for (const [k, v] of contactDuplicateHashMap.entries()) {
@@ -15772,7 +16275,7 @@ function registerCmsRoutes(app, getRequestActor2) {
 }
 
 // server/customerRoutes.ts
-import crypto12 from "crypto";
+import crypto14 from "crypto";
 
 // src/utils/bulkPricing.ts
 function normalizeBulkTiers(tiers) {
@@ -16274,6 +16777,81 @@ async function sendCustomerAccountStatusEmail(params) {
   });
 }
 
+// server/payment/paymentRepository.ts
+var PAYMENT_PERSISTENCE_CONCURRENCY_NOTE = "Single-process JSON file persistence: idempotency & webhook dedupe are atomic per Node.js process only (not multi-worker clustered).";
+function ensurePaymentCollections(db) {
+  if (!Array.isArray(db.payment_transactions)) {
+    db.payment_transactions = [];
+  }
+  if (!Array.isArray(db.payment_webhook_events)) {
+    db.payment_webhook_events = [];
+  }
+  return {
+    transactions: db.payment_transactions,
+    webhookEvents: db.payment_webhook_events
+  };
+}
+function createPaymentTransaction(record, dbOverride) {
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  if (record.idempotencyKey) {
+    const existing = findTransactionByIdempotencyKey(record.idempotencyKey, db);
+    if (existing) return existing;
+  }
+  db.payment_transactions.unshift(record);
+  if (!dbOverride) {
+    writeDb(db);
+  }
+  return record;
+}
+function getPaymentTransactionById(idOrInternalId, dbOverride) {
+  const key = String(idOrInternalId || "").trim();
+  if (!key) return void 0;
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  return db.payment_transactions.find(
+    (tx) => tx.id === key || tx.internalTransactionId === key
+  );
+}
+function getPaymentTransactionsByOrderId(orderId, dbOverride) {
+  const cleanOrderId = String(orderId || "").trim();
+  if (!cleanOrderId) return [];
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  return db.payment_transactions.filter((tx) => tx.orderId === cleanOrderId);
+}
+function findTransactionByIdempotencyKey(idempotencyKey, dbOverride) {
+  const cleanKey = String(idempotencyKey || "").trim();
+  if (!cleanKey) return void 0;
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  return db.payment_transactions.find((tx) => tx.idempotencyKey === cleanKey);
+}
+function listPaymentTransactions(filters = {}, dbOverride) {
+  const db = dbOverride || readDb();
+  ensurePaymentCollections(db);
+  let rows = [...db.payment_transactions];
+  if (filters.status) {
+    rows = rows.filter((tx) => tx.status === filters.status);
+  }
+  if (filters.provider) {
+    rows = rows.filter((tx) => tx.provider === filters.provider);
+  }
+  if (filters.orderId) {
+    rows = rows.filter((tx) => tx.orderId === filters.orderId);
+  }
+  rows.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const limit = Math.max(1, Math.min(100, Number(filters.limit) || 25));
+  const page = Math.max(1, Number(filters.page) || 1);
+  const offset = (page - 1) * limit;
+  return {
+    items: rows.slice(offset, offset + limit),
+    total: rows.length,
+    page,
+    limit
+  };
+}
+
 // server/customerRoutes.ts
 var CUSTOMER_SESSION_COOKIE = "bx_customer_session";
 var registerIpRateMap = /* @__PURE__ */ new Map();
@@ -16446,7 +17024,7 @@ function getRequestOriginUrl(req) {
   }
   return "https://banglaxpress.store";
 }
-function registerCustomerRoutes(app, getRequestActor2) {
+function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
   app.get("/api/customer/auth/capabilities", (_req, res) => {
     const emailStatus = getEmailTransportStatus();
     return res.json({
@@ -16560,7 +17138,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const rawVerifyToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: emailCheck.email,
@@ -16576,7 +17154,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = 7 * 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -16699,7 +17277,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const sessionToken = generateOpaqueToken(32);
     const ttlSec = rememberMe ? 30 * 24 * 3600 : 24 * 3600;
     db.customer_sessions.unshift({
-      id: `sess-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `sess-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       tokenHash: hashTokenOrOtp(sessionToken),
       expiresAt: new Date(Date.now() + ttlSec * 1e3).toISOString(),
@@ -16810,7 +17388,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const rawToken = generateOpaqueToken(32);
     const rawOtp = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `ver-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `ver-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId,
       purpose: "email_verify",
       email: customer.email,
@@ -17018,7 +17596,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -17382,7 +17960,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const label = body.label === "Office" || body.label === "Other" ? body.label : "Home";
     db.customer_addresses.unshift({
-      id: `addr-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `addr-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId,
       label,
       fullName,
@@ -17526,7 +18104,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     }
     const label = stripHeaderInjection(sanitizePlainText(body.label || "", 60), 60) || `${String(type).toUpperCase()} Option`;
     db.customer_payment_options.unshift({
-      id: `pm-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `pm-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId,
       type,
       label,
@@ -17805,7 +18383,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       deliveryCharge: computedDeliveryCharge,
       total: computedTotal,
       paymentMethod,
-      paymentStatus: paymentMethod === "cod" ? "unpaid" : "paid",
+      paymentStatus: "unpaid",
       trxId: cleanTrxId || void 0,
       status: "pending",
       customerId: authenticatedCustomerId,
@@ -17833,6 +18411,35 @@ function registerCustomerRoutes(app, getRequestActor2) {
       db.processed_order_stock_ids.push(persistedOrder.id);
     }
     db.store_orders.unshift(persistedOrder);
+    if (paymentMethod !== "cod") {
+      ensurePaymentCollections(db);
+      const { id: payTxId, internalTransactionId } = generatePaymentTransactionIds();
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const rawIdem = `order_${cleanClientRequestId || persistedOrder.id}`.replace(/[^A-Za-z0-9_.:-]/g, "_");
+      const idemCheck = sanitizeIdempotencyKey(rawIdem.slice(0, 120));
+      createPaymentTransaction(
+        {
+          id: payTxId,
+          internalTransactionId,
+          orderId: persistedOrder.id,
+          provider: "manual",
+          amount: persistedOrder.total,
+          currency: "BDT",
+          paymentMethod: sanitizePaymentMethodLabel(paymentMethod),
+          status: "pending",
+          providerTransactionId: null,
+          providerReference: cleanTrxId || null,
+          paymentUrl: null,
+          idempotencyKey: idemCheck.valid ? idemCheck.value : null,
+          failureReason: null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          expiresAt: null,
+          verifiedAt: null
+        },
+        db
+      );
+    }
     if (authenticatedCustomerId) {
       appendCustomerActivity(db, {
         customerId: authenticatedCustomerId,
@@ -17884,7 +18491,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       }
     ];
     db.customer_cancellations.unshift({
-      id: `can-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `can-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId,
       orderId: order.id,
       reason,
@@ -17933,7 +18540,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     db.customer_returns.unshift({
-      id: `ret-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `ret-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId,
       orderId,
       reason,
@@ -17959,63 +18566,94 @@ function registerCustomerRoutes(app, getRequestActor2) {
   });
   app.post("/api/customer/reviews", requireCustomerAuth, (req, res) => {
     const customerId = String(req.authenticatedCustomerId);
-    const orderId = String(req.body?.orderId || "");
-    const productId = String(req.body?.productId || "");
-    const rating = Math.min(5, Math.max(1, Number(req.body?.rating || 5)));
-    const comment = sanitizePlainText(req.body?.comment || "", 1500);
-    if (!orderId || !productId || !comment) {
+    const requestedOrderId = String(req.body?.orderId || "").trim();
+    const productId = String(req.body?.productId || "").trim();
+    const rawRating = Number(req.body?.rating);
+    const comment = sanitizePlainText(req.body?.comment || "", 1e3).trim();
+    if (!productId || !Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
       return res.status(400).json({
         ok: false,
-        error: "Order ID, product ID, rating, and review comment are required."
+        error: "Product ID and a valid star rating (1 to 5) are required."
+      });
+    }
+    if (comment.length < 10) {
+      return res.status(400).json({
+        ok: false,
+        error: "Review comment must be at least 10 characters long."
       });
     }
     const db = readDb();
     const customer = db.customers.find((c) => c.id === customerId);
-    const order = db.store_orders.find((o) => o.id === orderId);
-    if (!order || order.customerId !== customerId) {
-      return res.status(404).json({ ok: false, error: "Order not found." });
-    }
-    if (order.status !== "delivered") {
-      return res.status(400).json({
-        ok: false,
-        error: "You can review products once your order has been delivered."
-      });
-    }
-    const orderItem = order.items.find((it) => it.productId === productId);
-    if (!orderItem) {
-      return res.status(400).json({ ok: false, error: "Product was not found in this order." });
-    }
+    const product = (db.custom_products || []).find((p) => p.id === productId || p.slug === productId);
+    const resolvedProductId = product?.id || productId;
     if (db.customer_reviews.some(
-      (r) => r.customerId === customerId && r.orderId === orderId && r.productId === productId
+      (r) => r.customerId === customerId && r.productId === resolvedProductId
     )) {
       return res.status(409).json({
         ok: false,
-        error: "You have already reviewed this product for this order."
+        code: "DUPLICATE_REVIEW",
+        error: "You have already submitted a review for this product. You can edit it from the product page."
       });
     }
+    let verifiedPurchase = false;
+    let resolvedOrderId = "";
+    let resolvedProductName = product?.name || "";
+    let resolvedProductImage = Array.isArray(product?.images) ? product?.images[0] : void 0;
+    if (requestedOrderId) {
+      const order = db.store_orders.find((o) => o.id === requestedOrderId);
+      if (!order || order.customerId !== customerId) {
+        return res.status(404).json({ ok: false, error: "Order not found." });
+      }
+      if (order.status !== "delivered") {
+        return res.status(400).json({
+          ok: false,
+          error: "Verified purchase reviews are linked once your order has been delivered."
+        });
+      }
+      const orderItem = order.items.find((it) => it.productId === resolvedProductId);
+      if (!orderItem) {
+        return res.status(400).json({ ok: false, error: "Product was not found in this order." });
+      }
+      verifiedPurchase = true;
+      resolvedOrderId = order.id;
+      resolvedProductName = resolvedProductName || orderItem.name;
+      resolvedProductImage = resolvedProductImage || orderItem.image;
+    } else {
+      const purchaseCheck = checkCustomerDeliveredPurchase(db, customerId, resolvedProductId);
+      verifiedPurchase = purchaseCheck.verifiedPurchase;
+      resolvedOrderId = purchaseCheck.deliveredOrderId || "";
+    }
+    if (!resolvedProductName) {
+      return res.status(404).json({ ok: false, error: "Product not found." });
+    }
     db.customer_reviews.unshift({
-      id: `rev-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `rev-${Date.now()}-${crypto14.randomBytes(3).toString("hex")}`,
       customerId,
       customerName: customer.fullName,
-      orderId,
-      productId,
-      productName: orderItem.name,
-      productImage: orderItem.image,
-      rating,
+      orderId: resolvedOrderId,
+      productId: resolvedProductId,
+      productName: resolvedProductName,
+      productImage: resolvedProductImage,
+      rating: rawRating,
       comment,
-      verifiedPurchase: true,
-      status: "published",
+      verifiedPurchase,
+      status: "pending",
+      helpfulCount: 0,
+      helpfulVoterIds: [],
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     });
+    recalculateProductRatingStats(db, resolvedProductId);
     appendCustomerActivity(db, {
       customerId,
       eventType: "review_submitted",
-      description: `Submitted ${rating}-star review for ${orderItem.name}`,
+      description: `Submitted ${rawRating}-star review for ${resolvedProductName} (pending moderation)`,
       ipAddress: getClientIp(req)
     });
     writeDb(db);
+    if (onReviewsMutated) onReviewsMutated();
     return res.status(201).json({
       ok: true,
+      message: "Thank you! Your review has been submitted and is pending admin approval.",
       snapshot: buildCustomerPortalSnapshot(db, customer)
     });
   });
@@ -18657,7 +19295,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
     const resetToken = generateOpaqueToken(32);
     const otpCode = generateNumericOtp(6);
     db.customer_verifications.unshift({
-      id: `rst-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `rst-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       purpose: "password_reset",
       email: customer.email,
@@ -18714,7 +19352,7 @@ function registerCustomerRoutes(app, getRequestActor2) {
       return res.status(404).json({ ok: false, error: "Customer not found." });
     }
     db.customer_admin_notes.unshift({
-      id: `cnote-${Date.now()}-${crypto12.randomBytes(2).toString("hex")}`,
+      id: `cnote-${Date.now()}-${crypto14.randomBytes(2).toString("hex")}`,
       customerId: customer.id,
       adminId: actor,
       adminName: actor,
@@ -18803,6 +19441,1107 @@ function registerCustomerRoutes(app, getRequestActor2) {
     });
     writeDb(db);
     return res.json({ ok: true });
+  });
+}
+
+// server/reviewRoutes.ts
+import crypto15 from "crypto";
+var reviewWriteRateMap = /* @__PURE__ */ new Map();
+var helpfulVoteRateMap = /* @__PURE__ */ new Map();
+function registerReviewRoutes(app, getRequestActor2, onReviewsMutated) {
+  app.get("/api/reviews/recent", (_req, res) => {
+    const db = readDb();
+    const approved = (db.customer_reviews || []).filter((r) => normalizeReviewStatus(r.status) === "approved").sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const totalApproved = approved.length;
+    const sum = approved.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
+    const averageRating = totalApproved > 0 ? Number((sum / totalApproved).toFixed(2)) : 0;
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      totalApproved,
+      averageRating,
+      reviews: approved.slice(0, 8).map((r) => toPublicReview(r, null, null))
+    });
+  });
+  app.get("/api/products/:productId/reviews", (req, res) => {
+    const productId = String(req.params.productId || "").trim();
+    if (!productId) {
+      return res.status(400).json({ ok: false, error: "Product ID is required." });
+    }
+    const db = readDb();
+    const auth = resolveAuthenticatedCustomer(req);
+    const viewerCustomer = auth.customer;
+    const viewerCustomerId = viewerCustomer?.id || null;
+    const viewerVoterKey = computeViewerVoterKey(
+      viewerCustomerId,
+      getClientIp(req),
+      String(req.header("user-agent") || "")
+    );
+    const stats = computeReviewStatsFromList(productId, db.customer_reviews || []);
+    const sortParam = String(req.query?.sort || "recent").toLowerCase();
+    const ratingFilterRaw = String(req.query?.rating || "all").toLowerCase();
+    const ratingFilter = ["1", "2", "3", "4", "5"].includes(ratingFilterRaw) ? Number(ratingFilterRaw) : null;
+    const rawPage = Number(req.query?.page || 1);
+    const rawLimit = Number(req.query?.limit || 5);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+    const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(50, Math.floor(rawLimit)) : 5;
+    let approvedList = (db.customer_reviews || []).filter(
+      (r) => r.productId === productId && normalizeReviewStatus(r.status) === "approved"
+    );
+    if (ratingFilter !== null) {
+      approvedList = approvedList.filter((r) => Math.round(r.rating) === ratingFilter);
+    }
+    approvedList.sort((a, b) => {
+      if (sortParam === "highest") {
+        if (b.rating !== a.rating) return b.rating - a.rating;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      if (sortParam === "lowest") {
+        if (a.rating !== b.rating) return a.rating - b.rating;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      if (sortParam === "helpful") {
+        const bHelp = b.helpfulCount || 0;
+        const aHelp = a.helpfulCount || 0;
+        if (bHelp !== aHelp) return bHelp - aHelp;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+    const totalFiltered = approvedList.length;
+    const startIdx = (page - 1) * limit;
+    const sliced = approvedList.slice(startIdx, startIdx + limit);
+    const hasMore = startIdx + sliced.length < totalFiltered;
+    const ownRecord = viewerCustomerId ? (db.customer_reviews || []).find(
+      (r) => r.customerId === viewerCustomerId && r.productId === productId
+    ) || null : null;
+    const purchaseCheck = viewerCustomerId ? checkCustomerDeliveredPurchase(db, viewerCustomerId, productId) : { verifiedPurchase: false, deliveredOrderId: null };
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      stats,
+      reviews: sliced.map((r) => toPublicReview(r, viewerCustomerId, viewerVoterKey)),
+      totalFiltered,
+      page,
+      limit,
+      hasMore,
+      viewerReview: ownRecord ? toPublicReview(ownRecord, viewerCustomerId, viewerVoterKey) : null,
+      viewerEligibility: {
+        loggedIn: Boolean(viewerCustomer),
+        customerName: viewerCustomer?.fullName || null,
+        verifiedPurchase: purchaseCheck.verifiedPurchase,
+        deliveredOrderId: purchaseCheck.deliveredOrderId,
+        hasReviewed: Boolean(ownRecord)
+      }
+    });
+  });
+  app.post("/api/reviews", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    if (!checkSlidingRateLimit(reviewWriteRateMap, `create:${customerId}`, 6, 30)) {
+      return res.status(429).json({
+        ok: false,
+        error: "Too many review attempts. Please wait a minute and try again."
+      });
+    }
+    const productId = String(req.body?.productId || "").trim();
+    const rawRating = Number(req.body?.rating);
+    const comment = sanitizePlainText(req.body?.comment || "", 1e3).trim();
+    if (!productId) {
+      return res.status(400).json({ ok: false, error: "Product ID is required." });
+    }
+    if (!Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
+      return res.status(400).json({ ok: false, error: "Please select a star rating between 1 and 5." });
+    }
+    if (comment.length < 10) {
+      return res.status(400).json({
+        ok: false,
+        error: "Review comment must be at least 10 characters long."
+      });
+    }
+    if (comment.length > 1e3) {
+      return res.status(400).json({
+        ok: false,
+        error: "Review comment cannot exceed 1,000 characters."
+      });
+    }
+    const db = readDb();
+    const customer = db.customers.find((c) => c.id === customerId);
+    if (!customer) {
+      return res.status(401).json({ ok: false, error: "Customer account not found." });
+    }
+    const product = (db.custom_products || []).find((p) => p.id === productId || p.slug === productId);
+    if (!product) {
+      return res.status(404).json({ ok: false, error: "Product not found." });
+    }
+    const alreadyReviewed = (db.customer_reviews || []).find(
+      (r) => r.customerId === customerId && r.productId === product.id
+    );
+    if (alreadyReviewed) {
+      return res.status(409).json({
+        ok: false,
+        code: "DUPLICATE_REVIEW",
+        error: "You have already submitted a review for this product. You can edit your existing review instead."
+      });
+    }
+    const purchaseCheck = checkCustomerDeliveredPurchase(db, customerId, product.id);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const newReview = {
+      id: `rev-${Date.now()}-${crypto15.randomBytes(3).toString("hex")}`,
+      customerId,
+      customerName: customer.fullName,
+      orderId: purchaseCheck.deliveredOrderId || "",
+      productId: product.id,
+      productName: product.name,
+      productImage: Array.isArray(product.images) ? product.images[0] : void 0,
+      rating: rawRating,
+      comment,
+      verifiedPurchase: purchaseCheck.verifiedPurchase,
+      status: "pending",
+      helpfulCount: 0,
+      helpfulVoterIds: [],
+      createdAt: nowIso
+    };
+    db.customer_reviews.unshift(newReview);
+    const { stats } = recalculateProductRatingStats(db, product.id);
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "review_submitted",
+      description: `Submitted ${rawRating}-star review for ${product.name} (pending moderation)`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    if (onReviewsMutated) onReviewsMutated();
+    const voterKey = computeViewerVoterKey(
+      customerId,
+      getClientIp(req),
+      String(req.header("user-agent") || "")
+    );
+    return res.status(201).json({
+      ok: true,
+      message: "Thank you! Your review has been submitted and is pending admin approval.",
+      review: toPublicReview(newReview, customerId, voterKey),
+      stats
+    });
+  });
+  app.put("/api/reviews/:id", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const reviewId = String(req.params.id || "").trim();
+    if (!reviewId) {
+      return res.status(400).json({ ok: false, error: "Review ID is required." });
+    }
+    const rawRating = Number(req.body?.rating);
+    const comment = sanitizePlainText(req.body?.comment || "", 1e3).trim();
+    if (!Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
+      return res.status(400).json({ ok: false, error: "Please select a star rating between 1 and 5." });
+    }
+    if (comment.length < 10) {
+      return res.status(400).json({
+        ok: false,
+        error: "Review comment must be at least 10 characters long."
+      });
+    }
+    const db = readDb();
+    const idx = (db.customer_reviews || []).findIndex((r) => r.id === reviewId);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: "Review not found." });
+    }
+    const existing = db.customer_reviews[idx];
+    if (existing.customerId !== customerId) {
+      return res.status(403).json({ ok: false, error: "You are not authorized to edit this review." });
+    }
+    const customer = db.customers.find((c) => c.id === customerId);
+    const purchaseCheck = checkCustomerDeliveredPurchase(db, customerId, existing.productId);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const updated = {
+      ...existing,
+      customerName: customer?.fullName || existing.customerName,
+      rating: rawRating,
+      comment,
+      verifiedPurchase: existing.verifiedPurchase || purchaseCheck.verifiedPurchase,
+      orderId: existing.orderId || purchaseCheck.deliveredOrderId || "",
+      // Edited reviews return to pending moderation until reviewed by admin
+      status: "pending",
+      moderationNote: void 0,
+      moderatedBy: void 0,
+      moderatedAt: void 0,
+      updatedAt: nowIso
+    };
+    db.customer_reviews[idx] = updated;
+    const { stats } = recalculateProductRatingStats(db, existing.productId);
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "review_updated",
+      description: `Updated review for ${existing.productName} (${rawRating} stars, pending approval)`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    if (onReviewsMutated) onReviewsMutated();
+    const voterKey = computeViewerVoterKey(
+      customerId,
+      getClientIp(req),
+      String(req.header("user-agent") || "")
+    );
+    return res.json({
+      ok: true,
+      message: "Your review has been updated and sent for admin approval.",
+      review: toPublicReview(updated, customerId, voterKey),
+      stats
+    });
+  });
+  app.delete("/api/reviews/:id", requireCustomerAuth, (req, res) => {
+    const customerId = String(req.authenticatedCustomerId);
+    const reviewId = String(req.params.id || "").trim();
+    if (!reviewId) {
+      return res.status(400).json({ ok: false, error: "Review ID is required." });
+    }
+    const db = readDb();
+    const idx = (db.customer_reviews || []).findIndex((r) => r.id === reviewId);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: "Review not found." });
+    }
+    const existing = db.customer_reviews[idx];
+    if (existing.customerId !== customerId) {
+      return res.status(403).json({ ok: false, error: "You are not authorized to delete this review." });
+    }
+    db.customer_reviews.splice(idx, 1);
+    const { stats } = recalculateProductRatingStats(db, existing.productId);
+    appendCustomerActivity(db, {
+      customerId,
+      eventType: "review_deleted",
+      description: `Deleted review for ${existing.productName}`,
+      ipAddress: getClientIp(req)
+    });
+    writeDb(db);
+    if (onReviewsMutated) onReviewsMutated();
+    return res.json({
+      ok: true,
+      message: "Review deleted.",
+      stats
+    });
+  });
+  app.post("/api/reviews/:id/helpful", (req, res) => {
+    const reviewId = String(req.params.id || "").trim();
+    if (!reviewId) {
+      return res.status(400).json({ ok: false, error: "Review ID is required." });
+    }
+    const auth = resolveAuthenticatedCustomer(req);
+    const voterKey = computeViewerVoterKey(
+      auth.customer?.id || null,
+      getClientIp(req),
+      String(req.header("user-agent") || "")
+    );
+    if (!checkSlidingRateLimit(helpfulVoteRateMap, voterKey, 25, 180)) {
+      return res.status(429).json({ ok: false, error: "Too many helpful votes. Please slow down." });
+    }
+    const db = readDb();
+    const idx = (db.customer_reviews || []).findIndex((r) => r.id === reviewId);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: "Review not found." });
+    }
+    const rev = db.customer_reviews[idx];
+    if (normalizeReviewStatus(rev.status) !== "approved") {
+      return res.status(400).json({ ok: false, error: "Only approved reviews can be marked helpful." });
+    }
+    const voters = Array.isArray(rev.helpfulVoterIds) ? [...rev.helpfulVoterIds] : [];
+    const existingVoteIdx = voters.indexOf(voterKey);
+    let voted = false;
+    if (existingVoteIdx >= 0) {
+      voters.splice(existingVoteIdx, 1);
+      voted = false;
+    } else {
+      voters.push(voterKey);
+      voted = true;
+    }
+    db.customer_reviews[idx] = {
+      ...rev,
+      helpfulVoterIds: voters,
+      helpfulCount: voters.length
+    };
+    writeDb(db);
+    return res.json({
+      ok: true,
+      helpfulCount: voters.length,
+      isHelpfulByViewer: voted
+    });
+  });
+  app.get("/api/admin/reviews", (req, res) => {
+    const { role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "product_manager" && role !== "order_manager" && !permissions.canImportAndEditProducts) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to manage reviews.`
+      });
+    }
+    const db = readDb();
+    const allReviews = [...db.customer_reviews || []].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    const counts = {
+      all: allReviews.length,
+      pending: allReviews.filter((r) => normalizeReviewStatus(r.status) === "pending").length,
+      approved: allReviews.filter((r) => normalizeReviewStatus(r.status) === "approved").length,
+      rejected: allReviews.filter((r) => normalizeReviewStatus(r.status) === "rejected").length
+    };
+    const statusFilter = String(req.query?.status || "all").toLowerCase();
+    const productFilter = String(req.query?.productId || "all").trim();
+    const ratingFilterRaw = String(req.query?.rating || "all").trim();
+    const verifiedFilter = String(req.query?.verified || "all").toLowerCase();
+    const searchQuery = String(req.query?.q || "").trim().toLowerCase();
+    const filtered = allReviews.filter((r) => {
+      const st = normalizeReviewStatus(r.status);
+      if (statusFilter !== "all" && st !== statusFilter) return false;
+      if (productFilter !== "all" && r.productId !== productFilter) return false;
+      if (["1", "2", "3", "4", "5"].includes(ratingFilterRaw) && Math.round(r.rating) !== Number(ratingFilterRaw)) {
+        return false;
+      }
+      if (verifiedFilter === "verified" && !r.verifiedPurchase) return false;
+      if (verifiedFilter === "unverified" && r.verifiedPurchase) return false;
+      if (searchQuery) {
+        const cust = db.customers.find((c) => c.id === r.customerId);
+        const matches = (r.customerName || "").toLowerCase().includes(searchQuery) || (cust?.email || "").toLowerCase().includes(searchQuery) || (cust?.mobile || "").toLowerCase().includes(searchQuery) || (r.productName || "").toLowerCase().includes(searchQuery) || (r.comment || "").toLowerCase().includes(searchQuery) || (r.orderId || "").toLowerCase().includes(searchQuery);
+        if (!matches) return false;
+      }
+      return true;
+    });
+    const customersById = new Map(db.customers.map((c) => [c.id, c]));
+    const items = filtered.map((r) => {
+      const cust = customersById.get(r.customerId);
+      return {
+        ...r,
+        status: normalizeReviewStatus(r.status),
+        customerEmail: cust?.email || "",
+        customerMobile: cust?.mobile || ""
+      };
+    });
+    const productsList = (db.custom_products || []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      rating: p.rating,
+      reviewCount: p.reviewCount
+    }));
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      counts,
+      reviews: items,
+      productsList
+    });
+  });
+  app.patch("/api/admin/reviews/:id/moderate", (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "product_manager" && role !== "order_manager" && !permissions.canImportAndEditProducts) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to moderate reviews.`
+      });
+    }
+    const reviewId = String(req.params.id || "").trim();
+    const nextStatusRaw = String(req.body?.status || "").trim().toLowerCase();
+    if (!["pending", "approved", "rejected"].includes(nextStatusRaw)) {
+      return res.status(400).json({
+        ok: false,
+        error: "Status must be one of: pending, approved, rejected."
+      });
+    }
+    const nextStatus = nextStatusRaw;
+    const moderationNote = req.body?.moderationNote ? sanitizePlainText(req.body.moderationNote, 500).trim() : void 0;
+    const db = readDb();
+    const idx = (db.customer_reviews || []).findIndex((r) => r.id === reviewId);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: "Review not found." });
+    }
+    const existing = db.customer_reviews[idx];
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    db.customer_reviews[idx] = {
+      ...existing,
+      status: nextStatus,
+      moderationNote: moderationNote !== void 0 ? moderationNote : existing.moderationNote,
+      moderatedBy: actor,
+      moderatedAt: nowIso
+    };
+    const { stats } = recalculateProductRatingStats(db, existing.productId);
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Review ${nextStatus}: ${existing.productName}`,
+      category: "publish",
+      status: "success",
+      details: `Review ${reviewId} by ${existing.customerName} (${existing.rating}\u2605) marked ${nextStatus}`
+    });
+    writeDb(db);
+    if (onReviewsMutated) onReviewsMutated();
+    return res.json({
+      ok: true,
+      review: db.customer_reviews[idx],
+      stats
+    });
+  });
+  app.post("/api/admin/reviews/:id/reply", (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "product_manager" && role !== "order_manager" && !permissions.canImportAndEditProducts) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to reply to reviews.`
+      });
+    }
+    const reviewId = String(req.params.id || "").trim();
+    const replyText = sanitizePlainText(req.body?.adminReply || "", 800).trim();
+    const db = readDb();
+    const idx = (db.customer_reviews || []).findIndex((r) => r.id === reviewId);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: "Review not found." });
+    }
+    const existing = db.customer_reviews[idx];
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    db.customer_reviews[idx] = {
+      ...existing,
+      adminReply: replyText || void 0,
+      adminRepliedAt: replyText ? nowIso : void 0,
+      adminRepliedBy: replyText ? actor : void 0
+    };
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: replyText ? `Replied to review for ${existing.productName}` : `Cleared reply on review ${reviewId}`,
+      category: "publish",
+      status: "success",
+      details: `Review ${reviewId} by ${existing.customerName}`
+    });
+    writeDb(db);
+    if (onReviewsMutated) onReviewsMutated();
+    return res.json({
+      ok: true,
+      review: db.customer_reviews[idx]
+    });
+  });
+  app.delete("/api/admin/reviews/:id", (req, res) => {
+    const { actor, role, permissions } = getRequestActor2(req);
+    if (role !== "super_admin" && role !== "product_manager" && role !== "order_manager" && !permissions.canImportAndEditProducts) {
+      return res.status(403).json({
+        ok: false,
+        error: `Role "${permissions.label}" is not authorized to delete reviews.`
+      });
+    }
+    const reviewId = String(req.params.id || "").trim();
+    const db = readDb();
+    const idx = (db.customer_reviews || []).findIndex((r) => r.id === reviewId);
+    if (idx < 0) {
+      return res.status(404).json({ ok: false, error: "Review not found." });
+    }
+    const existing = db.customer_reviews[idx];
+    db.customer_reviews.splice(idx, 1);
+    const { stats } = recalculateProductRatingStats(db, existing.productId);
+    appendAuditLog(db, {
+      actor,
+      actorRole: role,
+      action: `Deleted customer review (${existing.rating}\u2605)`,
+      category: "publish",
+      status: "warning",
+      details: `Deleted review ${reviewId} on ${existing.productName} by ${existing.customerName}`
+    });
+    writeDb(db);
+    if (onReviewsMutated) onReviewsMutated();
+    return res.json({
+      ok: true,
+      stats
+    });
+  });
+}
+
+// server/payment/providers/providerInterface.ts
+var ZiniPayFoundationAdapter = class {
+  constructor() {
+    this.providerId = "zinipay";
+    this.displayName = "ZiNi Pay";
+    this.isLiveIntegrationReady = false;
+  }
+  async initializePayment(input) {
+    return {
+      ok: true,
+      provider: this.providerId,
+      status: "pending",
+      providerTransactionId: null,
+      providerReference: input.providerReference || null,
+      paymentUrl: null,
+      deferredLiveIntegration: true,
+      message: "ZiNi Pay foundation registered (Milestone 1). Live gateway initialization is deferred to Milestone 2."
+    };
+  }
+  async verifyPayment(input) {
+    return {
+      ok: false,
+      verified: false,
+      status: input.transaction.status,
+      providerTransactionId: input.transaction.providerTransactionId,
+      providerReference: input.transaction.providerReference,
+      deferredLiveIntegration: true,
+      reason: "ZiNi Pay live server-to-server verification is not enabled in Milestone 1."
+    };
+  }
+  async processCallback(_input) {
+    return {
+      ok: false,
+      verified: false,
+      status: "failed",
+      deferredLiveIntegration: true,
+      message: "ZiNi Pay webhook signature verification will be enabled in Milestone 2 with official credentials."
+    };
+  }
+};
+var BanglaQRFoundationAdapter = class {
+  constructor() {
+    this.providerId = "banglaqr";
+    this.displayName = "BanglaQR";
+    this.isLiveIntegrationReady = false;
+  }
+  async initializePayment(input) {
+    return {
+      ok: true,
+      provider: this.providerId,
+      status: "pending",
+      providerTransactionId: null,
+      providerReference: input.providerReference || null,
+      paymentUrl: null,
+      deferredLiveIntegration: true,
+      message: "BanglaQR foundation registered (Milestone 1). Live QR generation and bank verification are deferred."
+    };
+  }
+  async verifyPayment(input) {
+    return {
+      ok: false,
+      verified: false,
+      status: input.transaction.status,
+      providerTransactionId: input.transaction.providerTransactionId,
+      providerReference: input.transaction.providerReference,
+      deferredLiveIntegration: true,
+      reason: "BanglaQR live verification is not enabled in Milestone 1."
+    };
+  }
+  async processCallback(_input) {
+    return {
+      ok: false,
+      verified: false,
+      status: "failed",
+      deferredLiveIntegration: true,
+      message: "BanglaQR webhook verification is deferred until live acquirer integration."
+    };
+  }
+};
+var ManualPaymentFoundationAdapter = class {
+  constructor() {
+    this.providerId = "manual";
+    this.displayName = "Manual MFS / Offline Verification";
+    this.isLiveIntegrationReady = true;
+  }
+  async initializePayment(input) {
+    return {
+      ok: true,
+      provider: this.providerId,
+      status: "pending",
+      providerTransactionId: null,
+      providerReference: input.providerReference || null,
+      paymentUrl: null,
+      deferredLiveIntegration: false,
+      message: "Manual payment recorded as pending. Payment remains unpaid until authorized admin verification."
+    };
+  }
+  async verifyPayment(input) {
+    const isAlreadyVerified = input.transaction.status === "paid" && Boolean(input.transaction.verifiedAt);
+    return {
+      ok: isAlreadyVerified,
+      verified: isAlreadyVerified,
+      status: input.transaction.status,
+      providerTransactionId: input.transaction.providerTransactionId,
+      providerReference: input.transaction.providerReference,
+      deferredLiveIntegration: false,
+      reason: isAlreadyVerified ? "Verified by authorized administrator." : "Manual transaction awaits authorized admin verification."
+    };
+  }
+  async processCallback(_input) {
+    return {
+      ok: false,
+      verified: false,
+      status: "failed",
+      deferredLiveIntegration: false,
+      message: "Manual payment provider does not accept automated external callbacks."
+    };
+  }
+};
+var FutureCustomFoundationAdapter = class {
+  constructor() {
+    this.providerId = "future_custom";
+    this.displayName = "Future Custom Gateway";
+    this.isLiveIntegrationReady = false;
+  }
+  async initializePayment(input) {
+    return {
+      ok: true,
+      provider: this.providerId,
+      status: "pending",
+      providerTransactionId: null,
+      providerReference: input.providerReference || null,
+      paymentUrl: null,
+      deferredLiveIntegration: true,
+      message: "Custom gateway foundation registered; live execution deferred."
+    };
+  }
+  async verifyPayment(input) {
+    return {
+      ok: false,
+      verified: false,
+      status: input.transaction.status,
+      providerTransactionId: input.transaction.providerTransactionId,
+      providerReference: input.transaction.providerReference,
+      deferredLiveIntegration: true,
+      reason: "Custom gateway verification is not enabled in Milestone 1."
+    };
+  }
+  async processCallback(_input) {
+    return {
+      ok: false,
+      verified: false,
+      status: "failed",
+      deferredLiveIntegration: true,
+      message: "Custom gateway callbacks are not enabled in Milestone 1."
+    };
+  }
+};
+var ADAPTER_REGISTRY = {
+  zinipay: new ZiniPayFoundationAdapter(),
+  banglaqr: new BanglaQRFoundationAdapter(),
+  manual: new ManualPaymentFoundationAdapter(),
+  future_custom: new FutureCustomFoundationAdapter()
+};
+function getPaymentProviderAdapter(provider) {
+  return ADAPTER_REGISTRY[provider];
+}
+function listRegisteredPaymentProviders() {
+  return Object.values(ADAPTER_REGISTRY).map((adapter) => ({
+    providerId: adapter.providerId,
+    displayName: adapter.displayName,
+    isLiveIntegrationReady: adapter.isLiveIntegrationReady
+  }));
+}
+
+// server/payment/paymentService.ts
+var PaymentServiceError = class extends Error {
+  constructor(statusCode, code, message) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+};
+function getPaymentHealthStatus() {
+  const db = readDb();
+  const { transactions, webhookEvents } = ensurePaymentCollections(db);
+  return {
+    ok: true,
+    service: "BanglaXpress Pay",
+    milestone: 1,
+    status: "operational",
+    liveGatewayExecutionEnabled: false,
+    webhookEndpointsEnabled: false,
+    persistenceMode: "json_file",
+    concurrencyLimitation: PAYMENT_PERSISTENCE_CONCURRENCY_NOTE,
+    providers: listRegisteredPaymentProviders(),
+    stats: {
+      totalTransactions: transactions.length,
+      pendingTransactions: transactions.filter((t) => t.status === "pending").length,
+      paidTransactions: transactions.filter((t) => t.status === "paid").length,
+      totalWebhookEvents: webhookEvents.length
+    },
+    timestamp: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+async function createPaymentTransactionForOrder(input) {
+  const cleanOrderId = sanitizePaymentReference(input.orderId, 64);
+  if (!cleanOrderId) {
+    throw new PaymentServiceError(400, "INVALID_ORDER_ID", "Valid orderId is required.");
+  }
+  const rawProvider = input.provider === void 0 || input.provider === null || input.provider === "" ? "manual" : input.provider;
+  if (!isValidPaymentProvider(rawProvider)) {
+    throw new PaymentServiceError(
+      400,
+      "UNSUPPORTED_PAYMENT_PROVIDER",
+      "Unsupported payment provider. Allowed providers: zinipay, banglaqr, manual, future_custom."
+    );
+  }
+  const provider = rawProvider;
+  const currencyCheck = normalizePaymentCurrency(input.currency);
+  if (!currencyCheck.valid) {
+    throw new PaymentServiceError(
+      400,
+      "INVALID_CURRENCY",
+      currencyCheck.error || "Unsupported payment currency."
+    );
+  }
+  const idemCheck = sanitizeIdempotencyKey(input.idempotencyKey);
+  if (!idemCheck.valid) {
+    throw new PaymentServiceError(
+      400,
+      "INVALID_IDEMPOTENCY_KEY",
+      idemCheck.error || "Invalid idempotency key."
+    );
+  }
+  const db = readDb();
+  ensurePaymentCollections(db);
+  if (idemCheck.value) {
+    const existingByIdem = findTransactionByIdempotencyKey(idemCheck.value, db);
+    if (existingByIdem) {
+      if (existingByIdem.orderId !== cleanOrderId) {
+        throw new PaymentServiceError(
+          409,
+          "IDEMPOTENCY_KEY_CONFLICT",
+          "Idempotency key is already associated with a different order."
+        );
+      }
+      if (input.actorType === "customer") {
+        const linkedOrder = db.store_orders.find((o) => o.id === existingByIdem.orderId);
+        if (!canCustomerAccessOrderPayment(linkedOrder, input.customerId)) {
+          throw new PaymentServiceError(
+            403,
+            "PAYMENT_ACCESS_DENIED",
+            "You do not have permission to access this payment transaction."
+          );
+        }
+      }
+      return {
+        deduplicated: true,
+        transaction: toSafePublicTransaction(existingByIdem),
+        record: existingByIdem,
+        deferredLiveIntegration: !getPaymentProviderAdapter(existingByIdem.provider).isLiveIntegrationReady,
+        message: "Existing payment transaction returned for idempotency key."
+      };
+    }
+  }
+  const order = db.store_orders.find((o) => o.id === cleanOrderId);
+  if (!order) {
+    throw new PaymentServiceError(404, "ORDER_NOT_FOUND", "Order not found.");
+  }
+  if (input.actorType === "customer") {
+    if (!canCustomerAccessOrderPayment(order, input.customerId)) {
+      throw new PaymentServiceError(
+        403,
+        "PAYMENT_ACCESS_DENIED",
+        "You do not have permission to initiate payment for this order."
+      );
+    }
+  }
+  if (order.status === "cancelled") {
+    throw new PaymentServiceError(
+      409,
+      "ORDER_NOT_PAYABLE",
+      `Cannot initiate payment for a ${order.status} order.`
+    );
+  }
+  if (order.paymentStatus === "paid") {
+    throw new PaymentServiceError(
+      409,
+      "ORDER_ALREADY_PAID",
+      "Order is already marked as paid."
+    );
+  }
+  const amountCheck = validateAuthoritativeAmount(order.total, input.amount);
+  if (!amountCheck.valid) {
+    throw new PaymentServiceError(
+      400,
+      "AMOUNT_MISMATCH",
+      amountCheck.error || "Submitted amount does not match order total."
+    );
+  }
+  const cleanMethod = sanitizePaymentMethodLabel(input.paymentMethod || order.paymentMethod || "manual");
+  const cleanProviderRef = sanitizePaymentReference(
+    input.providerReference ?? (order.trxId || null),
+    120
+  );
+  const activeExisting = getPaymentTransactionsByOrderId(order.id, db).find(
+    (tx) => tx.provider === provider && (tx.status === "pending" || tx.status === "processing") && (!tx.expiresAt || Date.parse(tx.expiresAt) > Date.now())
+  );
+  if (activeExisting && !idemCheck.value) {
+    return {
+      deduplicated: true,
+      transaction: toSafePublicTransaction(activeExisting),
+      record: activeExisting,
+      deferredLiveIntegration: !getPaymentProviderAdapter(activeExisting.provider).isLiveIntegrationReady,
+      message: "Active pending payment transaction already exists for this order and provider."
+    };
+  }
+  const { id, internalTransactionId } = generatePaymentTransactionIds();
+  const adapter = getPaymentProviderAdapter(provider);
+  const initResult = await adapter.initializePayment({
+    internalTransactionId,
+    orderId: order.id,
+    amount: amountCheck.amount,
+    currency: currencyCheck.currency,
+    paymentMethod: cleanMethod,
+    providerReference: cleanProviderRef,
+    customerEmail: order.customerEmail,
+    customerPhone: order.phone
+  });
+  const now = /* @__PURE__ */ new Date();
+  const nowIso = now.toISOString();
+  const expiresAtIso = provider === "manual" ? null : new Date(now.getTime() + 30 * 60 * 1e3).toISOString();
+  const safeInitialStatus = initResult.status === "processing" ? "processing" : "pending";
+  const newRecord = {
+    id,
+    internalTransactionId,
+    orderId: order.id,
+    provider,
+    amount: amountCheck.amount,
+    currency: currencyCheck.currency,
+    paymentMethod: cleanMethod,
+    status: safeInitialStatus,
+    providerTransactionId: initResult.providerTransactionId,
+    providerReference: initResult.providerReference || cleanProviderRef,
+    paymentUrl: initResult.paymentUrl,
+    idempotencyKey: idemCheck.value,
+    failureReason: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    expiresAt: expiresAtIso,
+    verifiedAt: null
+  };
+  createPaymentTransaction(newRecord, db);
+  appendAuditLog(db, {
+    actor: input.actorType === "admin" ? input.adminActor || "Admin" : `customer:${input.customerId || "unknown"}`,
+    actorRole: input.actorType === "admin" ? input.adminRole || "super_admin" : "order_manager",
+    action: `Created payment transaction ${newRecord.internalTransactionId} (${provider}, \u09F3${newRecord.amount}) for order #${order.id}`,
+    category: "order",
+    status: "success",
+    details: initResult.message
+  });
+  writeDb(db);
+  return {
+    deduplicated: false,
+    transaction: toSafePublicTransaction(newRecord),
+    record: newRecord,
+    deferredLiveIntegration: initResult.deferredLiveIntegration,
+    message: initResult.message
+  };
+}
+function getAuthorizedPaymentTransaction(input) {
+  const cleanId = sanitizePaymentReference(input.transactionId, 80);
+  if (!cleanId) {
+    throw new PaymentServiceError(400, "INVALID_TRANSACTION_ID", "Transaction ID is required.");
+  }
+  const db = readDb();
+  const tx = getPaymentTransactionById(cleanId, db);
+  if (!tx) {
+    throw new PaymentServiceError(
+      404,
+      "TRANSACTION_NOT_FOUND",
+      "Payment transaction not found."
+    );
+  }
+  if (input.isAdmin) {
+    if (!input.canViewAll) {
+      throw new PaymentServiceError(
+        403,
+        "ADMIN_PERMISSION_DENIED",
+        "Admin role lacks permission to view payment transactions."
+      );
+    }
+    return toSafePublicTransaction(tx);
+  }
+  const linkedOrder = db.store_orders.find((o) => o.id === tx.orderId);
+  if (!canCustomerAccessOrderPayment(linkedOrder, input.customerId)) {
+    throw new PaymentServiceError(
+      403,
+      "PAYMENT_ACCESS_DENIED",
+      "You do not have permission to view this payment transaction."
+    );
+  }
+  return toSafePublicTransaction(tx);
+}
+function listAdminPaymentTransactions(filters) {
+  const status = filters.status !== void 0 && filters.status !== "" && isValidTransactionStatus(filters.status) ? filters.status : void 0;
+  if (filters.status !== void 0 && filters.status !== "" && !status) {
+    throw new PaymentServiceError(400, "INVALID_STATUS_FILTER", "Invalid payment status filter.");
+  }
+  const provider = filters.provider !== void 0 && filters.provider !== "" && isValidPaymentProvider(filters.provider) ? filters.provider : void 0;
+  if (filters.provider !== void 0 && filters.provider !== "" && !provider) {
+    throw new PaymentServiceError(
+      400,
+      "INVALID_PROVIDER_FILTER",
+      "Invalid payment provider filter."
+    );
+  }
+  const orderId = sanitizePaymentReference(filters.orderId, 64) || void 0;
+  const result = listPaymentTransactions({
+    status,
+    provider,
+    orderId,
+    page: Number(filters.page) || 1,
+    limit: Number(filters.limit) || 25
+  });
+  return {
+    ok: true,
+    transactions: result.items.map(toSafePublicTransaction),
+    pagination: {
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      totalPages: Math.max(1, Math.ceil(result.total / result.limit))
+    }
+  };
+}
+
+// server/payment/paymentRoutes.ts
+var paymentCreateRateMap = /* @__PURE__ */ new Map();
+function canRoleManagePayments(role, permissions) {
+  if (role === "super_admin" || role === "order_manager" || role === "finance_manager") {
+    return true;
+  }
+  return Boolean(
+    permissions?.canManageOrders || permissions?.canManagePricingAndFinance || permissions?.canManageConnections
+  );
+}
+function verifyCookieOriginForPost(req) {
+  if (req.header("x-requested-with")) return true;
+  const authHeader = String(req.header("authorization") || "");
+  if (/^Bearer\s+/i.test(authHeader)) return true;
+  const expectedHost = String(req.header("x-forwarded-host") || req.header("host") || "").split(",")[0].trim().toLowerCase();
+  const originHeader = req.header("origin");
+  if (originHeader) {
+    try {
+      return Boolean(expectedHost && new URL(originHeader).host.toLowerCase() === expectedHost);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+function handlePaymentRouteError(res, err) {
+  if (err instanceof PaymentServiceError) {
+    return res.status(err.statusCode).json({
+      ok: false,
+      code: err.code,
+      error: err.message
+    });
+  }
+  return res.status(500).json({
+    ok: false,
+    code: "PAYMENT_INTERNAL_ERROR",
+    error: err instanceof Error ? err.message : "Unexpected payment service error."
+  });
+}
+function registerPaymentRoutes(app, getRequestActor2) {
+  app.get("/api/payments/health", (_req, res) => {
+    try {
+      return res.json(getPaymentHealthStatus());
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
+  });
+  app.post("/api/payments/transactions", async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkSlidingRateLimit(paymentCreateRateMap, `pay-create:${ip}`, 30, 240)) {
+      return res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        error: "Too many payment initialization attempts. Please wait a moment and try again."
+      });
+    }
+    const adminSession = resolveAdminSession(req);
+    const customerAuth = adminSession ? null : resolveAuthenticatedCustomer(req);
+    if (adminSession) {
+      if (!verifyCookieOriginForPost(req)) {
+        return res.status(403).json({
+          ok: false,
+          code: "CSRF_ORIGIN_MISMATCH",
+          error: "Cross-origin cookie request rejected."
+        });
+      }
+      const actorInfo = getRequestActor2(req);
+      const perms = ROLE_PERMISSIONS_LIST.find((r) => r.role === adminSession.role) || actorInfo.permissions;
+      if (!canRoleManagePayments(adminSession.role, perms)) {
+        return res.status(403).json({
+          ok: false,
+          code: "ADMIN_PERMISSION_DENIED",
+          error: "Your admin role does not have permission to create payment transactions."
+        });
+      }
+    } else if (!customerAuth?.customer) {
+      return res.status(customerAuth?.errorStatus || 401).json({
+        ok: false,
+        code: "UNAUTHORIZED",
+        error: customerAuth?.errorMessage || "Authentication required to initialize a payment transaction."
+      });
+    }
+    try {
+      const body = req.body || {};
+      const headerIdempotencyKey = req.header("idempotency-key") || req.header("Idempotency-Key");
+      const result = await createPaymentTransactionForOrder({
+        orderId: body.orderId,
+        provider: body.provider,
+        paymentMethod: body.paymentMethod,
+        amount: body.amount,
+        currency: body.currency,
+        idempotencyKey: body.idempotencyKey ?? headerIdempotencyKey,
+        providerReference: body.providerReference,
+        actorType: adminSession ? "admin" : "customer",
+        customerId: customerAuth?.customer?.id,
+        adminActor: adminSession?.username,
+        adminRole: adminSession?.role
+      });
+      return res.status(result.deduplicated ? 200 : 201).json({
+        ok: true,
+        deduplicated: result.deduplicated,
+        deferredLiveIntegration: result.deferredLiveIntegration,
+        message: result.message,
+        transaction: result.transaction
+      });
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
+  });
+  app.get("/api/payments/transactions/:id", (req, res) => {
+    const adminSession = resolveAdminSession(req);
+    const customerAuth = adminSession ? null : resolveAuthenticatedCustomer(req);
+    if (!adminSession && !customerAuth?.customer) {
+      return res.status(customerAuth?.errorStatus || 401).json({
+        ok: false,
+        code: "UNAUTHORIZED",
+        error: customerAuth?.errorMessage || "Authentication required to inspect transaction."
+      });
+    }
+    try {
+      const perms = adminSession ? ROLE_PERMISSIONS_LIST.find((r) => r.role === adminSession.role) : void 0;
+      const transaction = getAuthorizedPaymentTransaction({
+        transactionId: String(req.params.id || ""),
+        isAdmin: Boolean(adminSession),
+        canViewAll: adminSession ? canRoleManagePayments(adminSession.role, perms) : false,
+        customerId: customerAuth?.customer?.id
+      });
+      return res.json({
+        ok: true,
+        transaction
+      });
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
+  });
+  app.get("/api/admin/payments/transactions", (req, res) => {
+    const { role, permissions } = getRequestActor2(req);
+    if (!canRoleManagePayments(role, permissions)) {
+      return res.status(403).json({
+        ok: false,
+        code: "ADMIN_PERMISSION_DENIED",
+        error: "Your admin role does not have permission to view payment transactions."
+      });
+    }
+    try {
+      const payload = listAdminPaymentTransactions({
+        status: req.query.status,
+        provider: req.query.provider,
+        orderId: req.query.orderId,
+        page: req.query.page,
+        limit: req.query.limit
+      });
+      return res.json(payload);
+    } catch (err) {
+      return handlePaymentRouteError(res, err);
+    }
   });
 }
 
@@ -23406,6 +25145,7 @@ async function startServer() {
       syncProductMediaToLibrary(db.cms, urlOutcome.product, actor);
     }
     db.custom_products = nextProducts;
+    recalculateAllProductRatings(db);
     cachedBootstrapByScope.homepage = null;
     cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
@@ -23491,10 +25231,12 @@ async function startServer() {
       list.unshift(productToSave);
     }
     db.custom_products = list;
-    if (typeof productToSave.stockCount === "number" && Number.isFinite(productToSave.stockCount)) {
-      db.product_stock_ledger[productToSave.id] = Math.max(0, Math.floor(productToSave.stockCount));
+    recalculateProductRatingStats(db, productToSave.id);
+    const updatedStoredProduct = db.custom_products.find((p) => p.id === productToSave.id) || productToSave;
+    if (typeof updatedStoredProduct.stockCount === "number" && Number.isFinite(updatedStoredProduct.stockCount)) {
+      db.product_stock_ledger[updatedStoredProduct.id] = Math.max(0, Math.floor(updatedStoredProduct.stockCount));
     }
-    syncProductMediaToLibrary(db.cms, productToSave, actor);
+    syncProductMediaToLibrary(db.cms, updatedStoredProduct, actor);
     cachedBootstrapByScope.homepage = null;
     cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
@@ -23502,7 +25244,7 @@ async function startServer() {
     return res.json({
       ok: true,
       version: getDbVersion(),
-      product: productToSave,
+      product: updatedStoredProduct,
       collections: db.collections,
       redirectCreated: urlOutcome.redirectCreated
     });
@@ -24116,13 +25858,22 @@ async function startServer() {
         exchangeRatesCount: db.exchange_rates.length,
         pricingRulesCount: db.pricing_rules.length,
         customersCount: db.customers.length,
-        storeOrdersCount: db.store_orders.length
+        storeOrdersCount: db.store_orders.length,
+        paymentTransactionsCount: Array.isArray(db.payment_transactions) ? db.payment_transactions.length : 0,
+        paymentWebhookEventsCount: Array.isArray(db.payment_webhook_events) ? db.payment_webhook_events.length : 0
       }
     });
   });
   registerSeoMarketingRoutes(app, getRequestActor);
   registerCmsRoutes(app, getRequestActor);
-  registerCustomerRoutes(app, getRequestActor);
+  const invalidateStorefrontCaches = () => {
+    cachedBootstrapByScope.homepage = null;
+    cachedBootstrapByScope.full = null;
+    invalidateSitemapCache();
+  };
+  registerCustomerRoutes(app, getRequestActor, invalidateStorefrontCaches);
+  registerReviewRoutes(app, getRequestActor, invalidateStorefrontCaches);
+  registerPaymentRoutes(app, getRequestActor);
   app.use("/api", (req, res) => {
     return res.status(404).json({
       ok: false,
@@ -24361,6 +26112,7 @@ async function startServer() {
               { "@type": "ListItem", position: 3, name: matchedProd.name, item: canonicalUrl }
             ]
           };
+          const liveStats = computeReviewStatsFromList(matchedProd.id, db.customer_reviews || []);
           const productSchema = {
             "@context": "https://schema.org",
             "@type": "Product",
@@ -24377,6 +26129,15 @@ async function startServer() {
               availability: matchedProd.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
             }
           };
+          if (liveStats.totalReviews > 0 && liveStats.averageRating > 0) {
+            productSchema.aggregateRating = {
+              "@type": "AggregateRating",
+              ratingValue: String(liveStats.averageRating),
+              reviewCount: String(liveStats.totalReviews),
+              bestRating: "5",
+              worstRating: "1"
+            };
+          }
           extraJsonLd = `<script type="application/ld+json">${safeSerializeJsonForHtml(productSchema)}</script><script type="application/ld+json">${safeSerializeJsonForHtml(breadcrumbData)}</script>`;
         } else {
           const cmsFallback = findCmsMatch();
@@ -24493,6 +26254,51 @@ async function startServer() {
       ].filter(Boolean).join("\n    ");
       html = html.replace(/<\/head>/i, `    ${headInjections}
   </head>`);
+      const mpCfg = bootstrap.seoPublic?.metaPixel;
+      const safePixelId = mpCfg?.pixelId && /^\d{5,30}$/.test(mpCfg.pixelId.trim()) ? mpCfg.pixelId.trim() : "";
+      const isAdminRoute = lowerPath === "/admin" || lowerPath.startsWith("/admin/");
+      const shouldInjectInlinePixel = Boolean(
+        !isAdminRoute && mpCfg?.enabled && safePixelId && !mpCfg.requireUserConsent
+      );
+      if (shouldInjectInlinePixel) {
+        const trackPvLine = mpCfg?.enabledEvents?.PageView !== false ? `fbq('track', 'PageView', {}, { eventID: window.__BX_INITIAL_PV_EVENT_ID__ });` : "";
+        const pixelScriptBlock = [
+          "<!-- Meta Pixel Code -->",
+          "<script>",
+          "!function(f,b,e,v,n,t,s)",
+          "{if(f.fbq)return;n=f.fbq=function(){n.callMethod?",
+          "n.callMethod.apply(n,arguments):n.queue.push(arguments)};",
+          "if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';",
+          "n.queue=[];t=b.createElement(e);t.async=!0;",
+          "t.src=v;s=b.getElementsByTagName(e)[0];",
+          "s.parentNode.insertBefore(t,s)}(window, document,'script',",
+          "'https://connect.facebook.net/en_US/fbevents.js');",
+          `window.__BX_INITIAL_PIXEL_ID__='${safePixelId}';`,
+          `window.__BX_INITIAL_PV_EVENT_ID__='bx_PageView_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);`,
+          `fbq('init', '${safePixelId}');`,
+          trackPvLine,
+          "</script>",
+          "<!-- End Meta Pixel Code -->"
+        ].filter(Boolean).join("\n    ");
+        const pixelNoscriptBlock = mpCfg?.enabledEvents?.PageView !== false ? `<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${safePixelId}&ev=PageView&noscript=1" /></noscript>` : "";
+        html = html.replace(
+          /<!-- BX_META_PIXEL_SCRIPT_START -->[\s\S]*?<!-- BX_META_PIXEL_SCRIPT_END -->/i,
+          pixelScriptBlock
+        );
+        html = html.replace(
+          /<!-- BX_META_PIXEL_NOSCRIPT_START -->[\s\S]*?<!-- BX_META_PIXEL_NOSCRIPT_END -->/i,
+          pixelNoscriptBlock
+        );
+      } else {
+        html = html.replace(
+          /<!-- BX_META_PIXEL_SCRIPT_START -->[\s\S]*?<!-- BX_META_PIXEL_SCRIPT_END -->\s*/i,
+          ""
+        );
+        html = html.replace(
+          /<!-- BX_META_PIXEL_NOSCRIPT_START -->[\s\S]*?<!-- BX_META_PIXEL_NOSCRIPT_END -->\s*/i,
+          ""
+        );
+      }
       res.status(httpStatus);
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");

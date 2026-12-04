@@ -716,11 +716,20 @@ ${JSON.stringify(
                     {effectiveDesc}
                   </p>
                   <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px] text-gray-600">
-                    <span className="text-amber-500 font-bold">
-                      ★ {selectedProduct.rating?.toFixed(1) || '4.9'}
-                    </span>
-                    <span>({selectedProduct.reviewCount || 18} reviews)</span>
-                    <span>•</span>
+                    {selectedProduct.reviewCount > 0 && selectedProduct.rating > 0 ? (
+                      <>
+                        <span className="text-amber-500 font-bold">
+                          ★ {selectedProduct.rating.toFixed(2).replace(/\.00$/, '')}
+                        </span>
+                        <span>({selectedProduct.reviewCount} reviews)</span>
+                        <span>•</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-gray-400">No reviews yet</span>
+                        <span>•</span>
+                      </>
+                    )}
                     <span className="font-bold text-gray-900">
                       ৳{selectedProduct.price.toLocaleString('en-US')} BDT
                     </span>

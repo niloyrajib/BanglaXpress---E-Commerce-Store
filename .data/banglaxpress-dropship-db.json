@@ -470,12 +470,12 @@
       "connectionStatus": "connected",
       "authStatus": "oauth_token_active",
       "integrationProviderMode": "official_api",
-      "lastSyncAt": "2026-12-02T16:47:57.304Z",
+      "lastSyncAt": "2026-12-04T07:51:26.260Z",
       "lastTestedAt": "2026-11-14T18:43:10.429Z",
       "lastError": null,
       "syncInterval": "6h",
       "autoSyncEnabled": true,
-      "nextScheduledSyncAt": "2026-12-02T22:47:57.304Z",
+      "nextScheduledSyncAt": "2026-12-04T13:51:26.261Z",
       "importedProductsCount": 0,
       "activeProductsCount": 0,
       "supplierOrdersCount": 0,
@@ -542,47 +542,47 @@
     },
     {
       "supplierId": "alibaba",
-      "encryptedApiKey": "9pBzx6CKfjuZwwFk.zNuwb/H7qqZGkFSW7YMPLg==.ydvJ/AAQOwcgK5H13ll3g4ObbA==",
-      "encryptedAppSecret": "XrbuHooXO6da5B03.CBGF8G1zHR7vskSPOHyqpw==.BMYoN0wEK8ePPtkwAd3g48kiDjvn1dgQY3E=",
-      "encryptedAccessToken": "qhKW5/dUNnKSfW8y.xVV8y4rDLwR+d+JMXDJNsA==.wjYqg3t55T0q/0ixNKGrauraLnvdJHUz6b/TgW8=",
+      "encryptedApiKey": "Yqqgubj43/a6fsKi.BxNPYMHwQ4GTOGo/c+HQRw==.oSANRg==",
+      "encryptedAppSecret": "h1glfm5hCjm0cpB3.kd6XbnunRyAjzwWcqNqG9A==.LmNREw==",
+      "encryptedAccessToken": "",
       "partnerGatewayUrl": "",
-      "accountId": "bx-alibaba-b2b-enterprise",
-      "tokenExpiresAt": "2026-12-14T18:40:02.937Z",
-      "updatedAt": "2026-11-14T18:40:02.936Z",
-      "updatedBy": "BanglaXpress Vault Provisioner"
+      "accountId": "",
+      "tokenExpiresAt": null,
+      "updatedAt": "2026-12-02T19:25:39.012Z",
+      "updatedBy": "Backend Environment (.env)"
     },
     {
       "supplierId": "1688",
-      "encryptedApiKey": "/uP8YqOp+w8CQdA7.pUJC7o63OPpiGn/4vyc+hQ==.zVy/WUxQfdz/FcydDw/3tL8iyw==",
-      "encryptedAppSecret": "VoNYdHgOCvgmvlNw.KWpaRky0jAcO2f2VDGw5ew==.2bQPh505tuNVP1fmlmouN670O4la4Hot5A==",
-      "encryptedAccessToken": "Wx/JWHp17T5aAKad.TTqgQ46z/u52NxQWljgLrw==.IJ2lQuFa6SHkLOFRAFESER9TecAa3DoObW9WVkSI",
+      "encryptedApiKey": "7v3nqP7I8z4hNFcy.f/iCouguaxa5HiviXbOp8Q==.NpEKrQ==",
+      "encryptedAppSecret": "ztKFgWF7ruXII3fS.dizL00U0fQz9LRxuqEAMqw==.HGwMvg==",
+      "encryptedAccessToken": "",
       "partnerGatewayUrl": "",
-      "accountId": "bx-1688-guangzhou-hub",
-      "tokenExpiresAt": "2026-12-14T18:40:02.938Z",
-      "updatedAt": "2026-11-14T18:43:10.429Z",
-      "updatedBy": "AdminBX"
+      "accountId": "",
+      "tokenExpiresAt": null,
+      "updatedAt": "2026-12-02T19:25:39.012Z",
+      "updatedBy": "Backend Environment (.env)"
     },
     {
       "supplierId": "taobao",
-      "encryptedApiKey": "wTqJAwr9S5maLT+T.vXyTimwBiHp1EsgqHZRKwQ==.uJFiiKGPMD6L1wUZ9Bmr0Smt",
-      "encryptedAppSecret": "hxHbq/bKyWBZjbJA.hRKjbXUjK4ZJsE5uBzT6cw==.rwEEzEX74//fP7ij07mE6KXboLr0vs8=",
-      "encryptedAccessToken": "hhhCrE4rcbhpK4+t.9d6NWGqJTc57irkL9CH9Yw==.yIlLbDtd6NHUvqYlE52XIW03awOnxy3aFu4grQ==",
+      "encryptedApiKey": "8KrGccFNBI+ItTz5.c0+nQEdwBn67IgOE9KLUFA==.kF/InQ==",
+      "encryptedAppSecret": "dsBSHwCVfXr7rVpS.FzcObNRuJmQGcpqIEmcF0A==.A43GOw==",
+      "encryptedAccessToken": "",
       "partnerGatewayUrl": "",
-      "accountId": "bx-taobao-shenzhen-agent",
-      "tokenExpiresAt": "2026-12-14T18:40:02.938Z",
-      "updatedAt": "2026-11-14T18:40:02.936Z",
-      "updatedBy": "BanglaXpress Vault Provisioner"
+      "accountId": "",
+      "tokenExpiresAt": null,
+      "updatedAt": "2026-12-02T19:25:39.012Z",
+      "updatedBy": "Backend Environment (.env)"
     },
     {
       "supplierId": "tmall",
-      "encryptedApiKey": "cRW6u6XKSHB3/J7q.MdlhGcMe6iB7zsG6E0j9mg==.O4ZS+OqzR4E17z2YhVd4JeCkHsFy",
-      "encryptedAppSecret": "e4sF/NAnNNe3pL8f.HhIAO7tqBsFRBt/VFsOkiA==.mCgTBr3DjQaFV9l1xBmI7jGXhqahqnuVkg==",
-      "encryptedAccessToken": "Uc66QiKjjYbpRobz.EtJSVJ8vCS8ScJCLbsdQBQ==.oCUhwJ/ArP1iuxgNeklwLoLz4Y0euF0YZ4wlKH9Tug==",
+      "encryptedApiKey": "uQYQAN6+v4CZ08Pb.AAaTv7gStXdeJ7hk6OPwbQ==.oMpNrA==",
+      "encryptedAppSecret": "jYVjcHjFspbqE0Wp.pkdzy4F39RnmhGPbKQxlXQ==.LS0cRg==",
+      "encryptedAccessToken": "",
       "partnerGatewayUrl": "",
-      "accountId": "bx-tmall-brand-flagship",
-      "tokenExpiresAt": "2026-12-14T18:40:02.938Z",
-      "updatedAt": "2026-11-14T18:40:02.936Z",
-      "updatedBy": "BanglaXpress Vault Provisioner"
+      "accountId": "",
+      "tokenExpiresAt": null,
+      "updatedAt": "2026-12-02T19:25:39.012Z",
+      "updatedBy": "Backend Environment (.env)"
     }
   ],
   "supplier_products": [
@@ -730,6 +730,34 @@
   "supplier_price_history": [],
   "supplier_inventory_history": [],
   "supplier_sync_logs": [
+    {
+      "id": "sync-1796370686260-42",
+      "supplierId": "1688",
+      "trigger": "scheduled",
+      "status": "success",
+      "productsChecked": 0,
+      "productsUpdated": 0,
+      "unavailableDetected": 0,
+      "errorCount": 0,
+      "durationMs": 2,
+      "message": "No imported products queued for this supplier yet.",
+      "startedAt": "2026-12-04T07:51:26.259Z",
+      "finishedAt": "2026-12-04T07:51:26.260Z"
+    },
+    {
+      "id": "sync-1796334540742-925",
+      "supplierId": "1688",
+      "trigger": "scheduled",
+      "status": "success",
+      "productsChecked": 0,
+      "productsUpdated": 0,
+      "unavailableDetected": 0,
+      "errorCount": 0,
+      "durationMs": 1,
+      "message": "No imported products queued for this supplier yet.",
+      "startedAt": "2026-12-03T21:49:00.741Z",
+      "finishedAt": "2026-12-03T21:49:00.742Z"
+    },
     {
       "id": "sync-1796230077304-742",
       "supplierId": "1688",
@@ -939,6 +967,708 @@
     }
   ],
   "integration_logs": [
+    {
+      "id": "log-1796370686261-946",
+      "timestamp": "2026-12-04T07:51:26.261Z",
+      "actor": "Sync Scheduler",
+      "actorRole": "inventory_manager",
+      "supplierId": "1688",
+      "action": "Scheduled price & stock sync (success)",
+      "category": "sync",
+      "status": "success",
+      "details": "No imported products queued for this supplier yet."
+    },
+    {
+      "id": "log-1796336194556-116",
+      "timestamp": "2026-12-03T22:16:34.557Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (3★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-8 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 9"
+    },
+    {
+      "id": "log-1796336194551-498",
+      "timestamp": "2026-12-03T22:16:34.551Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-7 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 8"
+    },
+    {
+      "id": "log-1796336194546-503",
+      "timestamp": "2026-12-03T22:16:34.546Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-6 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 7"
+    },
+    {
+      "id": "log-1796336194540-951",
+      "timestamp": "2026-12-03T22:16:34.540Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-5 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 6"
+    },
+    {
+      "id": "log-1796336194535-588",
+      "timestamp": "2026-12-03T22:16:34.535Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-4 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 5"
+    },
+    {
+      "id": "log-1796336194531-905",
+      "timestamp": "2026-12-03T22:16:34.531Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-3 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 4"
+    },
+    {
+      "id": "log-1796336194526-673",
+      "timestamp": "2026-12-03T22:16:34.526Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-2 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 3"
+    },
+    {
+      "id": "log-1796336194521-350",
+      "timestamp": "2026-12-03T22:16:34.521Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-1 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 2"
+    },
+    {
+      "id": "log-1796336194515-645",
+      "timestamp": "2026-12-03T22:16:34.515Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796336194430-0 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 1"
+    },
+    {
+      "id": "log-1796336194510-995",
+      "timestamp": "2026-12-03T22:16:34.510Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796336194409-c503e6 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Beta"
+    },
+    {
+      "id": "log-1796336194497-698",
+      "timestamp": "2026-12-03T22:16:34.497Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review rejected: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796336194409-c503e6 by QA Customer Beta (4★) marked rejected"
+    },
+    {
+      "id": "log-1796336194448-60",
+      "timestamp": "2026-12-03T22:16:34.448Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796336194409-c503e6 by QA Customer Beta (4★) marked approved"
+    },
+    {
+      "id": "log-1796336194416-593",
+      "timestamp": "2026-12-03T22:16:34.416Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796336194409-c503e6 by QA Customer Beta (4★) marked approved"
+    },
+    {
+      "id": "log-1796336194364-603",
+      "timestamp": "2026-12-03T22:16:34.364Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Replied to review for Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796336194308-5355d5 by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796336194358-299",
+      "timestamp": "2026-12-03T22:16:34.358Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796336194308-5355d5 by QA Customer Alpha (4★) marked approved"
+    },
+    {
+      "id": "log-1796335998165-771",
+      "timestamp": "2026-12-03T22:13:18.165Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (3★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-8 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 9"
+    },
+    {
+      "id": "log-1796335998160-133",
+      "timestamp": "2026-12-03T22:13:18.160Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-7 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 8"
+    },
+    {
+      "id": "log-1796335998156-171",
+      "timestamp": "2026-12-03T22:13:18.156Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-6 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 7"
+    },
+    {
+      "id": "log-1796335998150-344",
+      "timestamp": "2026-12-03T22:13:18.150Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-5 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 6"
+    },
+    {
+      "id": "log-1796335998145-486",
+      "timestamp": "2026-12-03T22:13:18.145Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-4 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 5"
+    },
+    {
+      "id": "log-1796335998140-118",
+      "timestamp": "2026-12-03T22:13:18.140Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-3 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 4"
+    },
+    {
+      "id": "log-1796335998136-23",
+      "timestamp": "2026-12-03T22:13:18.136Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-2 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 3"
+    },
+    {
+      "id": "log-1796335998130-867",
+      "timestamp": "2026-12-03T22:13:18.130Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-1 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 2"
+    },
+    {
+      "id": "log-1796335998126-886",
+      "timestamp": "2026-12-03T22:13:18.126Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335998030-0 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 1"
+    },
+    {
+      "id": "log-1796335998121-871",
+      "timestamp": "2026-12-03T22:13:18.121Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796335998002-d24e0f on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Beta"
+    },
+    {
+      "id": "log-1796335998116-654",
+      "timestamp": "2026-12-03T22:13:18.116Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796335997921-390008 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335998047-501",
+      "timestamp": "2026-12-03T22:13:18.047Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335998002-d24e0f by QA Customer Beta (4★) marked approved"
+    },
+    {
+      "id": "log-1796335998012-164",
+      "timestamp": "2026-12-03T22:13:18.012Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335998002-d24e0f by QA Customer Beta (4★) marked approved"
+    },
+    {
+      "id": "log-1796335997961-369",
+      "timestamp": "2026-12-03T22:13:17.961Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Replied to review for Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335997921-390008 by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335997953-11",
+      "timestamp": "2026-12-03T22:13:17.953Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335997921-390008 by QA Customer Alpha (4★) marked approved"
+    },
+    {
+      "id": "log-1796335954613-383",
+      "timestamp": "2026-12-03T22:12:34.613Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (3★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-8 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 9"
+    },
+    {
+      "id": "log-1796335954608-776",
+      "timestamp": "2026-12-03T22:12:34.608Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-7 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 8"
+    },
+    {
+      "id": "log-1796335954603-259",
+      "timestamp": "2026-12-03T22:12:34.603Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-6 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 7"
+    },
+    {
+      "id": "log-1796335954599-362",
+      "timestamp": "2026-12-03T22:12:34.599Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-5 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 6"
+    },
+    {
+      "id": "log-1796335954592-786",
+      "timestamp": "2026-12-03T22:12:34.592Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-4 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 5"
+    },
+    {
+      "id": "log-1796335954587-549",
+      "timestamp": "2026-12-03T22:12:34.587Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-3 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 4"
+    },
+    {
+      "id": "log-1796335954582-459",
+      "timestamp": "2026-12-03T22:12:34.582Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-2 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 3"
+    },
+    {
+      "id": "log-1796335954575-739",
+      "timestamp": "2026-12-03T22:12:34.575Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-1 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 2"
+    },
+    {
+      "id": "log-1796335954570-278",
+      "timestamp": "2026-12-03T22:12:34.570Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335954518-0 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 1"
+    },
+    {
+      "id": "log-1796335954565-323",
+      "timestamp": "2026-12-03T22:12:34.565Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796335954492-c87602 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Beta"
+    },
+    {
+      "id": "log-1796335954559-917",
+      "timestamp": "2026-12-03T22:12:34.559Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796335954417-e172f4 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335954534-216",
+      "timestamp": "2026-12-03T22:12:34.534Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335954492-c87602 by QA Customer Beta (4★) marked approved"
+    },
+    {
+      "id": "log-1796335954500-396",
+      "timestamp": "2026-12-03T22:12:34.500Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335954492-c87602 by QA Customer Beta (4★) marked approved"
+    },
+    {
+      "id": "log-1796335954451-451",
+      "timestamp": "2026-12-03T22:12:34.451Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Replied to review for Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335954417-e172f4 by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335954444-288",
+      "timestamp": "2026-12-03T22:12:34.444Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335954417-e172f4 by QA Customer Alpha (4★) marked approved"
+    },
+    {
+      "id": "log-1796335900335-327",
+      "timestamp": "2026-12-03T22:11:40.335Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (3★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-8 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 9"
+    },
+    {
+      "id": "log-1796335900331-328",
+      "timestamp": "2026-12-03T22:11:40.331Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-7 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 8"
+    },
+    {
+      "id": "log-1796335900327-775",
+      "timestamp": "2026-12-03T22:11:40.327Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-6 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 7"
+    },
+    {
+      "id": "log-1796335900322-169",
+      "timestamp": "2026-12-03T22:11:40.322Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-5 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 6"
+    },
+    {
+      "id": "log-1796335900318-450",
+      "timestamp": "2026-12-03T22:11:40.318Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-4 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 5"
+    },
+    {
+      "id": "log-1796335900313-587",
+      "timestamp": "2026-12-03T22:11:40.313Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-3 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 4"
+    },
+    {
+      "id": "log-1796335900309-272",
+      "timestamp": "2026-12-03T22:11:40.309Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-2 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 3"
+    },
+    {
+      "id": "log-1796335900304-823",
+      "timestamp": "2026-12-03T22:11:40.304Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-1 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 2"
+    },
+    {
+      "id": "log-1796335900299-924",
+      "timestamp": "2026-12-03T22:11:40.300Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (5★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review QA-REV-1796335900245-0 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Reviewer 1"
+    },
+    {
+      "id": "log-1796335900294-864",
+      "timestamp": "2026-12-03T22:11:40.294Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796335900226-9d79aa on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Beta"
+    },
+    {
+      "id": "log-1796335900289-214",
+      "timestamp": "2026-12-03T22:11:40.289Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796335900144-9297f1 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335900261-666",
+      "timestamp": "2026-12-03T22:11:40.261Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335900226-9d79aa by QA Customer Beta (4★) marked approved"
+    },
+    {
+      "id": "log-1796335900232-799",
+      "timestamp": "2026-12-03T22:11:40.232Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335900226-9d79aa by QA Customer Beta (4★) marked approved"
+    },
+    {
+      "id": "log-1796335900180-227",
+      "timestamp": "2026-12-03T22:11:40.180Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Replied to review for Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335900144-9297f1 by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335900174-923",
+      "timestamp": "2026-12-03T22:11:40.174Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335900144-9297f1 by QA Customer Alpha (4★) marked approved"
+    },
+    {
+      "id": "log-1796335808599-892",
+      "timestamp": "2026-12-03T22:10:08.599Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796335808586-c49de8 on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Beta"
+    },
+    {
+      "id": "log-1796335808595-374",
+      "timestamp": "2026-12-03T22:10:08.595Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Deleted customer review (4★)",
+      "category": "publish",
+      "status": "warning",
+      "details": "Deleted review rev-1796335808511-873cce on Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335808546-733",
+      "timestamp": "2026-12-03T22:10:08.546Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Replied to review for Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335808511-873cce by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335808538-757",
+      "timestamp": "2026-12-03T22:10:08.538Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335808511-873cce by QA Customer Alpha (4★) marked approved"
+    },
+    {
+      "id": "log-1796335758759-631",
+      "timestamp": "2026-12-03T22:09:18.759Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Replied to review for Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335758717-0037ad by QA Customer Alpha"
+    },
+    {
+      "id": "log-1796335758751-396",
+      "timestamp": "2026-12-03T22:09:18.751Z",
+      "actor": "QA Admin",
+      "actorRole": "super_admin",
+      "action": "Review approved: Multi-Function Foldable Laptop & Tablet Stand – Portable Adjustable Desk Stand",
+      "category": "publish",
+      "status": "success",
+      "details": "Review rev-1796335758717-0037ad by QA Customer Alpha (4★) marked approved"
+    },
+    {
+      "id": "log-1796334540742-437",
+      "timestamp": "2026-12-03T21:49:00.742Z",
+      "actor": "Sync Scheduler",
+      "actorRole": "inventory_manager",
+      "supplierId": "1688",
+      "action": "Scheduled price & stock sync (success)",
+      "category": "sync",
+      "status": "success",
+      "details": "No imported products queued for this supplier yet."
+    },
+    {
+      "id": "log-1796238690884-214",
+      "timestamp": "2026-12-02T19:11:30.884Z",
+      "actor": "AdminBX (Super Admin)",
+      "actorRole": "super_admin",
+      "action": "Updated Meta Pixel & Conversions API configuration",
+      "category": "security",
+      "status": "success",
+      "details": "Pixel ID: 1403167605017591"
+    },
+    {
+      "id": "log-1796237564671-740",
+      "timestamp": "2026-12-02T18:52:44.671Z",
+      "actor": "AdminBX (Super Admin)",
+      "actorRole": "super_admin",
+      "action": "Updated Meta Pixel & Conversions API configuration",
+      "category": "security",
+      "status": "success",
+      "details": "Pixel ID: 1403167605017591"
+    },
     {
       "id": "log-1796233379042-939",
       "timestamp": "2026-12-02T17:42:59.042Z",
@@ -2983,20 +3713,20 @@
       {
         "provider": "meta_pixel",
         "accountLabel": "Meta Pixel & Conversions API",
-        "propertyOrAccountId": "",
-        "encryptedAccessToken": "",
+        "propertyOrAccountId": "1403167605017591",
+        "encryptedAccessToken": "yOrzGrJoLN4igJvN.gCygZGxmyTrZHsX7eV1/xw==.zbfhfG8PCMm0BPNwjUii7zaehEh7Y0XkpvDNIZ5lPOOUwQj0ZmiP6xE2lu1o4SsS6qmeGpe+tfvap0sc6g3JFXu/lbKY+prKk3m24DAPF0+nk9pDMIKltzZMrFukLUvj79rpMmIQa6ECSp47aPMedrqT3Rp66wCgcGbu1RZStA0TXHmQQWKblREFNGjTKI2AzND/peyAOGSOoIMZ7X6ueJZrQxTGrl+6BI+Z79P0QhcY49NuBPj/a6njeWztNbUV++421mib+nI5CAkm",
         "encryptedRefreshToken": "",
         "encryptedApiKey": "",
         "encryptedClientId": "",
         "encryptedClientSecret": "",
         "tokenExpiresAt": null,
-        "connected": false,
-        "status": "not_connected",
+        "connected": true,
+        "status": "connected",
         "lastSyncedAt": null,
-        "lastTestedAt": null,
+        "lastTestedAt": "2026-12-02T19:26:16.870Z",
         "lastError": null,
-        "updatedAt": null,
-        "updatedBy": null
+        "updatedAt": "2026-12-02T19:11:30.882Z",
+        "updatedBy": "AdminBX (Super Admin)"
       },
       {
         "provider": "meta_ads",
@@ -3018,13 +3748,14 @@
       }
     ],
     "metaPixel": {
-      "pixelId": "",
-      "enabled": false,
-      "capiEnabled": false,
+      "pixelId": "1403167605017591",
+      "pageId": "1202988032893799",
+      "enabled": true,
+      "capiEnabled": true,
       "hasCapiAccessToken": false,
       "maskedCapiToken": "",
-      "testEventCode": "",
-      "requireUserConsent": true,
+      "testEventCode": "TEST52276",
+      "requireUserConsent": false,
       "consentBannerText": "BanglaXpress uses cookies and privacy-safe analytics to improve your shopping experience and measure marketing performance.",
       "enabledEvents": {
         "PageView": true,
@@ -3039,11 +3770,231 @@
       },
       "deduplicationEnabled": true,
       "orderPurchaseDedupEnabled": true,
-      "updatedAt": "2026-11-20T09:21:51.094Z",
-      "updatedBy": "System Default"
+      "updatedAt": "2026-12-02T19:11:30.882Z",
+      "updatedBy": "AdminBX (Super Admin)"
     },
-    "encryptedMetaCapiToken": "",
+    "encryptedMetaCapiToken": "yOrzGrJoLN4igJvN.gCygZGxmyTrZHsX7eV1/xw==.zbfhfG8PCMm0BPNwjUii7zaehEh7Y0XkpvDNIZ5lPOOUwQj0ZmiP6xE2lu1o4SsS6qmeGpe+tfvap0sc6g3JFXu/lbKY+prKk3m24DAPF0+nk9pDMIKltzZMrFukLUvj79rpMmIQa6ECSp47aPMedrqT3Rp66wCgcGbu1RZStA0TXHmQQWKblREFNGjTKI2AzND/peyAOGSOoIMZ7X6ueJZrQxTGrl+6BI+Z79P0QhcY49NuBPj/a6njeWztNbUV++421mib+nI5CAkm",
     "metaPixelEvents": [
+      {
+        "id": "mpe-1796371505584-365",
+        "timestamp": "2026-12-04T08:05:05.394Z",
+        "eventName": "ViewContent",
+        "eventId": "bx_ViewContent_1796371506010_yospih",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "valueBDT": 1390,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/smart-watches/t900-ultra-2-smartwatch",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796371505518-81",
+        "timestamp": "2026-12-04T08:05:05.282Z",
+        "eventName": "ViewContent",
+        "eventId": "bx_ViewContent_1796371505878_9ljvl7",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "valueBDT": 1390,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/smart-watches/t900-ultra-2-smartwatch",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796371505387-539",
+        "timestamp": "2026-12-04T08:05:05.162Z",
+        "eventName": "PageView",
+        "eventId": "bx_PageView_1796371505795_kz2ub6",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/smart-watches/t900-ultra-2-smartwatch",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796371395080-902",
+        "timestamp": "2026-12-04T08:03:14.889Z",
+        "eventName": "ViewContent",
+        "eventId": "bx_ViewContent_1796371395472_rfnday",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "valueBDT": 1390,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/smart-watches/t900-ultra-2-smartwatch",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796371394881-619",
+        "timestamp": "2026-12-04T08:03:14.652Z",
+        "eventName": "ViewContent",
+        "eventId": "bx_ViewContent_1796371395183_uxk59g",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "valueBDT": 1390,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/smart-watches/t900-ultra-2-smartwatch",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796371394687-891",
+        "timestamp": "2026-12-04T08:03:14.428Z",
+        "eventName": "PageView",
+        "eventId": "bx_PageView_1796371395077_2mgzls",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/smart-watches/t900-ultra-2-smartwatch",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796335253219-486",
+        "timestamp": "2026-12-03T22:00:52.984Z",
+        "eventName": "PageView",
+        "eventId": "bx_PageView_1796335253261_gr5340",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796334821106-526",
+        "timestamp": "2026-12-03T21:53:40.786Z",
+        "eventName": "PageView",
+        "eventId": "bx_PageView_1796334821138_9eymsa",
+        "source": "browser_and_server",
+        "browserFired": true,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://ais-dev-ujiog5qxydlryqm2afr5yl-487711746798.asia-east1.run.app/",
+        "eventMatchQualityEstimate": 2.8,
+        "matchedParams": [
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796239577286-658",
+        "timestamp": "2026-12-02T19:26:16.871Z",
+        "eventName": "PageView",
+        "eventId": "bx_test_1796239576871",
+        "source": "test_event",
+        "browserFired": false,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "currency": "BDT",
+        "pageUrl": "https://banglaxpress.store",
+        "eventMatchQualityEstimate": 7.5,
+        "matchedParams": [
+          "em (hashed)",
+          "ph (hashed)",
+          "ct (hashed)",
+          "country (hashed)",
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796239501474-682",
+        "timestamp": "2026-12-02T19:25:01.218Z",
+        "eventName": "PageView",
+        "eventId": "bx_test_1796239501217",
+        "source": "test_event",
+        "browserFired": false,
+        "serverSent": false,
+        "serverStatus": "failed",
+        "httpStatus": 400,
+        "errorMessage": "Invalid parameter",
+        "currency": "BDT",
+        "pageUrl": "https://banglaxpress.store",
+        "eventMatchQualityEstimate": 2,
+        "matchedParams": [],
+        "duplicateDetected": false
+      },
+      {
+        "id": "mpe-1796238691894-821",
+        "timestamp": "2026-12-02T19:11:31.077Z",
+        "eventName": "ViewContent",
+        "eventId": "bx_test_1796238691076",
+        "source": "test_event",
+        "browserFired": false,
+        "serverSent": true,
+        "serverStatus": "sent",
+        "httpStatus": 200,
+        "valueBDT": 990,
+        "currency": "BDT",
+        "pageUrl": "https://banglaxpress.store",
+        "eventMatchQualityEstimate": 7.5,
+        "matchedParams": [
+          "em (hashed)",
+          "ph (hashed)",
+          "ct (hashed)",
+          "country (hashed)",
+          "client_ip",
+          "user_agent"
+        ],
+        "duplicateDetected": false
+      },
       {
         "id": "mpe-1795167111475-295",
         "timestamp": "2026-11-20T09:31:51.475Z",
@@ -3184,6 +4135,14 @@
       "ORD-TEST-DEDUP-999"
     ],
     "recentEventIds": [
+      "bx_ViewContent_1796371506010_yospih",
+      "bx_ViewContent_1796371505878_9ljvl7",
+      "bx_PageView_1796371505795_kz2ub6",
+      "bx_ViewContent_1796371395472_rfnday",
+      "bx_ViewContent_1796371395183_uxk59g",
+      "bx_PageView_1796371395077_2mgzls",
+      "bx_PageView_1796335253261_gr5340",
+      "bx_PageView_1796334821138_9eymsa",
       "bx_verify_dedup_1",
       "bx_test_dedup_99",
       "bx_test_dedup_1"
@@ -3298,7 +4257,7 @@
       "dailySeoReportEnabled": false,
       "weeklyPerformanceReportEnabled": true,
       "monthlyMarketingSummaryEnabled": true,
-      "recipientEmail": "admin@banglaxpress.store",
+      "recipientEmail": "support@banglaxpress.store",
       "lastDispatchedAt": null
     },
     "alertRules": [
@@ -3349,6 +4308,60 @@
       }
     ],
     "syncLogs": [
+      {
+        "id": "seo-log-1796239577287-83",
+        "timestamp": "2026-12-02T19:26:17.287Z",
+        "provider": "meta_pixel",
+        "action": "Connection test for Meta Pixel & Conversions API",
+        "status": "success",
+        "details": "Meta CAPI test event accepted by Graph API (HTTP 200).",
+        "actor": "AdminBX (Super Admin)"
+      },
+      {
+        "id": "seo-log-1796239533028-644",
+        "timestamp": "2026-12-02T19:25:33.028Z",
+        "provider": "seo_audit",
+        "action": "Updated automated report schedule & alert rules",
+        "status": "success",
+        "details": "Recipient: support@banglaxpress.store",
+        "actor": "AdminBX (Super Admin)"
+      },
+      {
+        "id": "seo-log-1796239501474-61",
+        "timestamp": "2026-12-02T19:25:01.474Z",
+        "provider": "meta_pixel",
+        "action": "Connection test for Meta Pixel & Conversions API",
+        "status": "error",
+        "details": "Invalid parameter",
+        "actor": "AdminBX (Super Admin)"
+      },
+      {
+        "id": "seo-log-1796238691894-29",
+        "timestamp": "2026-12-02T19:11:31.894Z",
+        "provider": "meta_pixel",
+        "action": "Dispatched test Meta CAPI event (ViewContent)",
+        "status": "success",
+        "details": "HTTP 200 · Event ID: bx_test_1796238691076",
+        "actor": "AdminBX (Super Admin)"
+      },
+      {
+        "id": "seo-log-1796238690884-332",
+        "timestamp": "2026-12-02T19:11:30.884Z",
+        "provider": "meta_pixel",
+        "action": "Updated Meta Pixel & CAPI settings (Pixel ID: 1403167605017591)",
+        "status": "success",
+        "details": "Browser Pixel: On · Server CAPI: On · Dedup: On",
+        "actor": "AdminBX (Super Admin)"
+      },
+      {
+        "id": "seo-log-1796237564671-969",
+        "timestamp": "2026-12-02T18:52:44.671Z",
+        "provider": "meta_pixel",
+        "action": "Updated Meta Pixel & CAPI settings (Pixel ID: 1403167605017591)",
+        "status": "success",
+        "details": "Browser Pixel: On · Server CAPI: Off · Dedup: On",
+        "actor": "AdminBX (Super Admin)"
+      },
       {
         "id": "seo-log-1796233404722-748",
         "timestamp": "2026-12-02T17:43:24.722Z",
@@ -5944,14 +6957,14 @@
       "category": "Marketing & Analytics",
       "description": "Server-side Conversions API (CAPI) & Purchase event deduplication.",
       "developer": "Meta Platforms",
-      "connected": false,
+      "connected": true,
       "endpointUrl": "https://graph.facebook.com",
       "fields": [
         {
           "key": "pixelId",
           "label": "Meta Pixel ID",
           "type": "text",
-          "value": "",
+          "value": "1403167605017591",
           "placeholder": "e.g. 123456789012345"
         },
         {
@@ -5959,7 +6972,8 @@
           "label": "Conversions API Token",
           "type": "password",
           "value": "",
-          "placeholder": "EAAB..."
+          "placeholder": "EAAB...",
+          "encryptedValue": "yOrzGrJoLN4igJvN.gCygZGxmyTrZHsX7eV1/xw==.zbfhfG8PCMm0BPNwjUii7zaehEh7Y0XkpvDNIZ5lPOOUwQj0ZmiP6xE2lu1o4SsS6qmeGpe+tfvap0sc6g3JFXu/lbKY+prKk3m24DAPF0+nk9pDMIKltzZMrFukLUvj79rpMmIQa6ECSp47aPMedrqT3Rp66wCgcGbu1RZStA0TXHmQQWKblREFNGjTKI2AzND/peyAOGSOoIMZ7X6ueJZrQxTGrl+6BI+Z79P0QhcY49NuBPj/a6njeWztNbUV++421mib+nI5CAkm"
         }
       ]
     },
@@ -6142,10 +7156,54 @@
       "passwordHash": "0d5388334841eeaafef263520b93a680:bc715e9938a194ee5a1c963ebc3094c3a081de81bdb23bffab654767dc56dab3da6f0845a6de8e426536d855a7ae65f8c6b13b392e5fda50d6888a9edf61d4fd",
       "createdAt": "2026-12-01T12:19:35.819Z",
       "updatedAt": "2026-12-01T12:19:35.819Z",
-      "lastLoginAt": "2026-12-02T17:42:52.126Z"
+      "lastLoginAt": "2026-12-02T19:26:16.773Z"
     }
   ],
   "admin_sessions": [
+    {
+      "tokenHash": "b96ee07db0a9974fb818d2ed7764e3f084659abb5f4dfa42a90df3ee0ee432c3",
+      "adminId": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-02T19:26:16.774Z",
+      "expiresAt": "2026-12-09T19:26:16.774Z",
+      "lastActiveAt": "2026-12-02T19:26:16.774Z"
+    },
+    {
+      "tokenHash": "bb6ab492df0b0afdbf31823c5f47f7c6db67305896d0cfc5e2b1f25c1fb2b4a9",
+      "adminId": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-02T19:24:41.293Z",
+      "expiresAt": "2026-12-09T19:24:41.293Z",
+      "lastActiveAt": "2026-12-02T19:24:41.293Z"
+    },
+    {
+      "tokenHash": "c99e51abc465604f9b8044086c67a9b40f0138e85dbcd7f3bf6a666bdbe9f6e3",
+      "adminId": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-02T19:11:30.782Z",
+      "expiresAt": "2026-12-09T19:11:30.782Z",
+      "lastActiveAt": "2026-12-02T19:11:30.782Z"
+    },
+    {
+      "tokenHash": "d536c9b1e4be2739480653c2899af38226ef4b5b48020908247726070b0aef55",
+      "adminId": "adm-primary-01",
+      "username": "AdminBX",
+      "displayName": "AdminBX (Super Admin)",
+      "role": "super_admin",
+      "cmsRole": "super_admin",
+      "createdAt": "2026-12-02T18:52:44.648Z",
+      "expiresAt": "2026-12-09T18:52:44.648Z",
+      "lastActiveAt": "2026-12-02T18:52:44.648Z"
+    },
     {
       "tokenHash": "ce7f6bb02dba708df3ee785188070300a0375e6b1edf0bbc00d90a7a0104a3fb",
       "adminId": "adm-primary-01",
@@ -6257,8 +7315,8 @@
       "price": 899,
       "originalPrice": 1450,
       "discountPercent": 38,
-      "rating": 4.9,
-      "reviewCount": 26,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=800&auto=format&fit=crop&q=80",
@@ -6410,8 +7468,8 @@
       "price": 1390,
       "originalPrice": 2250,
       "discountPercent": 38,
-      "rating": 4.8,
-      "reviewCount": 142,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?w=800&auto=format&fit=crop&q=80",
@@ -6498,8 +7556,8 @@
       "price": 890,
       "originalPrice": 1450,
       "discountPercent": 39,
-      "rating": 4.9,
-      "reviewCount": 284,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1606220588913-b3aacb4d2f46?w=800&auto=format&fit=crop&q=80"
@@ -6564,8 +7622,8 @@
       "price": 2350,
       "originalPrice": 3200,
       "discountPercent": 27,
-      "rating": 4.9,
-      "reviewCount": 95,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80"
@@ -6624,8 +7682,8 @@
       "price": 1850,
       "originalPrice": 2600,
       "discountPercent": 29,
-      "rating": 4.7,
-      "reviewCount": 167,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1609592424368-23f261905ea5?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80"
@@ -6685,8 +7743,8 @@
       "price": 680,
       "originalPrice": 1200,
       "discountPercent": 43,
-      "rating": 4.8,
-      "reviewCount": 312,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1621607512214-68297480165e?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=800&auto=format&fit=crop&q=80"
@@ -6746,8 +7804,8 @@
       "price": 490,
       "originalPrice": 850,
       "discountPercent": 42,
-      "rating": 4.7,
-      "reviewCount": 88,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?w=800&auto=format&fit=crop&q=80"
@@ -6809,8 +7867,8 @@
       "price": 590,
       "originalPrice": 1150,
       "discountPercent": 48,
-      "rating": 4.6,
-      "reviewCount": 145,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=800&auto=format&fit=crop&q=80"
@@ -6867,8 +7925,8 @@
       "price": 750,
       "originalPrice": 1250,
       "discountPercent": 40,
-      "rating": 4.8,
-      "reviewCount": 215,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1517256064527-09c73fc73e38?w=800&auto=format&fit=crop&q=80"
@@ -6922,8 +7980,8 @@
       "price": 1190,
       "originalPrice": 1850,
       "discountPercent": 35,
-      "rating": 4.9,
-      "reviewCount": 198,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1517404215738-15263e9f9178?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1543783207-ec64e4d95325?w=800&auto=format&fit=crop&q=80"
@@ -6983,8 +8041,8 @@
       "price": 1550,
       "originalPrice": 2200,
       "discountPercent": 29,
-      "rating": 4.7,
-      "reviewCount": 76,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=800&auto=format&fit=crop&q=80"
@@ -7038,8 +8096,8 @@
       "price": 6490,
       "originalPrice": 8500,
       "discountPercent": 23,
-      "rating": 4.9,
-      "reviewCount": 54,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?w=800&auto=format&fit=crop&q=80"
@@ -7093,8 +8151,8 @@
       "price": 850,
       "originalPrice": 1350,
       "discountPercent": 37,
-      "rating": 4.6,
-      "reviewCount": 118,
+      "rating": 0,
+      "reviewCount": 0,
       "images": [
         "https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80",
         "https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?w=800&auto=format&fit=crop&q=80"
@@ -7197,13 +8255,225 @@
   "customers": [],
   "customer_addresses": [],
   "customer_payment_options": [],
-  "customer_sessions": [],
-  "customer_verifications": [],
+  "customer_sessions": [
+    {
+      "id": "sess-1796335708666-d2cf",
+      "customerId": "BX-C-534799629",
+      "tokenHash": "4b5292fe79ad2bc015b29bba26459fd8eb26a6f0c573dd1e57d2b054e39824fb",
+      "expiresAt": "2026-12-10T22:08:28.666Z",
+      "createdAt": "2026-12-03T22:08:28.581Z",
+      "lastActiveAt": "2026-12-03T22:08:28.581Z",
+      "ipAddress": "127.0.0.1",
+      "userAgent": "node",
+      "revokedAt": null
+    }
+  ],
+  "customer_verifications": [
+    {
+      "id": "ver-1796336194289-fc4c",
+      "customerId": "BX-C-34796E915",
+      "purpose": "email_verify",
+      "email": "qa_beta_1796336194118@gmail.com",
+      "tokenHash": "b12f59c7898904a44e6e5e30a75471fa1c3daae158152f660a7f2fba6cfdc7b6",
+      "otpHash": "ccf4b02ed7c6fe7e65e7809b3a842843dfc444691fff3a0ccc63ff33e4594b7e",
+      "expiresAt": "2026-12-03T22:46:34.289Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:16:34.221Z",
+      "createdAt": "2026-12-03T22:16:34.221Z"
+    },
+    {
+      "id": "ver-1796336194203-1acb",
+      "customerId": "BX-C-423230496",
+      "purpose": "email_verify",
+      "email": "qa_alpha_1796336194118@gmail.com",
+      "tokenHash": "ce2ddc806f5340bff2dfbfac563bd90046d52c4217f6a8b8adaa7250cccbb402",
+      "otpHash": "1f50e305cd2e7496056a4aa9724464730f80b086dbd97f3bbf64ef2c5fdf6b7c",
+      "expiresAt": "2026-12-03T22:46:34.203Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:16:34.125Z",
+      "createdAt": "2026-12-03T22:16:34.125Z"
+    },
+    {
+      "id": "ver-1796335997667-5be1",
+      "customerId": "BX-C-19019D873",
+      "purpose": "email_verify",
+      "email": "qa_beta_1796335997273@gmail.com",
+      "tokenHash": "2765033ffa0fe8db361f46266cc46150186cc77641fb4070f2aded539b5dcb34",
+      "otpHash": "378939b256229bb1891032da95269b4d54497096b15abe0adfd553bea92c31c7",
+      "expiresAt": "2026-12-03T22:43:17.667Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:13:17.620Z",
+      "createdAt": "2026-12-03T22:13:17.620Z"
+    },
+    {
+      "id": "ver-1796335997325-9245",
+      "customerId": "BX-C-30909ECE3",
+      "purpose": "email_verify",
+      "email": "qa_alpha_1796335997273@gmail.com",
+      "tokenHash": "0354c34390b5c0830581fa1d659dd183ad3c82c8fcbc68afed01ed0d2db15874",
+      "otpHash": "98e81082d8b06c2ec5b3659ae07306573aec8ae91cd27165b9daa2e7bb02701b",
+      "expiresAt": "2026-12-03T22:43:17.325Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:13:17.275Z",
+      "createdAt": "2026-12-03T22:13:17.275Z"
+    },
+    {
+      "id": "ver-1796335954155-6f3d",
+      "customerId": "BX-C-442992D89",
+      "purpose": "email_verify",
+      "email": "qa_beta_1796335953729@gmail.com",
+      "tokenHash": "8fed0db9c2fb0ddcc772fec19da181f96698f48fdd3b72c316efcad2bae6e6c8",
+      "otpHash": "d85b7ca0612edd0c821b9d1552ef01433fd27d5531ce6fec5108fc6d4229a138",
+      "expiresAt": "2026-12-03T22:42:34.156Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:12:34.104Z",
+      "createdAt": "2026-12-03T22:12:34.104Z"
+    },
+    {
+      "id": "ver-1796335953796-10ed",
+      "customerId": "BX-C-479402CDC",
+      "purpose": "email_verify",
+      "email": "qa_alpha_1796335953729@gmail.com",
+      "tokenHash": "ce91f1dff7ef9c432d6ada4a7c61b0121182293bb5afa4140280d20fa45d4422",
+      "otpHash": "208fdedfa0be2f7538acbdfdf8caff3cc2d89f6f1b53dbdd52be03f7a406e400",
+      "expiresAt": "2026-12-03T22:42:33.796Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:12:33.732Z",
+      "createdAt": "2026-12-03T22:12:33.732Z"
+    },
+    {
+      "id": "ver-1796335899865-7c2e",
+      "customerId": "BX-C-407743153",
+      "purpose": "email_verify",
+      "email": "qa_beta_1796335898897@gmail.com",
+      "tokenHash": "fc1c1ee28b66a2ad68fc78d2c533ed3656540ce129c250f5311c384eafda5e29",
+      "otpHash": "1f31af5fdbbe9f4d69d7d3ac76e4d22c0d46f2075101db38e38242f25511739f",
+      "expiresAt": "2026-12-03T22:41:39.865Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:11:39.800Z",
+      "createdAt": "2026-12-03T22:11:39.800Z"
+    },
+    {
+      "id": "ver-1796335899427-21e3",
+      "customerId": "BX-C-48107E4FB",
+      "purpose": "email_verify",
+      "email": "qa_alpha_1796335898897@gmail.com",
+      "tokenHash": "64952698fcbc097b89fc162e61e148492b6a8843de015c73748cc0ba40d8beca",
+      "otpHash": "65e6a63789e5234adcacad9747f89d15069bdc01b3ea5fabd7f301049d3f1b55",
+      "expiresAt": "2026-12-03T22:41:39.427Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:11:39.359Z",
+      "createdAt": "2026-12-03T22:11:39.359Z"
+    },
+    {
+      "id": "ver-1796335808260-035f",
+      "customerId": "BX-C-84798ECB8",
+      "purpose": "email_verify",
+      "email": "qa_beta_1796335807473@gmail.com",
+      "tokenHash": "53819cf9e44d01e547e0288009e995de411c0ec0a56312f5e05dcc59a422dc0c",
+      "otpHash": "bf0944099152d98a4f16b7a9d6daac3a600af964cdfd833e12a969ef7153a7d6",
+      "expiresAt": "2026-12-03T22:40:08.260Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:10:08.212Z",
+      "createdAt": "2026-12-03T22:10:08.212Z"
+    },
+    {
+      "id": "ver-1796335807550-0b32",
+      "customerId": "BX-C-106599325",
+      "purpose": "email_verify",
+      "email": "qa_alpha_1796335807473@gmail.com",
+      "tokenHash": "804ff929d5967174a25593ac2099308a1fbbcea67fd0bcfe3efc3b5c61f74cba",
+      "otpHash": "6ee23514c8b65832458ae297b5ba008361cae62ff3981160ceb500da2a2f7243",
+      "expiresAt": "2026-12-03T22:40:07.550Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:10:07.485Z",
+      "createdAt": "2026-12-03T22:10:07.485Z"
+    },
+    {
+      "id": "ver-1796335758452-f6bb",
+      "customerId": "BX-C-45099190F",
+      "purpose": "email_verify",
+      "email": "qa_beta_1796335757585@gmail.com",
+      "tokenHash": "e104b12a590cddc3da77019292b21e3ca692f74f9d5b1b94bdb8a6e9b0936e70",
+      "otpHash": "e263bd5d008115a485f6f38ee8108ab95339eb6d7fa22d2160d502b802a599dc",
+      "expiresAt": "2026-12-03T22:39:18.452Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:09:18.387Z",
+      "createdAt": "2026-12-03T22:09:18.387Z"
+    },
+    {
+      "id": "ver-1796335757705-41bd",
+      "customerId": "BX-C-5446988ED",
+      "purpose": "email_verify",
+      "email": "qa_alpha_1796335757585@gmail.com",
+      "tokenHash": "50f95b0c46533b9ba2e5d7603b20017a50785586b48fe3db7100b9459b16172b",
+      "otpHash": "8c2214241169ef5c89696d2338a6dd7255a9f24de49352c533335f5026d398bd",
+      "expiresAt": "2026-12-03T22:39:17.705Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:09:17.595Z",
+      "createdAt": "2026-12-03T22:09:17.595Z"
+    },
+    {
+      "id": "ver-1796335708665-7b90",
+      "customerId": "BX-C-534799629",
+      "purpose": "email_verify",
+      "email": "qa_alpha_1796335708577@gmail.com",
+      "tokenHash": "2807770b6c4ee724ed75359843b9c2625b8d18d317c38188a59c4a943e4d9f1f",
+      "otpHash": "d01812fd3d409f56c8918d1d1dc29c11e7abd123638507b38466ee12536d6b88",
+      "expiresAt": "2026-12-03T22:38:28.665Z",
+      "usedAt": null,
+      "attempts": 0,
+      "maxAttempts": 5,
+      "lastSentAt": "2026-12-03T22:08:28.581Z",
+      "createdAt": "2026-12-03T22:08:28.581Z"
+    }
+  ],
   "customer_wishlists": [],
   "customer_reviews": [],
   "customer_returns": [],
   "customer_cancellations": [],
-  "customer_activity_logs": [],
+  "customer_activity_logs": [
+    {
+      "id": "cact-1796335709348-3d3873",
+      "createdAt": "2026-12-03T22:08:29.348Z",
+      "customerId": "BX-C-534799629",
+      "eventType": "verification_sent",
+      "description": "Welcome & verification email delivered via resend",
+      "ipAddress": "127.0.0.1"
+    },
+    {
+      "id": "cact-1796335708666-2ebb6b",
+      "createdAt": "2026-12-03T22:08:28.666Z",
+      "customerId": "BX-C-534799629",
+      "eventType": "register",
+      "description": "Registered new customer account (qa_alpha_1796335708577@gmail.com, +8801711000111)",
+      "ipAddress": "127.0.0.1"
+    }
+  ],
   "customer_admin_notes": [],
   "customer_audit_logs": [],
   "store_orders": [
@@ -7279,5 +8549,7 @@
       ]
     }
   ],
+  "payment_transactions": [],
+  "payment_webhook_events": [],
   "orders": []
 }

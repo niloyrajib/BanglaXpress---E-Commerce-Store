@@ -52,6 +52,7 @@ export type ShopifyNavTab =
   | 'customers_suspended'
   | 'customer_activity'
   | 'customer_reports'
+  | 'customer_reviews'
   | 'customer_messages'
   | 'growth'
   | 'discounts'
@@ -485,7 +486,8 @@ export const ShopifySidebar: React.FC<ShopifySidebarProps> = ({
                 activeTab === 'customers_active' ||
                 activeTab === 'customers_suspended' ||
                 activeTab === 'customer_activity' ||
-                activeTab === 'customer_reports';
+                activeTab === 'customer_reports' ||
+                activeTab === 'customer_reviews';
 
               return (
                 <>
@@ -531,7 +533,8 @@ export const ShopifySidebar: React.FC<ShopifySidebarProps> = ({
                           { id: 'customers_active', label: 'Active Customers' },
                           { id: 'customers_suspended', label: 'Suspended Customers' },
                           { id: 'customer_activity', label: 'Customer Activity' },
-                          { id: 'customer_reports', label: 'Customer Reports' }
+                          { id: 'customer_reports', label: 'Customer Reports' },
+                          { id: 'customer_reviews', label: 'Customer Reviews' }
                         ] as Array<{ id: ShopifyNavTab; label: string }>
                       ).map((sub) => (
                         <button

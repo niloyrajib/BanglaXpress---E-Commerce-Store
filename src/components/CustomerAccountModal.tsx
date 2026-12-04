@@ -756,17 +756,22 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
     e.preventDefault();
     if (!reviewDraft) return;
     clearAlerts();
+    const cleanComment = reviewDraft.comment.trim();
+    if (cleanComment.length < 10) {
+      setErrorMessage('Please write at least 10 characters in your review comment.');
+      return;
+    }
     setIsBusy(true);
     try {
       const res = await submitCustomerReview({
         orderId: reviewDraft.orderId,
         productId: reviewDraft.productId,
         rating: reviewDraft.rating,
-        comment: reviewDraft.comment.trim()
+        comment: cleanComment
       });
       onSnapshotChange(res.snapshot);
       setReviewDraft(null);
-      flashSuccess('Thank you! Your verified purchase review has been published.');
+      flashSuccess('Thank you! Your review has been submitted and is pending admin approval.');
     } catch (err: any) {
       setErrorMessage(err?.message || 'Failed to submit review.');
     } finally {
@@ -2925,21 +2930,50 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-3">
-                          {snapshot?.reviews.map((rev) => (
-                            <div key={rev.id} className="p-4 border border-[#DDE6E1] rounded-xl text-xs space-y-1.5">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-gray-900">{rev.productName}</span>
-                                <span className="inline-flex items-center gap-1 text-amber-500 font-bold">
-                                  <Star className="w-3.5 h-3.5 fill-amber-400" />
-                                  {rev.rating}/5
-                                </span>
+                          {snapshot?.reviews.map((rev) => {
+                            const statusLabel =
+                              rev.status === 'approved'
+                                ? 'Approved'
+                                : rev.status === 'rejected'
+                                ? 'Rejected'
+                                : 'Pending Approval';
+                            const statusCls =
+                              rev.status === 'approved'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : rev.status === 'rejected'
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-amber-100 text-amber-800';
+                            return (
+                              <div key={rev.id} className="p-4 border border-[#DDE6E1] rounded-xl text-xs space-y-1.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-gray-900">{rev.productName}</span>
+                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${statusCls}`}>
+                                      {statusLabel}
+                                    </span>
+                                  </div>
+                                  <span className="inline-flex items-center gap-1 text-amber-500 font-bold">
+                                    <Star className="w-3.5 h-3.5 fill-amber-400" />
+                                    {rev.rating}/5
+                                  </span>
+                                </div>
+                                <p className="text-gray-700">{rev.comment}</p>
+                                {rev.adminReply && (
+                                  <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-950">
+                                    <strong className="text-emerald-800">Store Reply:</strong> {rev.adminReply}
+                                  </div>
+                                )}
+                                {rev.status === 'rejected' && rev.moderationNote && (
+                                  <p className="text-[11px] text-rose-700">Note: {rev.moderationNote}</p>
+                                )}
+                                <p className="text-[10px] text-gray-400 font-mono">
+                                  {rev.verifiedPurchase && rev.orderId
+                                    ? `Verified Purchase • Order #${rev.orderId}`
+                                    : 'Customer Review'}
+                                </p>
                               </div>
-                              <p className="text-gray-700">{rev.comment}</p>
-                              <p className="text-[10px] text-gray-400 font-mono">
-                                Verified Purchase • Order #{rev.orderId}
-                              </p>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>

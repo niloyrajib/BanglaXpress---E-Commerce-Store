@@ -101,6 +101,7 @@ export function buildPublicSeoPixelConfig(
     },
     metaPixel: {
       pixelId: s.metaPixel.pixelId,
+      pageId: s.metaPixel.pageId || '',
       enabled: s.metaPixel.enabled,
       capiEnabled: s.metaPixel.capiEnabled,
       requireUserConsent: s.metaPixel.requireUserConsent,
@@ -1428,10 +1429,26 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
         ? r.error
         : `PageSpeed API v5 responded (Mobile: ${r.mobile?.performanceScore ?? 'N/A'}, Desktop: ${r.desktop?.performanceScore ?? 'N/A'}).`;
     } else if (provider === 'meta_pixel') {
+      const clientIp =
+        String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '')
+          .split(',')[0]
+          .trim() || '103.100.1.1';
+      const userAgent =
+        String(req.headers['user-agent'] || '').trim() || 'BanglaXpress-Diagnostics/1.0';
       const ev = await processMetaCapiEvent(seoState, {
         eventName: 'PageView',
         eventId: `bx_test_${Date.now()}`,
+        browserFired: false,
+        consentGranted: true,
         pageUrl: seoState.technicalSeo.primarySiteUrl,
+        userData: {
+          email: 'diagnostic@banglaxpress.store',
+          phone: '8801700000000',
+          city: 'Dhaka',
+          country: 'bd',
+          clientIp,
+          userAgent
+        },
         isTestEvent: true
       });
       testOk = ev.serverStatus === 'sent';
@@ -1500,6 +1517,18 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
     const seoState = db.seo_marketing;
     const now = new Date().toISOString();
 
+    const nextPixelId =
+      typeof body.pixelId === 'string' ? body.pixelId.trim() : seoState.metaPixel.pixelId;
+    const nextPageId =
+      typeof body.pageId === 'string' ? body.pageId.trim() : (seoState.metaPixel.pageId || '');
+
+    if (nextPixelId && !/^\d{5,30}$/.test(nextPixelId)) {
+      return res.status(400).json({ ok: false, error: 'Meta Pixel ID must be numeric (5–30 digits).' });
+    }
+    if (nextPageId && !/^\d{5,30}$/.test(nextPageId)) {
+      return res.status(400).json({ ok: false, error: 'Facebook Page ID must be numeric (5–30 digits).' });
+    }
+
     if (typeof body.capiAccessToken === 'string' && body.capiAccessToken.trim()) {
       seoState.encryptedMetaCapiToken = encryptSecret(body.capiAccessToken.trim());
     }
@@ -1509,8 +1538,8 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
 
     seoState.metaPixel = {
       ...seoState.metaPixel,
-      pixelId:
-        typeof body.pixelId === 'string' ? body.pixelId.trim() : seoState.metaPixel.pixelId,
+      pixelId: nextPixelId,
+      pageId: nextPageId,
       enabled: typeof body.enabled === 'boolean' ? body.enabled : seoState.metaPixel.enabled,
       capiEnabled:
         typeof body.capiEnabled === 'boolean' ? body.capiEnabled : seoState.metaPixel.capiEnabled,
@@ -1541,14 +1570,26 @@ export function registerSeoMarketingRoutes(app: Express, getRequestActor: GetAct
       updatedBy: actor
     };
 
-    // Keep integration row in sync
+    // Keep integration row and installed_apps in sync
     const mpInt = seoState.integrations.find((i) => i.provider === 'meta_pixel');
     if (mpInt) {
       mpInt.propertyOrAccountId = seoState.metaPixel.pixelId;
+      mpInt.encryptedAccessToken = seoState.encryptedMetaCapiToken || '';
       mpInt.connected = Boolean(seoState.metaPixel.pixelId);
       mpInt.status = seoState.metaPixel.pixelId ? 'connected' : 'not_connected';
       mpInt.updatedAt = now;
       mpInt.updatedBy = actor;
+    }
+    const appMp = (db.installed_apps || []).find((a) => a.id === 'app-meta-pixel');
+    if (appMp) {
+      appMp.connected = Boolean(seoState.metaPixel.pixelId);
+      const pidField = appMp.fields?.find((f) => f.key === 'pixelId');
+      if (pidField) pidField.value = seoState.metaPixel.pixelId;
+      const capiField = appMp.fields?.find((f) => f.key === 'capiToken');
+      if (capiField) {
+        capiField.value = '';
+        capiField.encryptedValue = seoState.encryptedMetaCapiToken || '';
+      }
     }
 
     appendSeoSyncLog(seoState, {

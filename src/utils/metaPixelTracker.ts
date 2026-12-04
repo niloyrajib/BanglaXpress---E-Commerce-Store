@@ -12,6 +12,7 @@ export interface PublicSeoPixelConfig {
   pagesMetadata?: SeoPageMetadataRecord[];
   metaPixel: {
     pixelId: string;
+    pageId?: string;
     enabled: boolean;
     capiEnabled: boolean;
     requireUserConsent: boolean;
@@ -27,11 +28,16 @@ const FIRED_PURCHASES_KEY = 'bx_meta_fired_purchases_v1';
 
 let cachedPublicConfig: PublicSeoPixelConfig | null = null;
 let loadedPixelId: string | null = null;
+let initialPageViewSynced = false;
+let lastPageViewUrl = '';
+let lastPageViewAt = 0;
 
 declare global {
   interface Window {
     fbq?: (...args: any[]) => void;
     _fbq?: any;
+    __BX_INITIAL_PIXEL_ID__?: string;
+    __BX_INITIAL_PV_EVENT_ID__?: string;
   }
 }
 
@@ -91,7 +97,12 @@ function markPurchaseFired(orderId: string): void {
 
 function ensureMetaPixelScriptLoaded(pixelId: string): boolean {
   if (typeof window === 'undefined' || !pixelId) return false;
+  if (window.location.pathname.startsWith('/admin')) return false;
   if (loadedPixelId === pixelId && typeof window.fbq === 'function') {
+    return true;
+  }
+  if (window.__BX_INITIAL_PIXEL_ID__ === pixelId && typeof window.fbq === 'function') {
+    loadedPixelId = pixelId;
     return true;
   }
 
@@ -255,6 +266,7 @@ export function trackMetaEcommerceEvent(
   }
 ): void {
   if (typeof window === 'undefined') return;
+  if (window.location.pathname.startsWith('/admin')) return;
   const cfg = cachedPublicConfig?.metaPixel;
   if (!cfg || (!cfg.enabled && !cfg.capiEnabled) || !cfg.pixelId) return;
   if (cfg.enabledEvents && cfg.enabledEvents[eventName] === false) return;
@@ -273,10 +285,34 @@ export function trackMetaEcommerceEvent(
     return;
   }
 
-  const eventId = `bx_${eventName}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const currentUrl = window.location.href;
+  const now = Date.now();
+  if (eventName === 'PageView' && lastPageViewUrl === currentUrl && now - lastPageViewAt < 5000) {
+    return;
+  }
+
+  const inlineInitialPvMatched =
+    eventName === 'PageView' &&
+    !initialPageViewSynced &&
+    window.__BX_INITIAL_PIXEL_ID__ === cfg.pixelId &&
+    Boolean(window.__BX_INITIAL_PV_EVENT_ID__);
+
+  const eventId = inlineInitialPvMatched
+    ? String(window.__BX_INITIAL_PV_EVENT_ID__)
+    : `bx_${eventName}_${now}_${Math.random().toString(36).slice(2, 8)}`;
+
+  if (eventName === 'PageView') {
+    lastPageViewUrl = currentUrl;
+    lastPageViewAt = now;
+  }
+
   let browserFired = false;
 
-  if (cfg.enabled && cfg.pixelId) {
+  if (inlineInitialPvMatched) {
+    initialPageViewSynced = true;
+    loadedPixelId = cfg.pixelId;
+    browserFired = true;
+  } else if (cfg.enabled && cfg.pixelId) {
     const ready = ensureMetaPixelScriptLoaded(cfg.pixelId);
     if (ready && typeof window.fbq === 'function') {
       const fbPayload: Record<string, unknown> = {

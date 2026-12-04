@@ -461,33 +461,37 @@ export function createDefaultSeoMarketingState(primaryDomain?: string): SeoMarke
     },
     speedBackups: [],
     latestPageSpeed: null,
-    integrations: providers.map((p) => ({
-      provider: p.provider,
-      accountLabel: p.label,
-      propertyOrAccountId: '',
-      siteUrl: p.provider === 'gsc' ? normalizedSite : undefined,
-      encryptedAccessToken: '',
-      encryptedRefreshToken: '',
-      encryptedApiKey: '',
-      encryptedClientId: '',
-      encryptedClientSecret: '',
-      tokenExpiresAt: null,
-      connected: false,
-      status: 'not_connected',
-      lastSyncedAt: null,
-      lastTestedAt: null,
-      lastError: null,
-      updatedAt: null,
-      updatedBy: null
-    })),
+    integrations: providers.map((p) => {
+      const isDefaultPixel = p.provider === 'meta_pixel';
+      return {
+        provider: p.provider,
+        accountLabel: p.label,
+        propertyOrAccountId: isDefaultPixel ? '1403167605017591' : '',
+        siteUrl: p.provider === 'gsc' ? normalizedSite : undefined,
+        encryptedAccessToken: '',
+        encryptedRefreshToken: '',
+        encryptedApiKey: '',
+        encryptedClientId: '',
+        encryptedClientSecret: '',
+        tokenExpiresAt: null,
+        connected: isDefaultPixel,
+        status: isDefaultPixel ? ('connected' as const) : ('not_connected' as const),
+        lastSyncedAt: null,
+        lastTestedAt: null,
+        lastError: null,
+        updatedAt: isDefaultPixel ? now : null,
+        updatedBy: isDefaultPixel ? 'System Default' : null
+      };
+    }),
     metaPixel: {
-      pixelId: '',
-      enabled: false,
+      pixelId: '1403167605017591',
+      pageId: '1202988032893799',
+      enabled: true,
       capiEnabled: false,
       hasCapiAccessToken: false,
       maskedCapiToken: '',
-      testEventCode: '',
-      requireUserConsent: true,
+      testEventCode: 'TEST52276',
+      requireUserConsent: false,
       consentBannerText:
         'BanglaXpress uses cookies and privacy-safe analytics to improve your shopping experience and measure marketing performance.',
       enabledEvents: defaultEnabledEvents,
@@ -2761,9 +2765,15 @@ export async function processMetaCapiEvent(
   if (u.clientIp) {
     hashedUserData.client_ip_address = u.clientIp;
     matchedParams.push('client_ip');
+  } else if (input.isTestEvent) {
+    hashedUserData.client_ip_address = '103.100.1.1';
+    matchedParams.push('client_ip');
   }
   if (u.userAgent) {
     hashedUserData.client_user_agent = u.userAgent;
+    matchedParams.push('user_agent');
+  } else if (input.isTestEvent) {
+    hashedUserData.client_user_agent = 'BanglaXpress-Diagnostics/1.0';
     matchedParams.push('user_agent');
   }
 
@@ -2848,7 +2858,10 @@ export async function processMetaCapiEvent(
     }
   }
 
-  const capiToken = state.encryptedMetaCapiToken ? decryptSecret(state.encryptedMetaCapiToken) : '';
+  const capiToken =
+    (state.encryptedMetaCapiToken ? decryptSecret(state.encryptedMetaCapiToken) : '') ||
+    process.env.META_CAPI_ACCESS_TOKEN?.trim() ||
+    '';
   const canSendServer = Boolean(cfg.pixelId && capiToken && (cfg.capiEnabled || input.isTestEvent));
 
   let serverSent = false;
@@ -2889,12 +2902,13 @@ export async function processMetaCapiEvent(
 
     try {
       const resp = await fetch(
-        `https://graph.facebook.com/v20.0/${encodeURIComponent(cfg.pixelId)}/events?access_token=${encodeURIComponent(
-          capiToken
-        )}`,
+        `https://graph.facebook.com/v20.0/${encodeURIComponent(cfg.pixelId)}/events`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${capiToken}`
+          },
           body: JSON.stringify(payloadBody)
         }
       );
@@ -2905,7 +2919,10 @@ export async function processMetaCapiEvent(
         serverStatus = 'sent';
       } else {
         serverStatus = 'failed';
-        errorMessage = data?.error?.message || `Meta CAPI returned HTTP ${resp.status}`;
+        errorMessage =
+          data?.error?.error_user_msg ||
+          data?.error?.message ||
+          `Meta CAPI returned HTTP ${resp.status}`;
       }
     } catch (err: any) {
       serverStatus = 'failed';
@@ -3288,13 +3305,17 @@ export function buildSeoMarketingBootstrap(
     speedBackups: state.speedBackups.slice(0, 20),
     latestPageSpeed: effectivePageSpeed,
     integrations: buildPublicIntegrations(state),
-    metaPixel: {
-      ...state.metaPixel,
-      hasCapiAccessToken: Boolean(state.encryptedMetaCapiToken),
-      maskedCapiToken: state.encryptedMetaCapiToken
-        ? maskSecret(decryptSecret(state.encryptedMetaCapiToken))
-        : ''
-    },
+    metaPixel: (() => {
+      const resolvedCapiToken =
+        (state.encryptedMetaCapiToken ? decryptSecret(state.encryptedMetaCapiToken) : '') ||
+        process.env.META_CAPI_ACCESS_TOKEN?.trim() ||
+        '';
+      return {
+        ...state.metaPixel,
+        hasCapiAccessToken: Boolean(resolvedCapiToken),
+        maskedCapiToken: resolvedCapiToken ? maskSecret(resolvedCapiToken) : ''
+      };
+    })(),
     metaPixelEvents: state.metaPixelEvents.slice(0, 120),
     aiRecommendations: state.aiRecommendations,
     reportSchedule: state.reportSchedule,

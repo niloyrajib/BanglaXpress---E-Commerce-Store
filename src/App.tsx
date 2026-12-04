@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useMemo } from 'react';
+import React, { Suspense, useState, useMemo, useCallback } from 'react';
 import { TopBar } from './components/Header/TopBar';
 import { MainNavbar } from './components/Header/MainNavbar';
 import { CategoryBar } from './components/Header/CategoryBar';
@@ -2691,6 +2691,38 @@ export default function App() {
     }
   };
 
+  const handleProductRatingUpdated = useCallback(
+    (productId: string, averageRating: number, reviewCount: number) => {
+      setProducts((prev) => {
+        let changed = false;
+        const next = prev.map((p) => {
+          if (p.id !== productId) return p;
+          if (p.rating === averageRating && p.reviewCount === reviewCount) return p;
+          changed = true;
+          return { ...p, rating: averageRating, reviewCount };
+        });
+        if (!changed) return prev;
+        try {
+          localStorage.setItem('bx_custom_products', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      setSelectedProductForPage((prev) =>
+        prev && prev.id === productId
+          ? { ...prev, rating: averageRating, reviewCount }
+          : prev
+      );
+      setQuickViewProduct((prev) =>
+        prev && prev.id === productId
+          ? { ...prev, rating: averageRating, reviewCount }
+          : prev
+      );
+    },
+    []
+  );
+
   const handleResetDefaultProducts = () => {
     import('./data/mockData')
       .then(({ PRODUCTS }) => {
@@ -3068,6 +3100,9 @@ export default function App() {
             isCompared={compareProducts.some((c) => c.id === selectedProductForPage.id)}
             onToggleCompare={(p) => handleToggleCompare(p)}
             onOpenCart={() => setIsCartOpen(true)}
+            customerSnapshot={customerSnapshot}
+            onOpenCustomerLogin={() => setIsCustomerAccountOpen(true)}
+            onProductRatingUpdated={handleProductRatingUpdated}
           />
         </Suspense>
       ) : activeCollectionCategory ? (
@@ -3253,6 +3288,9 @@ export default function App() {
             isWishlisted={wishlist.some((w) => w.id === quickViewProduct.id)}
             onToggleWishlist={(p) => handleToggleWishlist(p)}
             lang={lang}
+            customerSnapshot={customerSnapshot}
+            onOpenCustomerLogin={() => setIsCustomerAccountOpen(true)}
+            onProductRatingUpdated={handleProductRatingUpdated}
             onSelectCategory={(cat) => {
               setQuickViewProduct(null);
               openCategoryPage(cat);
@@ -3440,6 +3478,7 @@ export default function App() {
               onAddNewProduct={handleAddNewProduct}
               onUpdateProduct={handleUpdateProduct}
               onSyncProductState={handleSyncProductStateOnly}
+              onProductRatingUpdated={handleProductRatingUpdated}
               onDeleteProduct={handleDeleteProduct}
               onResetDefaultProducts={handleResetDefaultProducts}
               onBulkImportProducts={handleBulkImportProducts}
