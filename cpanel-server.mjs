@@ -5820,6 +5820,7 @@ var STORE_SETTINGS = {
   email: "support@banglaxpress.store",
   address: "Banasree Project, East Rampura, Dhaka-1219, Bangladesh",
   deliveryInsideDhaka: 60,
+  deliveryDhakaSuburbs: 100,
   deliveryOutsideDhaka: 120,
   freeDeliveryThreshold: 3e3,
   estimatedDeliveryDhaka: "24 - 48 Hours",
@@ -7738,6 +7739,7 @@ function createDefaultStoreSettings(now) {
     taxVatRate: 5,
     taxBinNumber: "",
     deliveryInsideDhaka: 60,
+    deliveryDhakaSuburbs: 100,
     deliveryOutsideDhaka: 120,
     freeShippingThreshold: 3e3,
     estimatedDeliveryDhaka: "24 - 48 Hours",
@@ -16721,7 +16723,7 @@ function hasInsideDhakaIndicator(text) {
   return INSIDE_DHAKA_KEYWORDS.some((tok) => containsToken(lower, tok));
 }
 function validateDeliveryZoneConsistency(params) {
-  const zone = params.cityDivision === "Outside Dhaka" ? "Outside Dhaka" : "Inside Dhaka";
+  const zone = params.cityDivision === "Outside Dhaka" ? "Outside Dhaka" : params.cityDivision === "Dhaka Suburbs" ? "Dhaka Suburbs" : "Inside Dhaka";
   const rawDistrict = String(params.district || "").trim();
   const rawAddress = String(params.address || "").trim();
   const outsideFromDistrict = rawDistrict && rawDistrict.toLowerCase() !== "dhaka" && rawDistrict !== "\u09A2\u09BE\u0995\u09BE" && rawDistrict.toLowerCase() !== "other" ? findOutsideDhakaDistrictInText(rawDistrict) || rawDistrict : null;
@@ -16743,6 +16745,12 @@ function validateDeliveryZoneConsistency(params) {
       };
     }
     return { valid: true, resolvedDistrict: "Dhaka" };
+  }
+  if (zone === "Dhaka Suburbs") {
+    return {
+      valid: true,
+      resolvedDistrict: outsideFromDistrict || outsideFromAddress || rawDistrict || "Dhaka Suburbs"
+    };
   }
   return {
     valid: true,
@@ -18554,7 +18562,7 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
       }
       recipientEmail = emailCheck.email;
     }
-    const cityDivision = rawOrder.cityDivision === "Outside Dhaka" ? "Outside Dhaka" : "Inside Dhaka";
+    const cityDivision = rawOrder.cityDivision === "Outside Dhaka" ? "Outside Dhaka" : rawOrder.cityDivision === "Dhaka Suburbs" ? "Dhaka Suburbs" : "Inside Dhaka";
     const rawDistrict = sanitizePlainText(rawOrder.district || "", 80).trim();
     const zoneValidation = validateDeliveryZoneConsistency({
       cityDivision,
@@ -18672,9 +18680,10 @@ function registerCustomerRoutes(app, getRequestActor2, onReviewsMutated) {
     }
     const freeThreshold = typeof db.store_settings?.freeShippingThreshold === "number" && db.store_settings.freeShippingThreshold >= 0 ? db.store_settings.freeShippingThreshold : STORE_SETTINGS.freeDeliveryThreshold;
     const insideDhakaFee = typeof db.store_settings?.deliveryInsideDhaka === "number" && db.store_settings.deliveryInsideDhaka >= 0 ? db.store_settings.deliveryInsideDhaka : STORE_SETTINGS.deliveryInsideDhaka;
+    const dhakaSuburbsFee = typeof db.store_settings?.deliveryDhakaSuburbs === "number" && db.store_settings.deliveryDhakaSuburbs >= 0 ? db.store_settings.deliveryDhakaSuburbs : STORE_SETTINGS.deliveryDhakaSuburbs;
     const outsideDhakaFee = typeof db.store_settings?.deliveryOutsideDhaka === "number" && db.store_settings.deliveryOutsideDhaka >= 0 ? db.store_settings.deliveryOutsideDhaka : STORE_SETTINGS.deliveryOutsideDhaka;
     const isFreeDelivery = computedSubtotal >= freeThreshold;
-    const computedDeliveryCharge = isFreeDelivery ? 0 : cityDivision === "Inside Dhaka" ? insideDhakaFee : outsideDhakaFee;
+    const computedDeliveryCharge = isFreeDelivery ? 0 : cityDivision === "Inside Dhaka" ? insideDhakaFee : cityDivision === "Dhaka Suburbs" ? dhakaSuburbsFee : outsideDhakaFee;
     const computedTotal = Math.max(0, computedSubtotal - computedDiscount + computedDeliveryCharge);
     if (rawOrder.subtotal !== void 0 && Math.abs(Number(rawOrder.subtotal) - computedSubtotal) > 1 || rawOrder.deliveryCharge !== void 0 && Math.abs(Number(rawOrder.deliveryCharge) - computedDeliveryCharge) > 1 || rawOrder.discount !== void 0 && Math.abs(Number(rawOrder.discount) - computedDiscount) > 1 || rawOrder.total !== void 0 && Math.abs(Number(rawOrder.total) - computedTotal) > 1) {
       return res.status(400).json({
@@ -25599,6 +25608,7 @@ async function startServer() {
       whatsappNumber: s?.whatsappNumber || "+8801938812599",
       storeAddress: s?.storeAddress || "Banasree Project, East Rampura, Dhaka-1219, Bangladesh",
       deliveryInsideDhaka: s?.deliveryInsideDhaka ?? 60,
+      deliveryDhakaSuburbs: s?.deliveryDhakaSuburbs ?? 100,
       deliveryOutsideDhaka: s?.deliveryOutsideDhaka ?? 120,
       freeShippingThreshold: s?.freeShippingThreshold ?? 3e3,
       estimatedDeliveryDhaka: s?.estimatedDeliveryDhaka || "24 - 48 Hours",
@@ -25959,6 +25969,7 @@ async function startServer() {
       taxVatRate: s.taxVatRate,
       taxBinNumber: s.taxBinNumber,
       deliveryInsideDhaka: s.deliveryInsideDhaka,
+      deliveryDhakaSuburbs: s.deliveryDhakaSuburbs ?? 100,
       deliveryOutsideDhaka: s.deliveryOutsideDhaka,
       freeShippingThreshold: s.freeShippingThreshold,
       estimatedDeliveryDhaka: s.estimatedDeliveryDhaka,
@@ -26089,6 +26100,7 @@ async function startServer() {
       taxVatRate: body.taxVatRate !== void 0 ? Math.max(0, Math.min(50, Number(body.taxVatRate) || 0)) : prev.taxVatRate,
       taxBinNumber: body.taxBinNumber !== void 0 ? sanitizePlainText(String(body.taxBinNumber), 60) : prev.taxBinNumber,
       deliveryInsideDhaka: body.deliveryInsideDhaka !== void 0 ? Math.max(0, Number(body.deliveryInsideDhaka) || 0) : prev.deliveryInsideDhaka,
+      deliveryDhakaSuburbs: body.deliveryDhakaSuburbs !== void 0 ? Math.max(0, Number(body.deliveryDhakaSuburbs) || 0) : prev.deliveryDhakaSuburbs ?? 100,
       deliveryOutsideDhaka: body.deliveryOutsideDhaka !== void 0 ? Math.max(0, Number(body.deliveryOutsideDhaka) || 0) : prev.deliveryOutsideDhaka,
       freeShippingThreshold: body.freeShippingThreshold !== void 0 ? Math.max(0, Number(body.freeShippingThreshold) || 0) : prev.freeShippingThreshold,
       estimatedDeliveryDhaka: body.estimatedDeliveryDhaka !== void 0 ? sanitizePlainText(String(body.estimatedDeliveryDhaka), 60) : prev.estimatedDeliveryDhaka,
@@ -27264,6 +27276,29 @@ async function startServer() {
       db.product_stock_ledger[updatedStoredProduct.id] = Math.max(0, Math.floor(updatedStoredProduct.stockCount));
     }
     syncProductMediaToLibrary(db.cms, updatedStoredProduct, actor);
+    if (Array.isArray(db.seo_marketing?.pagesMetadata)) {
+      const pageKey = `product:${updatedStoredProduct.id}`;
+      const seoIdx = db.seo_marketing.pagesMetadata.findIndex((pm) => pm.pageKey === pageKey);
+      if (seoIdx >= 0) {
+        const existingMeta = db.seo_marketing.pagesMetadata[seoIdx];
+        const nextSeoTitle = updatedStoredProduct.seo?.title?.trim() || existingMeta.seoTitle;
+        const nextSeoDesc = updatedStoredProduct.seo?.description?.trim();
+        const nextSlug = updatedStoredProduct.seo?.handle || updatedStoredProduct.slug || existingMeta.slug;
+        const nextPath = `/${slugifyUnicodeSegment(updatedStoredProduct.category || "all")}/${nextSlug}`;
+        db.seo_marketing.pagesMetadata[seoIdx] = {
+          ...existingMeta,
+          entityName: updatedStoredProduct.name,
+          slug: nextSlug,
+          path: nextPath,
+          seoTitle: nextSeoTitle,
+          metaDescription: nextSeoDesc !== void 0 && nextSeoDesc !== "" ? nextSeoDesc : existingMeta.metaDescription,
+          ogTitle: updatedStoredProduct.seo?.ogTitle?.trim() || nextSeoTitle,
+          ogDescription: nextSeoDesc !== void 0 && nextSeoDesc !== "" ? nextSeoDesc : existingMeta.ogDescription,
+          canonicalUrl: updatedStoredProduct.seo?.url || existingMeta.canonicalUrl,
+          updatedAt: now
+        };
+      }
+    }
     cachedBootstrapByScope.homepage = null;
     cachedBootstrapByScope.full = null;
     invalidateSitemapCache();
