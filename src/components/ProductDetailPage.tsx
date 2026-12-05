@@ -876,9 +876,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     <div>
                       <h4 className="text-xs font-bold text-gray-900">এক্সপ্রেস ডেলিভারি</h4>
                       <div className="text-[10.5px] text-gray-500 mt-1 space-y-0.5 leading-snug">
-                        <p>ঢাকার ভেতরে (Inside Dhaka) | 60৳ (24 - 48 Hours)</p>
-                        <p>ঢাকা উপশহর (Suburbs) | 100৳ (24 - 48 Hours)</p>
-                        <p>ঢাকার বাইরে (All Districts) | 120৳ (48 - 72 Hours)</p>
+                        <p>ঢাকার ভেতরে | 60৳ (24 - 48 Hours)</p>
+                        <p>ঢাকা উপশহর | 100৳ (24 - 48 Hours)</p>
+                        <p>ঢাকার বাইরে | 120৳ (48 - 72 Hours)</p>
                       </div>
                     </div>
                   </div>
@@ -1628,9 +1628,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                       <span>কুরিয়ার ডেলিভারি পলিসি</span>
                     </div>
                     <div className="text-slate-800 font-bold text-xs space-y-0.5 leading-snug">
-                      <p>ঢাকার ভেতরে (Inside Dhaka) | 60৳ (24 - 48 Hours)</p>
-                      <p>ঢাকা উপশহর (Suburbs) | 100৳ (24 - 48 Hours)</p>
-                      <p>ঢাকার বাইরে (All Districts) | 120৳ (48 - 72 Hours)</p>
+                      <p>ঢাকার ভেতরে | 60৳ (24 - 48 Hours)</p>
+                      <p>ঢাকা উপশহর | 100৳ (24 - 48 Hours)</p>
+                      <p>ঢাকার বাইরে | 120৳ (48 - 72 Hours)</p>
                     </div>
                     <p className="text-slate-600 leading-relaxed">
                       স্টেডফাস্ট ও পাঠাও কুরিয়ারের মাধ্যমে দ্রুততম সময়ে সারা বাংলাদেশে হোম ডেলিভারি।

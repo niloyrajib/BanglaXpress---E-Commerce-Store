@@ -356,9 +356,9 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 <div className="flex items-start gap-2">
                   <Truck className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                   <div className="space-y-0.5 leading-snug">
-                    <p>ঢাকার ভেতরে (Inside Dhaka) | <strong>60৳</strong> (24 - 48 Hours)</p>
-                    <p>ঢাকা উপশহর (Suburbs) | <strong>100৳</strong> (24 - 48 Hours)</p>
-                    <p>ঢাকার বাইরে (All Districts) | <strong>120৳</strong> (48 - 72 Hours)</p>
+                    <p>ঢাকার ভেতরে | <strong>60৳</strong> (24 - 48 Hours)</p>
+                    <p>ঢাকা উপশহর | <strong>100৳</strong> (24 - 48 Hours)</p>
+                    <p>ঢাকার বাইরে | <strong>120৳</strong> (48 - 72 Hours)</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -985,9 +985,9 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                       <span>ডেলিভারি ও ক্যাশ অন</span>
                     </div>
                     <div className="text-slate-700 font-medium text-[11px] space-y-0.5 leading-snug">
-                      <p>ঢাকার ভেতরে (Inside Dhaka) | 60৳ (24 - 48 Hours)</p>
-                      <p>ঢাকা উপশহর (Suburbs) | 100৳ (24 - 48 Hours)</p>
-                      <p>ঢাকার বাইরে (All Districts) | 120৳ (48 - 72 Hours)</p>
+                      <p>ঢাকার ভেতরে | 60৳ (24 - 48 Hours)</p>
+                      <p>ঢাকা উপশহর | 100৳ (24 - 48 Hours)</p>
+                      <p>ঢাকার বাইরে | 120৳ (48 - 72 Hours)</p>
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1">ডেলিভারিম্যানের সামনে চেক করার সুযোগ</p>
                   </div>
