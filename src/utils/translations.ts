@@ -137,7 +137,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     // TopBar
     hotline: 'হটলাইন',
     whatsappOrder: 'WhatsApp অর্ডার',
-    topAnnouncement: 'সারাদেশে ক্যাশ অন ডেলিভারি (ঢাকা ৬০৳, বাইরে ১২০৳) • দ্রুত ডেলিভারি',
+    topAnnouncement: 'সারাদেশে ক্যাশ অন ডেলিভারি • দ্রুত ডেলিভারি',
     trackOrder: 'অর্ডার ট্র্যাক করুন',
     shopAdmin: 'Shop Admin Panel',
     customizeTheme: 'Customize Theme',
@@ -267,7 +267,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     // TopBar
     hotline: 'Hotline',
     whatsappOrder: 'WhatsApp Order',
-    topAnnouncement: 'Cash on Delivery Nationwide (Dhaka ৳60, Outside ৳120) • Fast Delivery',
+    topAnnouncement: 'Cash on Delivery Nationwide • Fast Delivery',
     trackOrder: 'Track Order',
     shopAdmin: 'Shop Admin Panel',
     customizeTheme: 'Customize Theme',

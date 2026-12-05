@@ -18,7 +18,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   
   announcementBar: {
     enabled: true,
-    text: 'সারাদেশে ক্যাশ অন ডেলিভারি (ঢাকা ৬০৳, বাইরে ১২০৳) • দ্রুত ডেলিভারি',
+    text: 'সারাদেশে ক্যাশ অন ডেলিভারি • দ্রুত ডেলিভারি',
     phoneText: 'হটলাইন',
     phone: STORE_SETTINGS.phone,
     whatsappText: 'WhatsApp অর্ডার',

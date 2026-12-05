@@ -2497,6 +2497,36 @@ export function readDb(): DropshipDatabaseState {
       cmsAddressMigrated = true;
     }
 
+    let cmsAnnouncementMigrated = false;
+    if (Array.isArray(merged.cms.promotions)) {
+      merged.cms.promotions = merged.cms.promotions.map((promo) => {
+        if (promo.id !== 'promo-top-bar' && promo.sectionType !== 'announcement_bar') {
+          return promo;
+        }
+        const cleanEn = promo.titleEn
+          .replace(/\s*\(Dhaka\s*৳?\s*60,\s*Outside\s*৳?\s*120\)/gi, '')
+          .trim();
+        const cleanBn = promo.titleBn
+          .replace(/\s*\(ঢাকা\s*৬০৳,\s*বাইরে\s*১২০৳\)/g, '')
+          .trim();
+        if (cleanEn !== promo.titleEn || cleanBn !== promo.titleBn) {
+          cmsAnnouncementMigrated = true;
+          return { ...promo, titleEn: cleanEn, titleBn: cleanBn };
+        }
+        return promo;
+      });
+    }
+    if (merged.theme_config?.announcementBar?.text) {
+      const cleanThemeText = merged.theme_config.announcementBar.text
+        .replace(/\s*\(Dhaka\s*৳?\s*60,\s*Outside\s*৳?\s*120\)/gi, '')
+        .replace(/\s*\(ঢাকা\s*৬০৳,\s*বাইরে\s*১২০৳\)/g, '')
+        .trim();
+      if (cleanThemeText !== merged.theme_config.announcementBar.text) {
+        merged.theme_config.announcementBar.text = cleanThemeText;
+        cmsAnnouncementMigrated = true;
+      }
+    }
+
     const defaultHeroBannerByPageKey: Record<string, string> = {
       'page-1': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
       '/about-us': '/assets/aistudio/BanglaXpress_H1_d3ff8166.webp',
@@ -2728,6 +2758,7 @@ export function readDb(): DropshipDatabaseState {
       cmsFoldersEnsured ||
       cmsNavCleaned ||
       cmsAddressMigrated ||
+      cmsAnnouncementMigrated ||
       cmsPageHeroMigrated ||
       webpMediaMigrated ||
       mediaExtracted ||
