@@ -4,7 +4,7 @@ import { Product } from '../types';
 import type { CustomerPortalSnapshot, ProductReviewStats } from '../types/customer';
 import { STORE_SETTINGS } from '../data/storeConfig';
 import { TRANSLATIONS, getProductTitle, getProductDescription } from '../utils/translations';
-import { getColorHex, isLightColor } from '../utils/colorUtils';
+import { getColorHex, getDisplayNameForColor, isLightColor } from '../utils/colorUtils';
 import { generateProductUrl } from '../utils/productUrl';
 import { normalizeDescriptionToHtml } from '../utils/richText';
 import { calculateItemBulkPricing, normalizeBulkTiers } from '../utils/bulkPricing';
@@ -124,8 +124,8 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
       const l = o.name.toLowerCase();
       return l === 'color' || l === 'colour' || l === 'কালার' || l.includes('color');
     });
-    if (colorOpt && colorOpt.values && colorOpt.values.length > 0) return colorOpt.values[0];
-    return product.colors && product.colors.length > 0 ? product.colors[0].name : undefined;
+    if (colorOpt && colorOpt.values && colorOpt.values.length > 0) return getDisplayNameForColor(colorOpt.values[0]);
+    return product.colors && product.colors.length > 0 ? getDisplayNameForColor(product.colors[0].name) : undefined;
   });
 
   const [selectedSize, setSelectedSize] = useState<string | undefined>(() => {
@@ -178,7 +178,9 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
     setSelectedOptions(init);
     setSelectedColor(
       canHaveColor
-        ? init['Color'] || (product.colors && product.colors.length > 0 ? product.colors[0].name : undefined)
+        ? getDisplayNameForColor(
+            init['Color'] || (product.colors && product.colors.length > 0 ? product.colors[0].name : '')
+          ) || undefined
         : undefined
     );
     setSelectedSize(
@@ -266,8 +268,11 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
 
   const handleSelectOption = (optName: string, val: string) => {
     setSelectedOptions((prev) => ({ ...prev, [optName]: val }));
-    if (optName.toLowerCase() === 'color') setSelectedColor(val);
-    if (optName.toLowerCase() === 'size') setSelectedSize(val);
+    const lowerOpt = optName.toLowerCase();
+    if (lowerOpt === 'color' || lowerOpt === 'colour' || lowerOpt === 'কালার' || lowerOpt.includes('color')) {
+      setSelectedColor(getDisplayNameForColor(val));
+    }
+    if (lowerOpt === 'size' || lowerOpt === 'সাইজ' || lowerOpt.includes('size')) setSelectedSize(val);
   };
 
   const handleShare = () => {
@@ -523,23 +528,16 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                         opt.name === 'কালার' ||
                         opt.name.toLowerCase().includes('color');
                       const selectedVal = selectedOptions[opt.name] || opt.values[0];
-                      const selectedHex = isColor ? getColorHex(selectedVal, product.colors) : '';
 
                       if (isColor) {
+                        const selectedDisplayColor = getDisplayNameForColor(selectedVal);
                         return (
                           <div key={opt.id || opt.name} className="space-y-2">
                             <label className="text-xs font-bold text-gray-800 flex items-center justify-between flex-wrap gap-2">
                               <span className="flex items-center gap-1.5">
                                 <Palette className="w-4 h-4 text-rose-600" />
                                 <span>{opt.name}:</span>
-                                <span className="text-gray-900 font-extrabold text-sm ml-1">{selectedVal}</span>
-                              </span>
-                              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-gray-50 border border-gray-200 text-gray-800 shadow-2xs">
-                                <span
-                                  className="w-2.5 h-2.5 rounded-full border border-black/20 shadow-xs"
-                                  style={{ backgroundColor: selectedHex }}
-                                />
-                                <span>{selectedHex}</span>
+                                <span className="text-gray-900 font-extrabold text-sm ml-1">{selectedDisplayColor}</span>
                               </span>
                             </label>
 
@@ -548,6 +546,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                                 const isSelected = selectedVal.toLowerCase() === val.toLowerCase();
                                 const hex = getColorHex(val, product.colors);
                                 const isLight = isLightColor(hex);
+                                const colorLabel = getDisplayNameForColor(val);
 
                                 return (
                                   <button
@@ -555,10 +554,10 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                                     type="button"
                                     onClick={() => {
                                       handleSelectOption(opt.name, val);
-                                      setSelectedColor(val);
+                                      setSelectedColor(colorLabel);
                                     }}
-                                    title={`${val} (${hex})`}
-                                    aria-label={`Color ${val} - ${hex}`}
+                                    title={colorLabel}
+                                    aria-label={`Color ${colorLabel}`}
                                     className="group relative flex flex-col items-center gap-1 focus:outline-none cursor-pointer"
                                   >
                                     <div
@@ -583,7 +582,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                                         isSelected ? 'font-bold text-gray-900' : 'font-medium text-gray-700'
                                       }`}
                                     >
-                                      {val}
+                                      {colorLabel}
                                     </span>
                                   </button>
                                 );

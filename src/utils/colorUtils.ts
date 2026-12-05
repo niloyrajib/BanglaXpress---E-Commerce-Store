@@ -899,6 +899,9 @@ export function getDisplayNameForColor(val: string): string {
     const analysis = detectColorName(clean);
     return analysis.name;
   }
+  // Strip embedded HEX suffix e.g. "Bright Red-Orange (#F54927)" -> "Bright Red-Orange"
+  const withoutParenHex = clean.replace(/\s*\(#(?:[A-Fa-f0-9]{3}){1,2}\)\s*$/i, '').trim();
+  if (withoutParenHex) return withoutParenHex;
   return clean;
 }
 

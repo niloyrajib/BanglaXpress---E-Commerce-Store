@@ -36,7 +36,7 @@ import { Product, ThemeConfig } from '../types';
 import type { CustomerPortalSnapshot, ProductReviewStats } from '../types/customer';
 import { STORE_SETTINGS } from '../data/storeConfig';
 import { TRANSLATIONS, getProductTitle, getProductDescription } from '../utils/translations';
-import { getColorHex, isLightColor } from '../utils/colorUtils';
+import { getColorHex, getDisplayNameForColor, isLightColor } from '../utils/colorUtils';
 import { normalizeDescriptionToHtml } from '../utils/richText';
 import { applyProductSEOMetaTags } from '../utils/seoHelper';
 import { calculateItemBulkPricing, normalizeBulkTiers } from '../utils/bulkPricing';
@@ -200,8 +200,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       const l = o.name.toLowerCase();
       return l === 'color' || l === 'colour' || l === 'কালার' || l.includes('color');
     });
-    if (colorOpt && colorOpt.values && colorOpt.values.length > 0) return colorOpt.values[0];
-    return product.colors && product.colors.length > 0 ? product.colors[0].name : undefined;
+    if (colorOpt && colorOpt.values && colorOpt.values.length > 0) return getDisplayNameForColor(colorOpt.values[0]);
+    return product.colors && product.colors.length > 0 ? getDisplayNameForColor(product.colors[0].name) : undefined;
   });
 
   const [selectedSize, setSelectedSize] = useState<string | undefined>(() => {
@@ -352,7 +352,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     setSelectedOptions(init);
     setSelectedColor(
       canHaveColor
-        ? init['Color'] || (product.colors && product.colors.length > 0 ? product.colors[0].name : undefined)
+        ? getDisplayNameForColor(
+            init['Color'] || (product.colors && product.colors.length > 0 ? product.colors[0].name : '')
+          ) || undefined
         : undefined
     );
     setSelectedSize(
@@ -397,10 +399,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       ...prev,
       [optName]: val
     }));
-    if (optName.toLowerCase() === 'color') {
-      setSelectedColor(val);
+    const lowerOpt = optName.toLowerCase();
+    if (lowerOpt === 'color' || lowerOpt === 'colour' || lowerOpt === 'কালার' || lowerOpt.includes('color')) {
+      setSelectedColor(getDisplayNameForColor(val));
     }
-    if (optName.toLowerCase() === 'size') {
+    if (lowerOpt === 'size' || lowerOpt === 'সাইজ' || lowerOpt.includes('size')) {
       setSelectedSize(val);
     }
   };
@@ -1038,9 +1041,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         opt.name.toLowerCase().includes('color');
                       const isSize = opt.name.toLowerCase() === 'size';
                       const selectedVal = selectedOptions[opt.name] || opt.values[0];
-                      const selectedHex = isColor ? getColorHex(selectedVal, product.colors) : '';
 
                       if (isColor) {
+                        const selectedDisplayColor = getDisplayNameForColor(selectedVal);
                         return (
                           <div key={opt.id || opt.name} className="space-y-2.5">
                             {/* Color Header with selected color name */}
@@ -1048,7 +1051,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                               <span className="flex items-center gap-1.5">
                                 <Palette className="w-4 h-4 text-rose-600" />
                                 <span>{opt.name}:</span>
-                                <span className="text-gray-900 font-extrabold text-sm ml-1">{selectedVal}</span>
+                                <span className="text-gray-900 font-extrabold text-sm ml-1">{selectedDisplayColor}</span>
                               </span>
                             </label>
 
@@ -1058,6 +1061,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                                 const isSelected = selectedVal.toLowerCase() === val.toLowerCase();
                                 const hex = getColorHex(val, product.colors);
                                 const isLight = isLightColor(hex);
+                                const colorLabel = getDisplayNameForColor(val);
 
                                 return (
                                   <button
@@ -1065,10 +1069,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                                     type="button"
                                     onClick={() => {
                                       handleSelectOptionValue(opt.name, val);
-                                      setSelectedColor(val);
+                                      setSelectedColor(colorLabel);
                                     }}
-                                    title={val}
-                                    aria-label={`Color ${val}`}
+                                    title={colorLabel}
+                                    aria-label={`Color ${colorLabel}`}
                                     className="group relative flex flex-col items-center gap-1.5 focus:outline-none cursor-pointer"
                                   >
                                     {/* Visual Circle Swatch */}
@@ -1099,7 +1103,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                                         isSelected ? 'font-bold text-gray-900' : 'font-medium text-gray-700 group-hover:text-gray-900'
                                       }`}
                                     >
-                                      {val}
+                                      {colorLabel}
                                     </span>
                                   </button>
                                 );

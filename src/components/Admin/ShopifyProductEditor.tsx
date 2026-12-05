@@ -40,7 +40,8 @@ import {
   Database,
   Palette,
   ChevronsUpDown,
-  Loader2
+  Loader2,
+  Pencil
 } from 'lucide-react';
 import { Product, ProductMediaItem, Category, ThemeConfig, DropshipPlatform, ProductOption, ProductVariant, BulkPricingTier } from '../../types';
 import type { CmsMediaAsset, CmsMediaFolder, CmsMediaFolderRecord } from '../../types/cms';
@@ -1148,7 +1149,59 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   const [showOptionPicker, setShowOptionPicker] = useState(false);
   const [optionSearchQuery, setOptionSearchQuery] = useState('');
   const [editingOptionValues, setEditingOptionValues] = useState<Record<string, string>>({});
+  const [editingColorDisplayNames, setEditingColorDisplayNames] = useState<Record<string, string>>({});
+  const [editingColorChip, setEditingColorChip] = useState<{
+    optId: string;
+    oldVal: string;
+    draftName: string;
+  } | null>(null);
   const [customOptionName, setCustomOptionName] = useState('');
+
+  const isColorOptionName = (optName: string): boolean => {
+    const l = optName.trim().toLowerCase();
+    return l === 'color' || l === 'colour' || l === 'কালার' || l.includes('color') || l.includes('colour');
+  };
+
+  const [customColorHexMap, setCustomColorHexMap] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    if (initialProduct?.colors) {
+      initialProduct.colors.forEach((c) => {
+        if (c.name && c.hex) {
+          map[c.name.trim().toLowerCase()] = c.hex.toUpperCase();
+        }
+      });
+    }
+    const colorOpt = initialProduct?.options?.find((o) => isColorOptionName(o.name));
+    if (colorOpt?.values) {
+      colorOpt.values.forEach((v) => {
+        const hexMatch = String(v).match(/#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})/);
+        if (hexMatch) {
+          const cleanName = getDisplayNameForColor(v).trim().toLowerCase();
+          if (cleanName && !map[cleanName]) {
+            map[cleanName] = hexMatch[0].toUpperCase();
+          }
+          map[String(v).trim().toLowerCase()] = hexMatch[0].toUpperCase();
+        }
+      });
+    }
+    return map;
+  });
+
+  const resolveOptionColorHex = useCallback(
+    (val: string) => {
+      const clean = val.trim();
+      const direct =
+        customColorHexMap[clean.toLowerCase()] ||
+        customColorHexMap[getDisplayNameForColor(clean).trim().toLowerCase()];
+      if (direct) return direct;
+      const fallbackList: { name: string; hex: string }[] = Object.keys(customColorHexMap).map((name) => ({
+        name,
+        hex: customColorHexMap[name]
+      }));
+      return getColorHex(clean, fallbackList);
+    },
+    [customColorHexMap]
+  );
 
   const [variantColors, setVariantColors] = useState<string[]>(() => {
     const colOpt = initialProduct?.options?.find(
@@ -1251,27 +1304,71 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   };
 
   const handleAddOptionValue = (optId: string) => {
-    const rawVal = editingOptionValues[optId]?.trim();
-    if (!rawVal) return;
+    const rawVal = editingOptionValues[optId]?.trim() || '';
+    const customDisplayName = editingColorDisplayNames[optId]?.trim() || '';
+    if (!rawVal && !customDisplayName) return;
 
     const targetOpt = options.find((o) => o.id === optId);
-    const isColor = targetOpt && targetOpt.name.toLowerCase() === 'color';
+    const isColor = Boolean(targetOpt && isColorOptionName(targetOpt.name));
+
+    const isSingleHex =
+      isColor &&
+      Boolean(rawVal) &&
+      (/^#([A-Fa-f0-9]{3}){1,2}$/.test(rawVal) || /^([A-Fa-f0-9]{6})$/.test(rawVal));
+
+    if (isColor && (isSingleHex || (customDisplayName && !rawVal.includes(',')))) {
+      const hexSource = isSingleHex ? rawVal : rawVal || customDisplayName;
+      const detected = detectColorName(hexSource);
+      const finalHex = isSingleHex
+        ? detected.hex
+        : rawVal
+        ? resolveOptionColorHex(rawVal)
+        : detected.hex;
+      const finalName = getDisplayNameForColor(customDisplayName || (isSingleHex ? detected.name : rawVal));
+
+      if (finalName) {
+        setCustomColorHexMap((prev) => ({
+          ...prev,
+          [finalName.toLowerCase()]: finalHex
+        }));
+        setOptions((prev) =>
+          prev.map((o) => {
+            if (o.id !== optId) return o;
+            if (o.values.some((v) => v.toLowerCase() === finalName.toLowerCase())) return o;
+            return { ...o, values: [...o.values, finalName] };
+          })
+        );
+        setEditingOptionValues((prev) => ({ ...prev, [optId]: '' }));
+        setEditingColorDisplayNames((prev) => ({ ...prev, [optId]: '' }));
+        notifyChange();
+        return;
+      }
+    }
 
     // Support comma separated values e.g. "S, M, L, XL"
     const splitVals = rawVal.split(',').map((v) => v.trim()).filter((v) => v.length > 0);
+    const newHexMappings: Record<string, string> = {};
 
-    setOptions(
-      options.map((o) => {
+    setOptions((prev) =>
+      prev.map((o) => {
         if (o.id !== optId) return o;
         const newVals = [...o.values];
         splitVals.forEach((val) => {
           let finalVal = val;
-          // If option is Color and user typed a raw hex code, auto-detect name with hex
+          // If option is Color and user typed a raw hex code, auto-detect name while keeping hex in map
           if (isColor && (/^#([A-Fa-f0-9]{3}){1,2}$/.test(val) || /^([A-Fa-f0-9]{6})$/.test(val))) {
             const detected = detectColorName(val);
-            finalVal = `${detected.name} (${detected.hex})`;
+            finalVal = detected.name;
+            newHexMappings[finalVal.toLowerCase()] = detected.hex;
+          } else if (isColor) {
+            const extractedHex = resolveOptionColorHex(val);
+            const cleanName = getDisplayNameForColor(val);
+            if (cleanName) {
+              finalVal = cleanName;
+              newHexMappings[cleanName.toLowerCase()] = extractedHex;
+            }
           }
-          if (!newVals.includes(finalVal)) {
+          if (!newVals.some((v) => v.toLowerCase() === finalVal.toLowerCase())) {
             newVals.push(finalVal);
           }
         });
@@ -1279,21 +1376,71 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       })
     );
 
-    setEditingOptionValues({ ...editingOptionValues, [optId]: '' });
+    if (Object.keys(newHexMappings).length > 0) {
+      setCustomColorHexMap((prev) => ({ ...prev, ...newHexMappings }));
+    }
+    setEditingOptionValues((prev) => ({ ...prev, [optId]: '' }));
+    setEditingColorDisplayNames((prev) => ({ ...prev, [optId]: '' }));
     notifyChange();
   };
 
-  const handleAddSpecificValue = (optId: string, val: string) => {
-    const clean = val.trim();
+  const handleRenameColorOptionValue = (optId: string, oldVal: string, newNameRaw: string) => {
+    const newName = getDisplayNameForColor(newNameRaw.trim());
+    if (!newName) {
+      setEditingColorChip(null);
+      return;
+    }
+    const targetOpt = options.find((o) => o.id === optId);
+    if (!targetOpt) {
+      setEditingColorChip(null);
+      return;
+    }
+    const oldHex = resolveOptionColorHex(oldVal);
+    setCustomColorHexMap((prev) => ({
+      ...prev,
+      [newName.toLowerCase()]: oldHex
+    }));
+    const updatedOptions = options.map((o) => {
+      if (o.id !== optId) return o;
+      return {
+        ...o,
+        values: o.values.map((v) => (v === oldVal ? newName : v))
+      };
+    });
+    setOptions(updatedOptions);
+    setVariantsList((prev) =>
+      prev.map((v) => {
+        if (!v.options || v.options[targetOpt.name] !== oldVal) return v;
+        const nextOpts = { ...v.options, [targetOpt.name]: newName };
+        return {
+          ...v,
+          title: Object.values(nextOpts).join(' / '),
+          options: nextOpts
+        };
+      })
+    );
+    setEditingColorChip(null);
+    notifyChange();
+  };
+
+  const handleAddSpecificValue = (optId: string, val: string, explicitHex?: string) => {
+    const clean = getDisplayNameForColor(val.trim());
     if (!clean) return;
-    setOptions(
-      options.map((o) => {
+    if (explicitHex) {
+      setCustomColorHexMap((prev) => ({
+        ...prev,
+        [clean.toLowerCase()]: explicitHex.toUpperCase()
+      }));
+    }
+    setOptions((prev) =>
+      prev.map((o) => {
         if (o.id !== optId) return o;
-        if (o.values.includes(clean)) return o;
+        if (o.values.some((v) => v.toLowerCase() === clean.toLowerCase())) return o;
         return { ...o, values: [...o.values, clean] };
       })
     );
-    setEditingOptionValues({ ...editingOptionValues, [optId]: '' });
+    setEditingOptionValues((prev) => ({ ...prev, [optId]: '' }));
+    setEditingColorDisplayNames((prev) => ({ ...prev, [optId]: '' }));
     notifyChange();
   };
 
@@ -1306,10 +1453,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
 
     const affectedOpt = options.find((o) => o.id === optId);
     if (affectedOpt) {
-      const isColor =
-        affectedOpt.name.toLowerCase().includes('color') ||
-        affectedOpt.name.toLowerCase().includes('colour') ||
-        affectedOpt.name === 'কালার';
+      const isColor = isColorOptionName(affectedOpt.name);
       if (isColor) {
         const remainingVals = affectedOpt.values.filter((v) => v !== valToRemove);
         setVariantColors(remainingVals);
@@ -1324,7 +1468,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
         if (initialProduct && onUpdateProduct) {
           const newColors = remainingVals.map((c) => ({
             name: getDisplayNameForColor(c),
-            hex: getColorHex(c)
+            hex: resolveOptionColorHex(c)
           }));
           onUpdateProduct({
             ...initialProduct,
@@ -1378,7 +1522,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
         remainingColorOpt && remainingColorOpt.values.length > 0
           ? remainingColorOpt.values.map((c) => ({
               name: getDisplayNameForColor(c),
-              hex: getColorHex(c)
+              hex: resolveOptionColorHex(c)
             }))
           : [];
       const newSizes =
@@ -1412,10 +1556,10 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
   };
 
   const handleDoneOption = (optId: string) => {
-    if (editingOptionValues[optId]?.trim()) {
+    if (editingOptionValues[optId]?.trim() || editingColorDisplayNames[optId]?.trim()) {
       handleAddOptionValue(optId);
     }
-    setOptions(options.map((o) => (o.id === optId ? { ...o, isEditing: false } : o)));
+    setOptions((prev) => prev.map((o) => (o.id === optId ? { ...o, isEditing: false } : o)));
     notifyChange();
   };
 
@@ -1827,6 +1971,13 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     }
     if (prod.colors && prod.colors.length > 0) {
       setVariantColors(prod.colors.map(c => c.name));
+      setCustomColorHexMap((prev) => {
+        const next = { ...prev };
+        prod.colors?.forEach((c) => {
+          if (c.name && c.hex) next[c.name.trim().toLowerCase()] = c.hex.toUpperCase();
+        });
+        return next;
+      });
     }
     if (prod.weight) {
       setWeight(prod.weight);
@@ -2617,7 +2768,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       colorOpt && colorOpt.values && colorOpt.values.length > 0
         ? colorOpt.values.map((c) => ({
             name: getDisplayNameForColor(c),
-            hex: getColorHex(c)
+            hex: resolveOptionColorHex(c)
           }))
         : [];
 
@@ -4022,7 +4173,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                               <div className="space-y-2.5">
                                 <div className="flex items-center justify-between">
                                   <label className="text-xs font-bold text-gray-800">Option values</label>
-                                  {opt.name.toLowerCase() === 'color' && (
+                                  {isColorOptionName(opt.name) && (
                                     <span className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
                                       <Sparkles className="w-3 h-3 text-amber-500" />
                                       <span>HEX Auto-detect Active</span>
@@ -4034,10 +4185,14 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                 {opt.values.length > 0 && (
                                   <div className="flex flex-wrap items-center gap-1.5 p-2 bg-gray-50/80 rounded-xl border border-gray-200">
                                     {opt.values.map((val, vIdx) => {
-                                      const isColor = opt.name.toLowerCase() === 'color';
-                                      const colorHex = isColor ? getColorHex(val) : '';
-                                      const analysis = isColor ? detectColorName(val) : null;
+                                      const isColor = isColorOptionName(opt.name);
+                                      const colorHex = isColor ? resolveOptionColorHex(val) : '';
+                                      const analysis = isColor ? detectColorName(colorHex || val) : null;
                                       const displayName = isColor ? getDisplayNameForColor(val) : val;
+                                      const isRenamingThis =
+                                        isColor &&
+                                        editingColorChip?.optId === opt.id &&
+                                        editingColorChip?.oldVal === val;
 
                                       return (
                                         <span
@@ -4045,7 +4200,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                           className="px-3 py-1 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-800 flex items-center gap-2 shadow-2xs group relative"
                                           title={
                                             analysis
-                                              ? `${analysis.name} (${analysis.hex}): ${analysis.description}`
+                                              ? `${displayName} (${colorHex}): ${analysis.description}`
                                               : val
                                           }
                                         >
@@ -4055,11 +4210,73 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                               style={{ backgroundColor: colorHex }}
                                             />
                                           )}
-                                          <span>{displayName}</span>
-                                          {isColor && (
-                                            <span className="font-mono text-[10px] text-gray-500 font-bold uppercase bg-gray-50 px-1 py-0.2 rounded border border-gray-200">
-                                              {colorHex}
+                                          {isRenamingThis ? (
+                                            <span className="inline-flex items-center gap-1">
+                                              <input
+                                                type="text"
+                                                autoFocus
+                                                value={editingColorChip.draftName}
+                                                onChange={(e) =>
+                                                  setEditingColorChip((prev) =>
+                                                    prev ? { ...prev, draftName: e.target.value } : null
+                                                  )
+                                                }
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    handleRenameColorOptionValue(opt.id, val, editingColorChip.draftName);
+                                                  } else if (e.key === 'Escape') {
+                                                    e.preventDefault();
+                                                    setEditingColorChip(null);
+                                                  }
+                                                }}
+                                                className="w-32 px-1.5 py-0.5 text-xs font-semibold border border-blue-500 rounded outline-none bg-blue-50/40"
+                                                placeholder="Shopfront name"
+                                              />
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  handleRenameColorOptionValue(opt.id, val, editingColorChip.draftName)
+                                                }
+                                                className="text-emerald-600 hover:text-emerald-700 cursor-pointer"
+                                                title="Save display name"
+                                              >
+                                                <Check className="w-3.5 h-3.5" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingColorChip(null)}
+                                                className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                                                title="Cancel"
+                                              >
+                                                <X className="w-3.5 h-3.5" />
+                                              </button>
                                             </span>
+                                          ) : (
+                                            <>
+                                              <span>{displayName}</span>
+                                              {isColor && (
+                                                <>
+                                                  <span className="font-mono text-[10px] text-gray-500 font-bold uppercase bg-gray-50 px-1 py-0.2 rounded border border-gray-200">
+                                                    {colorHex}
+                                                  </span>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      setEditingColorChip({
+                                                        optId: opt.id,
+                                                        oldVal: val,
+                                                        draftName: displayName
+                                                      })
+                                                    }
+                                                    className="text-gray-400 hover:text-blue-600 transition-colors cursor-pointer"
+                                                    title="Edit shopfront color name"
+                                                  >
+                                                    <Pencil className="w-3 h-3" />
+                                                  </button>
+                                                </>
+                                              )}
+                                            </>
                                           )}
                                           <button
                                             type="button"
@@ -4077,9 +4294,12 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
 
                                 {/* Input to Add Values */}
                                 {(() => {
-                                  const isColor = opt.name.toLowerCase() === 'color';
+                                  const isColor = isColorOptionName(opt.name);
                                   const currentVal = editingOptionValues[opt.id]?.trim() || '';
                                   const analysis = isColor && currentVal ? detectColorName(currentVal) : null;
+                                  const customDisplayName = editingColorDisplayNames[opt.id] ?? '';
+                                  const resolvedShopfrontName =
+                                    customDisplayName.trim() || analysis?.name || '';
 
                                   return (
                                     <div className="space-y-2">
@@ -4095,10 +4315,15 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                               value={analysis ? analysis.hex : '#F54927'}
                                               onChange={(e) => {
                                                 const hexVal = e.target.value.toUpperCase();
-                                                setEditingOptionValues({
-                                                  ...editingOptionValues,
+                                                const detected = detectColorName(hexVal);
+                                                setEditingOptionValues((prev) => ({
+                                                  ...prev,
                                                   [opt.id]: hexVal
-                                                });
+                                                }));
+                                                setEditingColorDisplayNames((prev) => ({
+                                                  ...prev,
+                                                  [opt.id]: detected.name
+                                                }));
                                               }}
                                               className="w-9 h-9 rounded-xl border border-gray-300 p-0.5 bg-white shadow-2xs cursor-pointer hover:border-gray-400 transition-all"
                                             />
@@ -4108,12 +4333,31 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                         <input
                                           type="text"
                                           value={editingOptionValues[opt.id] || ''}
-                                          onChange={(e) =>
-                                            setEditingOptionValues({
-                                              ...editingOptionValues,
-                                              [opt.id]: e.target.value
-                                            })
-                                          }
+                                          onChange={(e) => {
+                                            const nextRaw = e.target.value;
+                                            setEditingOptionValues((prev) => ({
+                                              ...prev,
+                                              [opt.id]: nextRaw
+                                            }));
+                                            if (isColor) {
+                                              const trimmed = nextRaw.trim();
+                                              if (
+                                                /^#([A-Fa-f0-9]{3}){1,2}$/.test(trimmed) ||
+                                                /^([A-Fa-f0-9]{6})$/.test(trimmed)
+                                              ) {
+                                                const detected = detectColorName(trimmed);
+                                                setEditingColorDisplayNames((prev) => ({
+                                                  ...prev,
+                                                  [opt.id]: detected.name
+                                                }));
+                                              } else if (!trimmed) {
+                                                setEditingColorDisplayNames((prev) => ({
+                                                  ...prev,
+                                                  [opt.id]: ''
+                                                }));
+                                              }
+                                            }
+                                          }}
                                           onKeyDown={(e) => {
                                             if (e.key === 'Enter' || e.key === ',') {
                                               e.preventDefault();
@@ -4131,16 +4375,16 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                         <button
                                           type="button"
                                           onClick={() => handleAddOptionValue(opt.id)}
-                                          disabled={!editingOptionValues[opt.id]?.trim()}
+                                          disabled={!editingOptionValues[opt.id]?.trim() && !customDisplayName.trim()}
                                           className="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold border border-gray-300 disabled:opacity-40 transition-colors cursor-pointer"
                                         >
                                           Add
                                         </button>
                                       </div>
 
-                                      {/* Live Color HEX Auto-Detection Card */}
+                                      {/* Live Color HEX Auto-Detection Card with Editable Shopfront Color Name */}
                                       {isColor && analysis && currentVal && (
-                                        <div className="p-3 bg-gradient-to-r from-amber-50 via-orange-50/70 to-rose-50/70 rounded-xl border border-amber-300 shadow-xs space-y-2 animate-in fade-in zoom-in-95 duration-150">
+                                        <div className="p-3 bg-gradient-to-r from-amber-50 via-orange-50/70 to-rose-50/70 rounded-xl border border-amber-300 shadow-xs space-y-2.5 animate-in fade-in zoom-in-95 duration-150">
                                           <div className="flex items-center justify-between flex-wrap gap-2">
                                             <div className="flex items-center gap-2.5">
                                               <div
@@ -4177,34 +4421,74 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                             </span>
                                           </div>
 
-                                          {/* 1-Click Action Add Buttons */}
-                                          <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-amber-200/60">
-                                            <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
-                                              Add as:
-                                            </span>
-                                            <button
-                                              type="button"
-                                              onClick={() => handleAddSpecificValue(opt.id, analysis.name)}
-                                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-50 border border-gray-300 text-xs font-bold text-gray-800 shadow-2xs cursor-pointer transition-colors"
-                                            >
-                                              "{analysis.name}"
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                handleAddSpecificValue(opt.id, `${analysis.name} (${analysis.hex})`)
-                                              }
-                                              className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs cursor-pointer transition-colors"
-                                            >
-                                              "{analysis.name} ({analysis.hex})"
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => handleAddSpecificValue(opt.id, analysis.hex)}
-                                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-50 border border-gray-300 text-xs font-mono font-bold text-gray-800 shadow-2xs cursor-pointer transition-colors"
-                                            >
-                                              "{analysis.hex}"
-                                            </button>
+                                          {/* Editable Shopfront Color Display Name Input */}
+                                          <div className="pt-2 border-t border-amber-200/70 space-y-1.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                              <label className="text-[11px] font-bold text-gray-800">
+                                                Color name for shopfront display:
+                                              </label>
+                                              {customDisplayName.trim() !== '' &&
+                                                customDisplayName.trim() !== analysis.name && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      setEditingColorDisplayNames((prev) => ({
+                                                        ...prev,
+                                                        [opt.id]: analysis.name
+                                                      }))
+                                                    }
+                                                    className="text-[10px] font-semibold text-amber-800 hover:underline cursor-pointer"
+                                                  >
+                                                    Use "{analysis.name}"
+                                                  </button>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                                              <div className="relative flex-1 min-w-[180px] flex items-center">
+                                                <span
+                                                  className="w-4 h-4 rounded-full border border-black/20 shrink-0 absolute left-2.5 pointer-events-none"
+                                                  style={{ backgroundColor: analysis.hex }}
+                                                />
+                                                <input
+                                                  type="text"
+                                                  value={editingColorDisplayNames[opt.id] ?? analysis.name}
+                                                  onChange={(e) =>
+                                                    setEditingColorDisplayNames((prev) => ({
+                                                      ...prev,
+                                                      [opt.id]: e.target.value
+                                                    }))
+                                                  }
+                                                  onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                      e.preventDefault();
+                                                      if (resolvedShopfrontName) {
+                                                        handleAddSpecificValue(
+                                                          opt.id,
+                                                          resolvedShopfrontName,
+                                                          analysis.hex
+                                                        );
+                                                      }
+                                                    }
+                                                  }}
+                                                  placeholder={`Write display name (e.g. ${analysis.name}, Silver)`}
+                                                  className="w-full pl-8 pr-3 py-1.5 text-xs font-semibold text-gray-900 bg-white border border-amber-300 rounded-lg outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+                                                />
+                                              </div>
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  handleAddSpecificValue(
+                                                    opt.id,
+                                                    resolvedShopfrontName || analysis.name,
+                                                    analysis.hex
+                                                  )
+                                                }
+                                                disabled={!resolvedShopfrontName}
+                                                className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs cursor-pointer transition-colors disabled:opacity-40 shrink-0"
+                                              >
+                                                Add "{resolvedShopfrontName || analysis.name}"
+                                              </button>
+                                            </div>
                                           </div>
                                         </div>
                                       )}
@@ -4232,10 +4516,15 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                                 key={sw.hex}
                                                 type="button"
                                                 onClick={() => {
-                                                  setEditingOptionValues({
-                                                    ...editingOptionValues,
+                                                  const detected = detectColorName(sw.hex);
+                                                  setEditingOptionValues((prev) => ({
+                                                    ...prev,
                                                     [opt.id]: sw.hex
-                                                  });
+                                                  }));
+                                                  setEditingColorDisplayNames((prev) => ({
+                                                    ...prev,
+                                                    [opt.id]: detected.name
+                                                  }));
                                                 }}
                                                 title={`${sw.name} (${sw.hex})`}
                                                 className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-xs font-medium shadow-2xs cursor-pointer transition-all hover:scale-105 ${
@@ -4259,7 +4548,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                         Type value and press Enter or comma (e.g.{' '}
                                         {opt.name.toLowerCase() === 'size'
                                           ? 'S, M, L, XL'
-                                          : opt.name.toLowerCase() === 'color'
+                                          : isColorOptionName(opt.name)
                                           ? '#F54927, Black, Navy Blue, Silver'
                                           : opt.name.toLowerCase().includes('feature')
                                           ? 'Foldable, Waterproof, Lightweight'
@@ -4303,14 +4592,25 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                                     </span>
                                   </div>
                                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                                    {opt.values.map((v, i) => (
-                                      <span
-                                        key={i}
-                                        className="px-2.5 py-0.5 bg-gray-100 border border-gray-200 rounded-md text-[11px] font-semibold text-gray-800"
-                                      >
-                                        {v}
-                                      </span>
-                                    ))}
+                                    {opt.values.map((v, i) => {
+                                      const isColor = isColorOptionName(opt.name);
+                                      const hex = isColor ? resolveOptionColorHex(v) : '';
+                                      const label = isColor ? getDisplayNameForColor(v) : v;
+                                      return (
+                                        <span
+                                          key={i}
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-gray-100 border border-gray-200 rounded-md text-[11px] font-semibold text-gray-800"
+                                        >
+                                          {isColor && (
+                                            <span
+                                              className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                                              style={{ backgroundColor: hex }}
+                                            />
+                                          )}
+                                          <span>{label}</span>
+                                        </span>
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               </div>

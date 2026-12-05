@@ -9,6 +9,7 @@ import {
   handleImgErrorWithFallbacks,
   resolveProductImageCandidates
 } from '../utils/imageFallback';
+import { getDisplayNameForColor } from '../utils/colorUtils';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -177,7 +178,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     {item.selectedColor && (
                       <p className="text-[11px] text-gray-500">
                         {lang === 'en' ? 'Color: ' : 'কালার: '}
-                        <span className="font-medium text-gray-700">{item.selectedColor}</span>
+                        <span className="font-medium text-gray-700">{getDisplayNameForColor(item.selectedColor)}</span>
                       </p>
                     )}
 

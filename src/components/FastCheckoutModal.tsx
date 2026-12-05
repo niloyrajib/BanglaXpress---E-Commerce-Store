@@ -23,6 +23,7 @@ import {
   handleImgErrorWithFallbacks,
   resolveProductImageCandidates
 } from '../utils/imageFallback';
+import { getDisplayNameForColor } from '../utils/colorUtils';
 import {
   detectDistrictAndZone,
   isValidBD11DigitMobile,
@@ -1568,7 +1569,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                           </p>
                           {it.selectedColor && (
                             <p className="text-[10.5px] text-gray-500 truncate">
-                              {lang === 'en' ? 'Color: ' : 'রঙ: '}{it.selectedColor}
+                              {lang === 'en' ? 'Color: ' : 'রঙ: '}{getDisplayNameForColor(it.selectedColor)}
                             </p>
                           )}
                           {itemBulk?.activeTier && (
