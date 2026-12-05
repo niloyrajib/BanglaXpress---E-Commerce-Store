@@ -4752,8 +4752,8 @@ function createDefaultCmsState() {
       id: "promo-top-bar",
       sectionType: "announcement_bar",
       badge: "COD Nationwide",
-      titleEn: "Cash on Delivery Nationwide (Dhaka \u09F360, Outside \u09F3120) \u2022 Fast Delivery",
-      titleBn: "\u09B8\u09BE\u09B0\u09BE\u09A6\u09C7\u09B6\u09C7 \u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF (\u09A2\u09BE\u0995\u09BE \u09EC\u09E6\u09F3, \u09AC\u09BE\u0987\u09B0\u09C7 \u09E7\u09E8\u09E6\u09F3) \u2022 \u09A6\u09CD\u09B0\u09C1\u09A4 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF",
+      titleEn: "Cash on Delivery Nationwide \u2022 Fast Delivery",
+      titleBn: "\u09B8\u09BE\u09B0\u09BE\u09A6\u09C7\u09B6\u09C7 \u0995\u09CD\u09AF\u09BE\u09B6 \u0985\u09A8 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF \u2022 \u09A6\u09CD\u09B0\u09C1\u09A4 \u09A1\u09C7\u09B2\u09BF\u09AD\u09BE\u09B0\u09BF",
       subtitleEn: "7 Days Replacement Guarantee & bKash / Nagad Supported",
       subtitleBn: "\u09ED \u09A6\u09BF\u09A8\u09C7\u09B0 \u09B0\u09BF\u09AA\u09CD\u09B2\u09C7\u09B8\u09AE\u09C7\u09A8\u09CD\u099F \u0993 \u09AC\u09BF\u0995\u09BE\u09B6/\u09A8\u0997\u09A6 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09B8\u09C1\u09AC\u09BF\u09A7\u09BE",
       bannerImageUrl: "",
@@ -8608,6 +8608,28 @@ function readDb() {
       merged.cms.support.addressBn = "\u09AC\u09A8\u09B6\u09CD\u09B0\u09C0 \u09AA\u09CD\u09B0\u099C\u09C7\u0995\u09CD\u099F, \u09AA\u09C2\u09B0\u09CD\u09AC \u09B0\u09BE\u09AE\u09AA\u09C1\u09B0\u09BE, \u09A2\u09BE\u0995\u09BE-\u09E7\u09E8\u09E7\u09EF, \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6";
       cmsAddressMigrated = true;
     }
+    let cmsAnnouncementMigrated = false;
+    if (Array.isArray(merged.cms.promotions)) {
+      merged.cms.promotions = merged.cms.promotions.map((promo) => {
+        if (promo.id !== "promo-top-bar" && promo.sectionType !== "announcement_bar") {
+          return promo;
+        }
+        const cleanEn = promo.titleEn.replace(/\s*\(Dhaka\s*৳?\s*60,\s*Outside\s*৳?\s*120\)/gi, "").trim();
+        const cleanBn = promo.titleBn.replace(/\s*\(ঢাকা\s*৬০৳,\s*বাইরে\s*১২০৳\)/g, "").trim();
+        if (cleanEn !== promo.titleEn || cleanBn !== promo.titleBn) {
+          cmsAnnouncementMigrated = true;
+          return { ...promo, titleEn: cleanEn, titleBn: cleanBn };
+        }
+        return promo;
+      });
+    }
+    if (merged.theme_config?.announcementBar?.text) {
+      const cleanThemeText = merged.theme_config.announcementBar.text.replace(/\s*\(Dhaka\s*৳?\s*60,\s*Outside\s*৳?\s*120\)/gi, "").replace(/\s*\(ঢাকা\s*৬০৳,\s*বাইরে\s*১২০৳\)/g, "").trim();
+      if (cleanThemeText !== merged.theme_config.announcementBar.text) {
+        merged.theme_config.announcementBar.text = cleanThemeText;
+        cmsAnnouncementMigrated = true;
+      }
+    }
     const defaultHeroBannerByPageKey = {
       "page-1": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
       "/about-us": "/assets/aistudio/BanglaXpress_H1_d3ff8166.webp",
@@ -8785,7 +8807,7 @@ function readDb() {
     );
     const missingPaymentCollections = !Array.isArray(parsed.payment_transactions) || !Array.isArray(parsed.payment_webhook_events) || merged.payment_transactions.length !== parsed.payment_transactions.length || merged.payment_webhook_events.length !== parsed.payment_webhook_events.length;
     const reviewsCleanedOrSynced = cleanupDemoReviewsAndSync(merged);
-    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsFoldersEnsured || cmsNavCleaned || cmsAddressMigrated || cmsPageHeroMigrated || webpMediaMigrated || mediaExtracted || catalogMediaMigrated || reviewsCleanedOrSynced || missingPaymentCollections || !parsed.cms || !parsed.footer_config || !Array.isArray(parsed.footer_config.socialLinks)) {
+    if (ensureAllSuppliersConfigured(merged) || needsSeoDomainMigration || cmsScheduledMutated || cmsFoldersEnsured || cmsNavCleaned || cmsAddressMigrated || cmsAnnouncementMigrated || cmsPageHeroMigrated || webpMediaMigrated || mediaExtracted || catalogMediaMigrated || reviewsCleanedOrSynced || missingPaymentCollections || !parsed.cms || !parsed.footer_config || !Array.isArray(parsed.footer_config.socialLinks)) {
       writeDb(merged);
     }
     inMemoryDbFallback = merged;
