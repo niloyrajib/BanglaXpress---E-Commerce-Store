@@ -1046,6 +1046,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 {/* VIEW A: FULL SHOPIFY PRODUCT EDITOR */}
                 {isEditorActive ? (
                   <ShopifyProductEditor
+                    key={editingProduct?.id || 'new-product'}
                     initialProduct={editingProduct}
                     onSave={handleSaveFromEditor}
                     onUpdateProduct={onUpdateProduct}

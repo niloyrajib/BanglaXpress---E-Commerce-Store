@@ -8,6 +8,7 @@ export const STORE_SETTINGS = {
   email: 'support@banglaxpress.store',
   address: 'Banasree Project, East Rampura, Dhaka-1219, Bangladesh',
   deliveryInsideDhaka: 60,
+  deliveryDhakaSuburbs: 100,
   deliveryOutsideDhaka: 120,
   freeDeliveryThreshold: 3000,
   estimatedDeliveryDhaka: '24 - 48 Hours',

@@ -1718,8 +1718,12 @@ export function registerCustomerRoutes(
       recipientEmail = emailCheck.email;
     }
 
-    const cityDivision: 'Inside Dhaka' | 'Outside Dhaka' =
-      rawOrder.cityDivision === 'Outside Dhaka' ? 'Outside Dhaka' : 'Inside Dhaka';
+    const cityDivision: 'Inside Dhaka' | 'Dhaka Suburbs' | 'Outside Dhaka' =
+      rawOrder.cityDivision === 'Outside Dhaka'
+        ? 'Outside Dhaka'
+        : rawOrder.cityDivision === 'Dhaka Suburbs'
+        ? 'Dhaka Suburbs'
+        : 'Inside Dhaka';
     const rawDistrict = sanitizePlainText(rawOrder.district || '', 80).trim();
 
     const zoneValidation = validateDeliveryZoneConsistency({
@@ -1879,6 +1883,11 @@ export function registerCustomerRoutes(
       db.store_settings.deliveryInsideDhaka >= 0
         ? db.store_settings.deliveryInsideDhaka
         : STORE_SETTINGS.deliveryInsideDhaka;
+    const dhakaSuburbsFee =
+      typeof db.store_settings?.deliveryDhakaSuburbs === 'number' &&
+      db.store_settings.deliveryDhakaSuburbs >= 0
+        ? db.store_settings.deliveryDhakaSuburbs
+        : STORE_SETTINGS.deliveryDhakaSuburbs;
     const outsideDhakaFee =
       typeof db.store_settings?.deliveryOutsideDhaka === 'number' &&
       db.store_settings.deliveryOutsideDhaka >= 0
@@ -1890,6 +1899,8 @@ export function registerCustomerRoutes(
       ? 0
       : cityDivision === 'Inside Dhaka'
       ? insideDhakaFee
+      : cityDivision === 'Dhaka Suburbs'
+      ? dhakaSuburbsFee
       : outsideDhakaFee;
 
     const computedTotal = Math.max(0, computedSubtotal - computedDiscount + computedDeliveryCharge);

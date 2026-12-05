@@ -1690,7 +1690,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
     initialProduct?.seo?.title || initialProduct?.name || ''
   );
   const [seoDescription, setSeoDescription] = useState(
-    stripHtmlToText(initialProduct?.seo?.description || initialProduct?.shortDescription || '')
+    stripHtmlToText(initialProduct?.seo?.description || '')
   );
   const [seoHandle, setSeoHandle] = useState(
     initialProduct?.seo?.handle || initialProduct?.slug || (initialProduct?.name ? slugify(initialProduct.name) : '')
@@ -2724,8 +2724,10 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
       },
       seo: {
         ...(initialProduct?.seo || {}),
-        title: seoTitle || name.trim(),
-        description: seoDescription || stripHtmlToText(description).slice(0, 160),
+        title: seoTitle.trim() || name.trim(),
+        description: seoDescription.trim(),
+        ogTitle: seoTitle.trim() || name.trim(),
+        ogDescription: seoDescription.trim() || stripHtmlToText(description).slice(0, 160),
         ogImage: images[0] || '',
         handle: finalProductSlug,
         url: finalProductUrl
@@ -4989,7 +4991,7 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
 
                 <div>
                   <div className="flex items-center justify-between text-[11px] text-gray-600 mb-1">
-                    <label className="font-bold">Description</label>
+                    <label className="font-bold">Description (SEO / Google Search only)</label>
                     <span>{seoDescription.length} of 320 characters used</span>
                   </div>
                   <textarea
@@ -5002,6 +5004,9 @@ Easy to fold, store, and carry — ideal for office, home, classroom, and travel
                     }}
                     className="w-full px-3 py-1.5 text-xs border border-gray-300 rounded-lg outline-none focus:border-[#008060]"
                   />
+                  <p className="text-[10px] text-gray-500 mt-1">
+                    Only used for Google &amp; search engine meta tags — does not change the main product description.
+                  </p>
                 </div>
 
                 <div>

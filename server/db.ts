@@ -396,6 +396,7 @@ export interface StoreSettingsDbRecord {
   taxVatRate: number;
   taxBinNumber: string;
   deliveryInsideDhaka: number;
+  deliveryDhakaSuburbs?: number;
   deliveryOutsideDhaka: number;
   freeShippingThreshold: number;
   estimatedDeliveryDhaka: string;
@@ -1449,6 +1450,7 @@ function createDefaultStoreSettings(now: string): StoreSettingsDbRecord {
     taxVatRate: 5,
     taxBinNumber: '',
     deliveryInsideDhaka: 60,
+    deliveryDhakaSuburbs: 100,
     deliveryOutsideDhaka: 120,
     freeShippingThreshold: 3000,
     estimatedDeliveryDhaka: '24 - 48 Hours',

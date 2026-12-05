@@ -3493,6 +3493,7 @@ async function startServer() {
       whatsappNumber: s?.whatsappNumber || '+8801938812599',
       storeAddress: s?.storeAddress || 'Banasree Project, East Rampura, Dhaka-1219, Bangladesh',
       deliveryInsideDhaka: s?.deliveryInsideDhaka ?? 60,
+      deliveryDhakaSuburbs: s?.deliveryDhakaSuburbs ?? 100,
       deliveryOutsideDhaka: s?.deliveryOutsideDhaka ?? 120,
       freeShippingThreshold: s?.freeShippingThreshold ?? 3000,
       estimatedDeliveryDhaka: s?.estimatedDeliveryDhaka || '24 - 48 Hours',
@@ -3921,6 +3922,7 @@ async function startServer() {
       taxVatRate: s.taxVatRate,
       taxBinNumber: s.taxBinNumber,
       deliveryInsideDhaka: s.deliveryInsideDhaka,
+      deliveryDhakaSuburbs: s.deliveryDhakaSuburbs ?? 100,
       deliveryOutsideDhaka: s.deliveryOutsideDhaka,
       freeShippingThreshold: s.freeShippingThreshold,
       estimatedDeliveryDhaka: s.estimatedDeliveryDhaka,
@@ -4083,6 +4085,10 @@ async function startServer() {
         body.deliveryInsideDhaka !== undefined
           ? Math.max(0, Number(body.deliveryInsideDhaka) || 0)
           : prev.deliveryInsideDhaka,
+      deliveryDhakaSuburbs:
+        body.deliveryDhakaSuburbs !== undefined
+          ? Math.max(0, Number(body.deliveryDhakaSuburbs) || 0)
+          : prev.deliveryDhakaSuburbs ?? 100,
       deliveryOutsideDhaka:
         body.deliveryOutsideDhaka !== undefined
           ? Math.max(0, Number(body.deliveryOutsideDhaka) || 0)
@@ -5478,6 +5484,32 @@ async function startServer() {
       db.product_stock_ledger[updatedStoredProduct.id] = Math.max(0, Math.floor(updatedStoredProduct.stockCount));
     }
     syncProductMediaToLibrary(db.cms, updatedStoredProduct, actor);
+    if (Array.isArray(db.seo_marketing?.pagesMetadata)) {
+      const pageKey = `product:${updatedStoredProduct.id}`;
+      const seoIdx = db.seo_marketing.pagesMetadata.findIndex((pm) => pm.pageKey === pageKey);
+      if (seoIdx >= 0) {
+        const existingMeta = db.seo_marketing.pagesMetadata[seoIdx];
+        const nextSeoTitle = updatedStoredProduct.seo?.title?.trim() || existingMeta.seoTitle;
+        const nextSeoDesc = updatedStoredProduct.seo?.description?.trim();
+        const nextSlug = updatedStoredProduct.seo?.handle || updatedStoredProduct.slug || existingMeta.slug;
+        const nextPath = `/${slugifyUnicodeSegment(updatedStoredProduct.category || 'all')}/${nextSlug}`;
+        db.seo_marketing.pagesMetadata[seoIdx] = {
+          ...existingMeta,
+          entityName: updatedStoredProduct.name,
+          slug: nextSlug,
+          path: nextPath,
+          seoTitle: nextSeoTitle,
+          metaDescription: nextSeoDesc !== undefined && nextSeoDesc !== '' ? nextSeoDesc : existingMeta.metaDescription,
+          ogTitle: updatedStoredProduct.seo?.ogTitle?.trim() || nextSeoTitle,
+          ogDescription:
+            nextSeoDesc !== undefined && nextSeoDesc !== ''
+              ? nextSeoDesc
+              : existingMeta.ogDescription,
+          canonicalUrl: updatedStoredProduct.seo?.url || existingMeta.canonicalUrl,
+          updatedAt: now
+        };
+      }
+    }
     cachedBootstrapByScope.homepage = null;
     cachedBootstrapByScope.full = null;
     invalidateSitemapCache();

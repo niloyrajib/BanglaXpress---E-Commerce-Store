@@ -246,7 +246,12 @@ export function validateDeliveryZoneConsistency(params: {
   resolvedDistrict: string;
   error?: string;
 } {
-  const zone = params.cityDivision === 'Outside Dhaka' ? 'Outside Dhaka' : 'Inside Dhaka';
+  const zone =
+    params.cityDivision === 'Outside Dhaka'
+      ? 'Outside Dhaka'
+      : params.cityDivision === 'Dhaka Suburbs'
+      ? 'Dhaka Suburbs'
+      : 'Inside Dhaka';
   const rawDistrict = String(params.district || '').trim();
   const rawAddress = String(params.address || '').trim();
 
@@ -277,6 +282,13 @@ export function validateDeliveryZoneConsistency(params: {
       };
     }
     return { valid: true, resolvedDistrict: 'Dhaka' };
+  }
+
+  if (zone === 'Dhaka Suburbs') {
+    return {
+      valid: true,
+      resolvedDistrict: outsideFromDistrict || outsideFromAddress || rawDistrict || 'Dhaka Suburbs'
+    };
   }
 
   // Outside Dhaka is valid for any regional district or outer Dhaka areas

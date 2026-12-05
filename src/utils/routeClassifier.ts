@@ -11,6 +11,7 @@ export interface PublicStoreConfigSnapshot {
   whatsappNumber: string;
   storeAddress: string;
   deliveryInsideDhaka: number;
+  deliveryDhakaSuburbs?: number;
   deliveryOutsideDhaka: number;
   freeShippingThreshold: number;
   estimatedDeliveryDhaka: string;

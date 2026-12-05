@@ -140,7 +140,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
   const [customerEmail, setCustomerEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
-  const [cityDivision, setCityDivision] = useState<'Inside Dhaka' | 'Outside Dhaka'>('Inside Dhaka');
+  const [cityDivision, setCityDivision] = useState<'Inside Dhaka' | 'Dhaka Suburbs' | 'Outside Dhaka'>('Inside Dhaka');
   const [district, setDistrict] = useState('Dhaka');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
     (vendorConfig.defaultPaymentMethod as PaymentMethod) || 'cod'
@@ -287,6 +287,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
   // Load sanitized public store configuration & active custom payment gateways
   const [publicStoreCfg, setPublicStoreCfg] = useState<{
     deliveryInsideDhaka: number;
+    deliveryDhakaSuburbs: number;
     deliveryOutsideDhaka: number;
     freeShippingThreshold: number;
     bkashEnabled: boolean;
@@ -311,6 +312,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
       if (ssrCfg && typeof ssrCfg === 'object') {
         return {
           deliveryInsideDhaka: Number(ssrCfg.deliveryInsideDhaka ?? STORE_SETTINGS.deliveryInsideDhaka),
+          deliveryDhakaSuburbs: Number(ssrCfg.deliveryDhakaSuburbs ?? STORE_SETTINGS.deliveryDhakaSuburbs),
           deliveryOutsideDhaka: Number(ssrCfg.deliveryOutsideDhaka ?? STORE_SETTINGS.deliveryOutsideDhaka),
           freeShippingThreshold: Number(ssrCfg.freeShippingThreshold ?? STORE_SETTINGS.freeDeliveryThreshold),
           bkashEnabled: ssrCfg.bkashEnabled !== undefined ? Boolean(ssrCfg.bkashEnabled) : true,
@@ -328,6 +330,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
         if (parsed && typeof parsed === 'object') {
           return {
             deliveryInsideDhaka: Number(parsed.deliveryInsideDhaka ?? STORE_SETTINGS.deliveryInsideDhaka),
+            deliveryDhakaSuburbs: Number(parsed.deliveryDhakaSuburbs ?? STORE_SETTINGS.deliveryDhakaSuburbs),
             deliveryOutsideDhaka: Number(parsed.deliveryOutsideDhaka ?? STORE_SETTINGS.deliveryOutsideDhaka),
             freeShippingThreshold: Number(parsed.freeShippingThreshold ?? STORE_SETTINGS.freeDeliveryThreshold),
             bkashEnabled: parsed.bkashEnabled !== undefined ? Boolean(parsed.bkashEnabled) : true,
@@ -345,6 +348,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     }
     return {
       deliveryInsideDhaka: STORE_SETTINGS.deliveryInsideDhaka,
+      deliveryDhakaSuburbs: STORE_SETTINGS.deliveryDhakaSuburbs,
       deliveryOutsideDhaka: STORE_SETTINGS.deliveryOutsideDhaka,
       freeShippingThreshold: STORE_SETTINGS.freeDeliveryThreshold,
       bkashEnabled: true,
@@ -390,6 +394,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
           if (parsed && typeof parsed === 'object') {
             setPublicStoreCfg({
               deliveryInsideDhaka: Number(parsed.deliveryInsideDhaka ?? STORE_SETTINGS.deliveryInsideDhaka),
+              deliveryDhakaSuburbs: Number(parsed.deliveryDhakaSuburbs ?? STORE_SETTINGS.deliveryDhakaSuburbs),
               deliveryOutsideDhaka: Number(parsed.deliveryOutsideDhaka ?? STORE_SETTINGS.deliveryOutsideDhaka),
               freeShippingThreshold: Number(parsed.freeShippingThreshold ?? STORE_SETTINGS.freeDeliveryThreshold),
               bkashEnabled: parsed.bkashEnabled !== undefined ? Boolean(parsed.bkashEnabled) : true,
@@ -411,6 +416,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
           localStorage.setItem('bx_public_store_config', JSON.stringify(pc));
           setPublicStoreCfg({
             deliveryInsideDhaka: Number(pc.deliveryInsideDhaka ?? STORE_SETTINGS.deliveryInsideDhaka),
+            deliveryDhakaSuburbs: Number(pc.deliveryDhakaSuburbs ?? STORE_SETTINGS.deliveryDhakaSuburbs),
             deliveryOutsideDhaka: Number(pc.deliveryOutsideDhaka ?? STORE_SETTINGS.deliveryOutsideDhaka),
             freeShippingThreshold: Number(pc.freeShippingThreshold ?? STORE_SETTINGS.freeDeliveryThreshold),
             bkashEnabled: pc.bkashEnabled !== undefined ? Boolean(pc.bkashEnabled) : true,
@@ -497,6 +503,8 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
     ? 0
     : cityDivision === 'Inside Dhaka'
     ? publicStoreCfg.deliveryInsideDhaka
+    : cityDivision === 'Dhaka Suburbs'
+    ? publicStoreCfg.deliveryDhakaSuburbs
     : publicStoreCfg.deliveryOutsideDhaka;
 
   // Coupon discount calculation (applied on post-bulk discounted subtotal)
@@ -672,7 +680,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
           ? 'Steadfast Express API'
           : selectedCourierId === 'pathao' && isPathaoIntegrationEnabled
           ? 'Pathao Courier Logistics'
-          : cityDivision === 'Inside Dhaka'
+          : cityDivision === 'Inside Dhaka' || cityDivision === 'Dhaka Suburbs'
           ? 'Standard Dhaka Courier'
           : 'Standard Regional Courier',
       trackingNumber: `EXP-${Math.floor(100000 + Math.random() * 900000)}`,
@@ -704,7 +712,10 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
           status: 'shipped',
           title: 'Handed Over to Courier (কুরিয়ারে হস্তান্তর)',
           description: 'রাইডার পণ্য পৌঁছে দিতে আপনার ঠিকানার উদ্দেশ্যে রওনা হবে।',
-          timestamp: cityDivision === 'Inside Dhaka' ? 'Within 24 Hours' : 'Within 48 Hours',
+          timestamp:
+            cityDivision === 'Inside Dhaka' || cityDivision === 'Dhaka Suburbs'
+              ? 'Within 24 - 48 Hours'
+              : 'Within 48 Hours',
           completed: false
         },
         {
@@ -1055,7 +1066,7 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                   <Truck className="w-3.5 h-3.5 text-rose-600" />
                   <span>{lang === 'en' ? 'Select Delivery Area *' : 'ডেলিভারি এলাকা নির্বাচন করুন (Delivery Area) *'}</span>
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
                     id="checkout-zone-inside-btn"
                     type="button"
@@ -1084,14 +1095,41 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                         : 'border-gray-200 hover:border-gray-300 bg-gray-50'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-1">
                       <span className="text-xs font-bold text-gray-900">
                         {lang === 'en' ? 'Inside Dhaka City' : 'ঢাকা সিটির ভেতরে'}
                       </span>
-                      <span className="text-xs font-black text-rose-600">৳{publicStoreCfg.deliveryInsideDhaka}</span>
+                      <span className="text-xs font-black text-rose-600 shrink-0">৳{publicStoreCfg.deliveryInsideDhaka}</span>
                     </div>
                     <p className="text-[10.5px] text-gray-500 mt-0.5">
                       {lang === 'en' ? 'Delivery in 24 - 48 hours' : '২৪ - ৪৮ ঘণ্টায় ডেলিভারি'}
+                    </p>
+                  </button>
+
+                  <button
+                    id="checkout-zone-suburbs-btn"
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg('');
+                      setCityDivision('Dhaka Suburbs');
+                      if (!district || district === 'Outside Dhaka') {
+                        setDistrict('Dhaka Suburbs');
+                      }
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      cityDivision === 'Dhaka Suburbs'
+                        ? 'border-rose-600 bg-rose-50/70 ring-2 ring-rose-200'
+                        : 'border-gray-200 hover:border-gray-300 bg-gray-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-gray-900">
+                        {lang === 'en' ? 'Dhaka Suburbs' : 'ঢাকা উপশহর'}
+                      </span>
+                      <span className="text-xs font-black text-rose-600 shrink-0">{publicStoreCfg.deliveryDhakaSuburbs}৳</span>
+                    </div>
+                    <p className="text-[10.5px] text-gray-500 mt-0.5">
+                      {lang === 'en' ? 'Delivery in 24-48 hours' : '২৪ - ৪৮ ঘণ্টায় ডেলিভারি'}
                     </p>
                   </button>
 
@@ -1108,11 +1146,11 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                         : 'border-gray-200 hover:border-gray-300 bg-gray-50'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-1">
                       <span className="text-xs font-bold text-gray-900">
                         {lang === 'en' ? 'Outside Dhaka City' : 'ঢাকা সিটির বাইরে'}
                       </span>
-                      <span className="text-xs font-black text-rose-600">৳{publicStoreCfg.deliveryOutsideDhaka}</span>
+                      <span className="text-xs font-black text-rose-600 shrink-0">৳{publicStoreCfg.deliveryOutsideDhaka}</span>
                     </div>
                     <p className="text-[10.5px] text-gray-500 mt-0.5">
                       {lang === 'en' ? 'Nationwide 48 - 72 hours' : 'সারাদেশে ৪৮ - ৭২ ঘণ্টায়'}
@@ -1171,13 +1209,15 @@ export const FastCheckoutModal: React.FC<FastCheckoutModalProps> = ({
                   onChange={(e) => {
                     const nextVal = e.target.value;
                     setAddress(nextVal);
-                    const matched = detectDistrictAndZone({ address: nextVal });
-                    if (matched.inferredZone === 'Outside Dhaka' && matched.inferredDistrict) {
-                      setDistrict(matched.inferredDistrict);
-                      setCityDivision('Outside Dhaka');
-                    } else if (matched.inferredZone === 'Inside Dhaka') {
-                      setDistrict('Dhaka');
-                      setCityDivision('Inside Dhaka');
+                    if (cityDivision !== 'Dhaka Suburbs') {
+                      const matched = detectDistrictAndZone({ address: nextVal });
+                      if (matched.inferredZone === 'Outside Dhaka' && matched.inferredDistrict) {
+                        setDistrict(matched.inferredDistrict);
+                        setCityDivision('Outside Dhaka');
+                      } else if (matched.inferredZone === 'Inside Dhaka') {
+                        setDistrict('Dhaka');
+                        setCityDivision('Inside Dhaka');
+                      }
                     }
                   }}
                   placeholder={lang === 'en' ? 'House no, Road no, Area, Thana, District...' : 'যেমন: বাসা/ফ্ল্যাট নং, রোড নং, এলাকা/থানা, জেলা...'}
