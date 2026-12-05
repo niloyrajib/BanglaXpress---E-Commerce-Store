@@ -42,7 +42,7 @@ export const CustomPromoSection: React.FC<CustomPromoProps> = ({ customData, onA
             <span>•</span>
             <span className="flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-amber-400" />
-              ৭ দিনের সহজ রিটার্ন
+              সহজ রিটার্ন
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5">

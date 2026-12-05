@@ -971,7 +971,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                   <div className="p-3.5 rounded-xl border border-sky-200 bg-sky-50/50 text-xs">
                     <div className="flex items-center gap-2 text-sky-800 font-bold mb-1">
                       <RotateCcw className="w-4 h-4 text-sky-600" />
-                      <span>৭ দিনের সহজ রিটার্ন</span>
+                      <span>সহজ রিটার্ন</span>
                     </div>
                     <p className="text-slate-700 font-medium">আনবক্সিং ভিডিও সহ ইনস্ট্যান্ট এক্সচেঞ্জ</p>
                     <p className="text-[11px] text-slate-500 mt-1">ত্রুটিপূর্ণ পণ্য সম্পূর্ণ ফ্রি রিপ্লেসমেন্ট</p>

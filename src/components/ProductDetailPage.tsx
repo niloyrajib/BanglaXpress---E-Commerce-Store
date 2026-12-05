@@ -884,9 +884,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   <div className="p-3 bg-white rounded-xl border border-gray-100 shadow-xs flex items-start gap-2.5">
                     <RotateCcw className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                     <div>
-                      <h4 className="text-xs font-bold text-gray-900">৭ দিনের রিপ্লেসমেন্ট</h4>
-                      <p className="text-[10.5px] text-gray-500 mt-0.5">
-                        ত্রুটি থাকলে সহজে রিটার্ন বা বদল
+                      <h4 className="text-xs font-bold text-gray-900">সহজ রিটার্ন</h4>
+                      <p className="text-[11px] font-semibold text-slate-800 mt-0.5">
+                        ইনস্ট্যান্ট এক্সচেঞ্জ সুবিধা
+                      </p>
+                      <p className="text-[10.5px] text-gray-500 mt-0.5 leading-snug">
+                        পার্সেল রিসিভ করার পর আনবক্সিং ভিডিও সহ যোগাযোগ করলে দ্রুত সমাধান প্রদান করা হবে।
                       </p>
                     </div>
                   </div>
@@ -1609,7 +1612,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   <div className="p-4 rounded-xl border border-sky-200 bg-sky-50/60 text-xs space-y-1.5">
                     <div className="flex items-center gap-2 text-sky-800 font-bold">
                       <RotateCcw className="w-5 h-5 text-sky-600" />
-                      <span>৭ দিনের সহজ রিটার্ন</span>
+                      <span>সহজ রিটার্ন</span>
                     </div>
                     <p className="text-slate-800 font-bold text-sm">ইনস্ট্যান্ট এক্সচেঞ্জ সুবিধা</p>
                     <p className="text-slate-600 leading-relaxed">
